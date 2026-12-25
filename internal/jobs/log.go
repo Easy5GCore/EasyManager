@@ -362,11 +362,6 @@ func Tolerant(ctx context.Context) context.Context {
 	return context.WithValue(ctx, tolerantKey{}, true)
 }
 
-func isTolerant(ctx context.Context) bool {
-	v, _ := ctx.Value(tolerantKey{}).(bool)
-	return v
-}
-
 // at sets the step and phase new events are recorded under.
 func (l *Log) at(seq int, phase string) {
 	if l == nil {
@@ -838,23 +833,6 @@ func (l *Log) adopt(p *Log) {
 	}
 }
 
-func fmtMode(m uint32) string {
-	if m == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%04o", m)
-}
-
-func fmtOwner(owner, group string) string {
-	switch {
-	case owner == "" && group == "":
-		return ""
-	case group == "":
-		return owner
-	}
-	return owner + ":" + group
-}
-
 // fmtDuration renders a duration for event messages.
 func fmtDuration(d time.Duration) string {
 	switch {
@@ -866,22 +844,4 @@ func fmtDuration(d time.Duration) string {
 		return fmt.Sprintf("%.1f s", d.Seconds())
 	}
 	return d.Round(time.Second).String()
-}
-
-// fmtSize renders a byte count.
-func fmtSize(n int64) string {
-	switch {
-	case n < 1024:
-		return fmt.Sprintf("%d B", n)
-	case n < 1<<20:
-		return fmt.Sprintf("%.1f KiB", float64(n)/1024)
-	}
-	return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-}
-
-func short(sha string) string {
-	if len(sha) > 12 {
-		return sha[:12]
-	}
-	return sha
 }

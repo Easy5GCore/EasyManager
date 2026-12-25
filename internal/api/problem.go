@@ -128,12 +128,6 @@ func problem(status int, code, detail string, errs ...error) *ProblemDetails {
 	return p
 }
 
-// withRetryAfter sets the Retry-After seconds of a problem.
-func withRetryAfter(p *ProblemDetails, seconds int) *ProblemDetails {
-	p.RetryAfter = seconds
-	return p
-}
-
 func init() {
 	huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
 		return problem(status, "", msg, errs...)
