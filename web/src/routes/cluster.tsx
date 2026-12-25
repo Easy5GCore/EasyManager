@@ -14,7 +14,7 @@ import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
 import { Badge, Button, Callout, Card, CardHeader, Empty, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
 import { CoreAccessCard } from "@/components/cluster/CoreAccess";
-import { ManagerCard, ManagerStrip, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
+import { ManagerCard, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 
 /** useActions is Make Active's wiring for the diagram: the user's permission, and the call through EasyManager (it throws the server's error; the pair's refusal comes back as accepted false). */
@@ -100,9 +100,8 @@ export function ClusterPage() {
               }
             />
             <div className="p-4">
-              <ManagerStrip v={v} />
               {v.live.model ? (
-                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={actions} />
+                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={actions} manager={{ name: v.manager.hostname, version: v.manager.version, management: v.manager.management, health: v.manager.db_ok && v.manager.last_poll_ok ? "ok" : "failing" }} />
               ) : (
                 <Empty title="Waiting for the Core's First View" />
               )}
