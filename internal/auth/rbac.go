@@ -19,6 +19,10 @@ const (
 	// PermClusterWrite adopts a cluster (pins the core's certificate and
 	// stores its token) and forgets it. Admin and operator.
 	PermClusterWrite Permission = "cluster.write"
+	// PermClusterControl switches pairs over (Make Active) through the
+	// packet core and confirms the core's second node's certificate. Admin
+	// and operator. The core checks its own ha.write of the stored token.
+	PermClusterControl Permission = "cluster.control"
 )
 
 // AllPermissions lists every permission with a description.
@@ -33,6 +37,7 @@ var AllPermissions = []struct {
 	{PermJobsRead, "View jobs and workflow progress"},
 	{PermClusterRead, "View the cluster: its pairs, nodes, roles, versions and the live view read from the packet core"},
 	{PermClusterWrite, "Adopt a cluster (pin the packet core's certificate, store its API token) and forget it"},
+	{PermClusterControl, "Control the cluster: make a node of any pair active (switchover) through the packet core"},
 }
 
 // BuiltinRole describes a role created at first start.
@@ -54,7 +59,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Day-to-day operation: the cluster, its adoption, jobs and the audit log",
 		Permissions: []Permission{
 			PermSystemRead, PermAuditRead, PermJobsRead,
-			PermClusterRead, PermClusterWrite,
+			PermClusterRead, PermClusterWrite, PermClusterControl,
 		},
 	},
 	{

@@ -205,7 +205,7 @@ func run(cfgPath string) error {
 
 // managerNode is EasyManager's own node as the cluster view shows it.
 func managerNode(listen string) fleet.Manager {
-	m := fleet.Manager{Version: version.Version}
+	m := fleet.Manager{Version: version.Version, StartedAt: time.Now()}
 	m.Hostname, _ = os.Hostname()
 	if host, _, err := net.SplitHostPort(listen); err == nil {
 		if ip := net.ParseIP(host); ip == nil || !ip.IsUnspecified() {

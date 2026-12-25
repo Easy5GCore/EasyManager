@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,16 +25,28 @@ const maxModel = 4 << 20
 type CoreError struct {
 	Status int
 	Detail string
+	// Code is the problem document's code (ha.standby, ha.cluster_switchover...).
+	Code string
+	// Need is the permission the call needs, for the 403 message.
+	Need string
 }
 
 func (e *CoreError) Error() string {
+	need := e.Need
+	if need == "" {
+		need = "ha.read"
+	}
 	switch e.Status {
 	case http.StatusUnauthorized:
 		return "the core refused the API token (401): check it is a valid token of the core (a service account token with read access, such as the automation-readonly role)" + detailSuffix(e.Detail)
 	case http.StatusForbidden:
-		return "the core's token lacks the permission to read the cluster view (403: it needs ha.read)" + detailSuffix(e.Detail)
+		return "the core's token lacks the permission for this call (403: it needs " + need + ")" + detailSuffix(e.Detail)
 	case http.StatusNotFound:
-		return "the core has no cluster view (404 on " + PathCluster + "): is this an EasyOpen5GS core with high availability support?"
+		return "the core has no such endpoint (404): is this an EasyOpen5GS core with high availability support?" + detailSuffix(e.Detail)
+	case http.StatusServiceUnavailable:
+		if e.Code == "ha.standby" {
+			return "this core node is the standby of its pair (503): the active node serves it" + detailSuffix(e.Detail)
+		}
 	}
 	return fmt.Sprintf("the core answered %d%s", e.Status, detailSuffix(e.Detail))
 }
@@ -61,44 +74,112 @@ func NewCore(base, fingerprint, token string, timeout time.Duration) (*Core, err
 	return &Core{Base: strings.TrimSuffix(base, "/"), Token: token, HTTP: hc}, nil
 }
 
-// Cluster reads the core's cluster view (GET /api/v1/ha/cluster).
-func (c *Core) Cluster(ctx context.Context) (*cluster.Model, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Base+PathCluster, nil)
+// do sends one request with the token and decodes a 200 answer into out.
+func (c *Core) do(ctx context.Context, method, path string, in, out any, max int64, need string) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.Base+path, body)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrFingerprint) {
-			return nil, ErrFingerprint
+			return ErrFingerprint
 		}
-		return nil, fmt.Errorf("reaching the core: %w", scrubURLError(err))
+		return fmt.Errorf("reaching the core: %w", scrubURLError(err))
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxModel+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
-		return nil, fmt.Errorf("reading the core's answer: %w", err)
+		return fmt.Errorf("reading the core's answer: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		var p struct {
 			Detail string `json:"detail"`
+			Code   string `json:"code"`
 		}
-		_ = json.Unmarshal(body, &p)
-		return nil, &CoreError{Status: resp.StatusCode, Detail: truncate(p.Detail, 200)}
+		_ = json.Unmarshal(raw, &p)
+		return &CoreError{Status: resp.StatusCode, Detail: truncate(p.Detail, 200), Code: p.Code, Need: need}
 	}
-	if len(body) > maxModel {
-		return nil, errors.New("the core's cluster view is larger than 4 MiB")
+	if int64(len(raw)) > max {
+		return fmt.Errorf("the core's answer is larger than %d MiB", max>>20)
 	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("the core's answer is not JSON: %w", err)
+	}
+	return nil
+}
+
+// Cluster reads the core's cluster view (GET /api/v1/ha/cluster).
+func (c *Core) Cluster(ctx context.Context) (*cluster.Model, error) {
 	var m cluster.Model
-	if err := json.Unmarshal(body, &m); err != nil {
-		return nil, fmt.Errorf("the core's cluster view is not JSON: %w", err)
+	if err := c.do(ctx, http.MethodGet, PathCluster, nil, &m, maxModel, "ha.read"); err != nil {
+		return nil, err
 	}
 	if err := checkModel(&m); err != nil {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// PathSwitchover is the core's switchover of any pair.
+const PathSwitchover = "/api/v1/ha/cluster/switchover"
+
+// SwitchResult is the core's answer to a switchover (HASwitchoverResult).
+type SwitchResult struct {
+	Accepted bool   `json:"accepted"`
+	Reason   string `json:"reason"`
+}
+
+// Switchover asks the core to make a node of a pair active
+// (POST /api/v1/ha/cluster/switchover, needs ha.write there).
+func (c *Core) Switchover(ctx context.Context, pair, node string) (*SwitchResult, error) {
+	var r SwitchResult
+	in := map[string]string{"pair": pair, "node": node}
+	if err := c.do(ctx, http.MethodPost, PathSwitchover, in, &r, 1<<20, "ha.write: the admin role"); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// PathStatus is one core node's HA status.
+const PathStatus = "/api/v1/ha/status"
+
+// CoreAlert is one alert of a core node's HA status (HAAlert).
+type CoreAlert struct {
+	Key   string    `json:"key"`
+	Level string    `json:"level"`
+	Text  string    `json:"text"`
+	Since time.Time `json:"since"`
+}
+
+// HAStatus is the part of a core node's HA status EasyManager reads: its
+// letter and the alerts it raises.
+type HAStatus struct {
+	Node   string      `json:"node"`
+	Role   string      `json:"role"`
+	Alerts []CoreAlert `json:"alerts"`
+}
+
+// Status reads the core node's HA status (GET /api/v1/ha/status).
+func (c *Core) Status(ctx context.Context) (*HAStatus, error) {
+	var s HAStatus
+	if err := c.do(ctx, http.MethodGet, PathStatus, nil, &s, maxModel, "ha.read"); err != nil {
+		return nil, err
+	}
+	return &s, nil
 }
 
 // checkModel accepts a cluster view of the version EasyManager reads.

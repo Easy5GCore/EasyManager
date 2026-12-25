@@ -37,6 +37,32 @@ type AdoptResult struct {
 	Cluster     *fleet.View        `json:"cluster,omitempty" required:"false" doc:"The cluster as stored (status adopted)"`
 }
 
+// SwitchoverRequest asks a pair to make a node active.
+type SwitchoverRequest struct {
+	Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)"`
+	Node string `json:"node" enum:"a,b" doc:"The node to make active: it must be the pair's standby, heard, eligible and caught up (the pair checks, and says why when it refuses)"`
+}
+
+// SwitchoverResult is the core's answer to a switchover.
+type SwitchoverResult struct {
+	Accepted bool   `json:"accepted" doc:"True when the pair started the switchover: the standby takes over within seconds, follow it on GET /cluster. False: the pair refused (reason says why: not caught up, not eligible, already active...); nothing changed"`
+	Reason   string `json:"reason" doc:"The pair's reason when it refused, or its note when it accepted"`
+	Via      string `json:"via" example:"https://192.0.2.10:8443" doc:"The core node the request went through (the active one; the other when the first was the standby or did not answer)"`
+}
+
+// CoreNodeRequest confirms the certificate of the core's other node.
+type CoreNodeRequest struct {
+	Node        string `json:"node" enum:"a,b" doc:"The core node to confirm: the one the cluster was not adopted from"`
+	Fingerprint string `json:"fingerprint,omitempty" required:"false" maxLength:"110" example:"3F:9A:...:C2" doc:"The certificate's SHA-256 fingerprint the user confirmed. Without it nothing is sent to the node: EasyManager only makes a TLS handshake and answers status confirm with the certificate"`
+}
+
+// CoreNodeResult is either step's answer.
+type CoreNodeResult struct {
+	Status      string             `json:"status" enum:"confirm,pinned" doc:"confirm: compare certificate.fingerprint with the node's own (its System > Certificate page), then send the request again with it; pinned: it is pinned, EasyManager may now read and switch through this node"`
+	URL         string             `json:"url" doc:"The node's API URL"`
+	Certificate *fleet.Certificate `json:"certificate,omitempty" required:"false" doc:"The certificate the node presented (status confirm)"`
+}
+
 func (s *Server) clusterErr(err error) error {
 	var ie *fleet.InputError
 	var re *fleet.ReachError
@@ -142,6 +168,100 @@ func (s *Server) registerCluster() {
 				Nodes: res.Nodes, Cluster: v}}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "switchoverCluster", Method: http.MethodPost, Path: "/cluster/switchover",
+		Summary: "Make a node of any pair active (switchover), through the packet core",
+		Description: "Calls the core's POST /api/v1/ha/cluster/switchover with the same body, with the stored token and the pinned certificate " +
+			"(the token needs ha.write there: the admin role). The core's active node takes it; the standby answers 503 and EasyManager asks " +
+			"the other core node (once its certificate is confirmed), never the same request twice. The pair checks the target (its standby, heard, " +
+			"eligible, caught up): a refusal is a 200 with accepted false and the pair's reason. Audited as cluster.switchover. After an accepted " +
+			"call EasyManager reads the core every 2 seconds for 75 seconds: watch GET /cluster until the node's role is active.",
+		Tags: tags},
+		func(ctx context.Context, in *struct{ Body SwitchoverRequest }) (*struct{ Body SwitchoverResult }, error) {
+			if _, err := require(ctx, auth.PermClusterControl); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			details := map[string]any{"pair": in.Body.Pair, "node": in.Body.Node}
+			target := in.Body.Pair + "/" + in.Body.Node
+			out, err := s.d.Fleet.Switchover(ctx, in.Body.Pair, in.Body.Node)
+			if out != nil {
+				details["via"] = out.Via
+			}
+			var ce *fleet.CoreError
+			switch {
+			case errors.As(err, &ce) && refusal(ce):
+				// The pair refused: an answer, not a failure of EasyManager.
+				details["accepted"], details["reason"] = false, ce.Detail
+				s.auditWrite(ctx, audit.Entry{Action: "cluster.switchover", TargetType: "pair", TargetID: target, Result: audit.ResultFailure,
+					Error: "refused: " + ce.Detail, Details: details})
+				return &struct{ Body SwitchoverResult }{Body: SwitchoverResult{Reason: ce.Detail, Via: out.Via}}, nil
+			case err != nil:
+				s.auditWrite(ctx, audit.Entry{Action: "cluster.switchover", TargetType: "pair", TargetID: target, Result: audit.ResultFailure,
+					Error: err.Error(), Details: details})
+				if errors.As(err, &ce) {
+					return nil, problem(http.StatusBadGateway, "cluster.core_refused", ce.Error())
+				}
+				return nil, s.clusterErr(err)
+			}
+			details["accepted"], details["reason"] = out.Accepted, out.Reason
+			res := audit.ResultSuccess
+			if !out.Accepted {
+				res = audit.ResultFailure
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "cluster.switchover", TargetType: "pair", TargetID: target, Result: res, Details: details})
+			return &struct{ Body SwitchoverResult }{Body: SwitchoverResult{Accepted: out.Accepted, Reason: out.Reason, Via: out.Via}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "confirmCoreNode", Method: http.MethodPost, Path: "/cluster/core-node",
+		Summary: "Confirm the certificate of the packet core's other node (two steps, like adoption)",
+		Description: "EasyManager adopts a cluster through one core node; the other node's address comes from the cluster view. Until its " +
+			"certificate is confirmed EasyManager sends nothing to it, so it cannot move to it when the first node is the standby or fails. " +
+			"First send node without fingerprint: a TLS handshake only, answered with status confirm and the certificate. Compare its fingerprint " +
+			"with the node's own, then send the same request with fingerprint: it is pinned and stored.",
+		Tags: tags},
+		func(ctx context.Context, in *struct{ Body CoreNodeRequest }) (*struct{ Body CoreNodeResult }, error) {
+			if _, err := require(ctx, auth.PermClusterWrite); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			if in.Body.Fingerprint == "" {
+				u, cert, err := s.d.Fleet.ProbeOther(ctx, in.Body.Node)
+				if err != nil {
+					return nil, s.clusterErr(err)
+				}
+				return &struct{ Body CoreNodeResult }{Body: CoreNodeResult{Status: "confirm", URL: u, Certificate: cert}}, nil
+			}
+			u, err := s.d.Fleet.PinOther(ctx, in.Body.Node, in.Body.Fingerprint)
+			details := map[string]any{"node": in.Body.Node, "url": u, "fingerprint": in.Body.Fingerprint}
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "cluster.core_node_pin", TargetType: "cluster", TargetID: u, Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				return nil, s.clusterErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "cluster.core_node_pin", TargetType: "cluster", TargetID: u, Result: audit.ResultSuccess, Details: details})
+			return &struct{ Body CoreNodeResult }{Body: CoreNodeResult{Status: "pinned", URL: u}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "listClusterAlerts", Method: http.MethodGet, Path: "/cluster/alerts",
+		Summary: "The cluster's active alerts: what the core's nodes raise and what the cluster view shows",
+		Description: "Read-only, worked out at every poll (10 s). Alerts a core node raises (its HA alerts, GET /api/v1/ha/status on each pinned core node) " +
+			"and alerts read from the cluster view: a pair degraded, down or unknown, a node in fault or not answering, mixed versions, a BGP session " +
+			"not Established; plus EasyManager's own (the core cannot be read). Each carries severity, product, node, since and the product's own page. " +
+			"Telegram and the other channels stay per product in this release.",
+		Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body fleet.Alerts }, error) {
+			if _, err := require(ctx, auth.PermClusterRead); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			return &struct{ Body fleet.Alerts }{Body: s.d.Fleet.Alerts()}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "forgetCluster", Method: http.MethodDelete, Path: "/cluster",
 		Summary: "Forget the adopted cluster: its model and the core's token are deleted; nothing changes on the cluster",
 		Tags:    tags, DefaultStatus: http.StatusNoContent},
@@ -160,4 +280,14 @@ func (s *Server) registerCluster() {
 				Details: map[string]any{"name": c.Name, "core_url": c.AdoptedFrom}})
 			return nil, nil
 		})
+}
+
+// refusal is the core's own "no" to a switchover: the pair would not take
+// it (a 4xx other than a bad or unauthorised token).
+func refusal(ce *fleet.CoreError) bool {
+	switch ce.Status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge:
+		return false
+	}
+	return ce.Status >= 400 && ce.Status < 500
 }

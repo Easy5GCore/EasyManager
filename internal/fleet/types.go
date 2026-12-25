@@ -33,11 +33,33 @@ const (
 // View is the cluster EasyManager holds: the stored model, the last live
 // view read from the core, and EasyManager's own node.
 type View struct {
-	Adopted bool     `json:"adopted" doc:"A cluster is adopted; false: none yet (adopt one: POST /cluster/adopt)"`
-	Cluster *Cluster `json:"cluster,omitempty" required:"false" doc:"The adopted cluster; absent when none is"`
-	Pairs   []Pair   `json:"pairs" doc:"The stored pairs, always in this order when adopted: core, ims, epdg, dns (one entry per kind, also when it is not set up); empty when none is adopted"`
-	Live    Live     `json:"live" doc:"The last live view read from the core"`
-	Manager Manager  `json:"manager" doc:"EasyManager's own node: a single node, never part of a pair"`
+	Adopted bool       `json:"adopted" doc:"A cluster is adopted; false: none yet (adopt one: POST /cluster/adopt)"`
+	Cluster *Cluster   `json:"cluster,omitempty" required:"false" doc:"The adopted cluster; absent when none is"`
+	Pairs   []Pair     `json:"pairs" doc:"The stored pairs, always in this order when adopted: core, ims, epdg, dns (one entry per kind, also when it is not set up); empty when none is adopted"`
+	Live    Live       `json:"live" doc:"The last live view read from the core"`
+	Manager Manager    `json:"manager" doc:"EasyManager's own node: a single node, never part of a pair"`
+	Core    CoreAccess `json:"core" doc:"The packet core's two nodes as EasyManager reaches them, and which one it reads from"`
+}
+
+// CoreAccess is how EasyManager reaches the packet core: its two nodes, each
+// with an API URL and a pinned certificate, and the one it reads and
+// switches through now.
+type CoreAccess struct {
+	Nodes   []CoreEndpoint `json:"nodes" doc:"The core nodes EasyManager can address: the adopted one, then the other when the cluster view names it"`
+	Reading string         `json:"reading" enum:",a,b" doc:"The core node EasyManager reads from and switches through now (a or b); empty when not known yet"`
+	Waiting bool           `json:"waiting" doc:"The other core node's certificate is not confirmed yet: until it is, EasyManager cannot move to it when the adopted node fails or is the standby"`
+}
+
+// CoreEndpoint is one core node's API as EasyManager uses it.
+type CoreEndpoint struct {
+	Letter      string `json:"letter" enum:",a,b" doc:"The core node (a or b); empty when the cluster view does not match its address to a node"`
+	Hostname    string `json:"hostname" doc:"Its host name, as the core reports it"`
+	URL         string `json:"url" example:"https://192.0.2.10:8443" doc:"Its API base URL"`
+	Adopted     bool   `json:"adopted" doc:"The node the cluster was adopted from (its certificate was confirmed at adoption)"`
+	Pinned      bool   `json:"pinned" doc:"Its certificate is pinned: EasyManager talks to it"`
+	Fingerprint string `json:"fingerprint" doc:"The pinned SHA-256 fingerprint; empty until confirmed"`
+	Reading     bool   `json:"reading" doc:"EasyManager reads from and switches through this node now"`
+	Role        string `json:"role" doc:"Its role in the last view: active, standby..."`
 }
 
 // Cluster is the stored cluster.
@@ -48,9 +70,9 @@ type Cluster struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	AdoptedAt   *time.Time `json:"adopted_at,omitempty" required:"false"`
 	AdoptedFrom string     `json:"adopted_from" example:"https://192.0.2.10:8443" doc:"The packet core's API URL the cluster was adopted from and is read through"`
-	OwnerState  string     `json:"owner_state" enum:"adopted" doc:"adopted: read through the core, changed nowhere (owning a cluster comes in a later phase)"`
+	OwnerState  string     `json:"owner_state" enum:"adopted" doc:"adopted: read through the core; the only change EasyManager makes is a switchover on request (owning the cluster comes in a later phase)"`
 	// CoreFingerprint is the pinned certificate of the core's API.
-	CoreFingerprint string `json:"core_fingerprint" example:"3F:9A:...:C2" doc:"The SHA-256 fingerprint of the core's TLS certificate, pinned at adoption: every call to the core checks it"`
+	CoreFingerprint string `json:"core_fingerprint" example:"3F:9A:...:C2" doc:"The SHA-256 fingerprint of the adopted core node's TLS certificate, pinned at adoption: every call to it checks it"`
 }
 
 // Pair is one stored pair (or single node).
@@ -83,7 +105,7 @@ type Node struct {
 
 // Live is the last live view read from the core.
 type Live struct {
-	Model           *cluster.Model `json:"model,omitempty" required:"false" doc:"The core's cluster view (easycore.cluster/v1) as last read, each pair's switch path set to EasyManager's (no switchover from EasyManager in this phase); absent until a first read succeeds"`
+	Model           *cluster.Model `json:"model,omitempty" required:"false" doc:"The core's cluster view (easycore.cluster/v1) as last read, each pair's switch path as the core reports it (whether the core can switch the pair over); absent until a first read succeeds"`
 	PolledAt        *time.Time     `json:"polled_at,omitempty" required:"false" doc:"When the core was last asked"`
 	OK              bool           `json:"ok" doc:"The last read succeeded"`
 	Error           string         `json:"error,omitempty" required:"false" doc:"Why the last read failed"`
@@ -96,6 +118,12 @@ type Manager struct {
 	Hostname   string `json:"hostname"`
 	Management string `json:"management" doc:"The address its web UI and API listen on"`
 	Version    string `json:"version"`
+	// StartedAt is when this process started (not served: Uptime is).
+	StartedAt     time.Time  `json:"-"`
+	UptimeSeconds int64      `json:"uptime_seconds" doc:"How long EasyManager has been running"`
+	DBOK          bool       `json:"db_ok" doc:"EasyManager's database answers"`
+	LastPollOK    bool       `json:"last_poll_ok" doc:"The last read of the core succeeded (false also before the first one or without a cluster)"`
+	LastPollAt    *time.Time `json:"last_poll_at,omitempty" required:"false" doc:"When the core was last read"`
 }
 
 // Certificate is the core's TLS certificate as EasyManager saw it.
@@ -110,16 +138,12 @@ type Certificate struct {
 	SelfSigned  bool      `json:"self_signed" doc:"Issued by itself (the subject is its issuer)"`
 }
 
-// SwitchReason is every pair's switch path in the live view EasyManager
-// serves: Make Active from EasyManager comes with the control phase.
-const SwitchReason = "coming in Control"
-
-// cleanModel gives the core's model its empty lists and EasyManager's
-// switch paths.
+// cleanModel gives the core's model its empty lists. Each pair's switch
+// path stays the core's own: EasyManager switches through the core, so
+// whether the core can reach the pair is what decides.
 func cleanModel(m *cluster.Model) {
 	m.NormalizeBGP()
 	for i := range m.Pairs {
 		m.Pairs[i].Normalize()
-		m.Pairs[i].Switch = cluster.NoSwitch(SwitchReason)
 	}
 }

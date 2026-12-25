@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Easy5GCore/EasyManager/internal/auth"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 )
 
@@ -36,6 +37,9 @@ func TestClusterOperations(t *testing.T) {
 		{"/cluster", "get", "getCluster", "cluster.read"},
 		{"/cluster/adopt", "post", "adoptCluster", "cluster.write"},
 		{"/cluster", "delete", "forgetCluster", "cluster.write"},
+		{"/cluster/switchover", "post", "switchoverCluster", "cluster.control"},
+		{"/cluster/core-node", "post", "confirmCoreNode", "cluster.write"},
+		{"/cluster/alerts", "get", "listClusterAlerts", "cluster.read"},
 	} {
 		op, ok := spec.Paths[want.path][want.method]
 		if !ok || op.OperationID != want.id {
@@ -71,6 +75,32 @@ func TestClusterErrors(t *testing.T) {
 		var pd *ProblemDetails
 		if !errors.As(s.clusterErr(err), &pd) || pd.Status != want.status || pd.Code != want.code {
 			t.Errorf("%v: %+v", err, pd)
+		}
+	}
+}
+
+// cluster.control is a permission of its own: the admin and operator roles
+// have it, the viewer and the read-only automation role do not.
+func TestClusterControlPermission(t *testing.T) {
+	if !auth.ValidPermission(auth.PermClusterControl) {
+		t.Fatal("cluster.control is not a permission")
+	}
+	for _, r := range auth.BuiltinRoles {
+		has := false
+		for _, p := range r.Permissions {
+			has = has || p == auth.PermClusterControl
+		}
+		if want := r.Name == "admin" || r.Name == "operator"; has != want {
+			t.Errorf("role %s: cluster.control %v, want %v", r.Name, has, want)
+		}
+	}
+}
+
+// A refusal of the pair is an answer; a bad or unauthorised token is not.
+func TestSwitchoverRefusal(t *testing.T) {
+	for status, want := range map[int]bool{409: true, 422: true, 400: true, 401: false, 403: false, 404: false, 500: false, 503: false} {
+		if got := refusal(&fleet.CoreError{Status: status}); got != want {
+			t.Errorf("%d: %v", status, got)
 		}
 	}
 }
