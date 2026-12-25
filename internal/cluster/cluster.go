@@ -1,0 +1,170 @@
+// Package cluster is EasyManager's copy of the core's easycore.cluster/v1
+// model: every high-availability pair of the stack (the packet core,
+// EasyIMS, the ePDG and EasyDNS), each in the same shape, so one diagram
+// draws any pair the same way. The packet core builds it and serves it in
+// its GET /api/v1/ha/cluster; EasyManager reads it from there (internal/fleet)
+// and serves it on in its own GET /api/v1/cluster. The types and their JSON
+// must stay identical to the core's (internal/cluster/cluster.go there).
+package cluster
+
+import "time"
+
+// Schema names the model's version.
+const Schema = "easycore.cluster/v1"
+
+// Pair kinds, in the order the model lists them.
+const (
+	KindCore = "core"
+	KindIMS  = "ims"
+	KindEPDG = "epdg"
+	KindDNS  = "dns"
+)
+
+// Kinds is every pair kind, in the model's order.
+var Kinds = []string{KindCore, KindIMS, KindEPDG, KindDNS}
+
+// Products are the products' names, by pair kind.
+var Products = map[string]string{KindCore: "EasyOpen5GS", KindIMS: "EasyIMS", KindEPDG: "EasyCore-ePDG", KindDNS: "EasyDNS"}
+
+// Model is the whole cluster as one core node sees it.
+type Model struct {
+	SchemaID string `json:"schema" example:"easycore.cluster/v1" doc:"The model's version"`
+	// At is when the reporting node built the model.
+	At time.Time `json:"at" doc:"When the reporting core node built the model"`
+	// Reporter is the core node that built it.
+	Reporter string `json:"reporter" example:"a" doc:"The core node that built the model: a or b; empty on a single core"`
+	Pairs    []Pair `json:"pairs" doc:"Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)"`
+	// BGP is every BGP session of the core nodes with the other pairs'
+	// nodes (empty, never nil, once Normalized).
+	BGP []BGPSession `json:"bgp" required:"false" doc:"Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)"`
+}
+
+// NormalizeBGP gives the sessions their empty form.
+func (m *Model) NormalizeBGP() {
+	if m.BGP == nil {
+		m.BGP = []BGPSession{}
+	}
+}
+
+// BGPEnd is one end of a BGP session.
+type BGPEnd struct {
+	Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair's kind"`
+	Node string `json:"node" enum:"a,b" doc:"The pair's node"`
+}
+
+// BGPSession is one BGP session from a core node to another pair's node.
+type BGPSession struct {
+	From    BGPEnd `json:"from" doc:"The core node"`
+	To      BGPEnd `json:"to" doc:"The other pair's node"`
+	Address string `json:"address,omitempty" required:"false" doc:"The neighbor address the core node peers with (the other node's loopback)"`
+	State   string `json:"state" doc:"FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle"`
+	// UpSince is when the session came up (nil when it is not Established).
+	UpSince          *time.Time `json:"up_since,omitempty" required:"false" doc:"When the session came up; absent when it is not Established"`
+	PrefixesSent     *int       `json:"prefixes_sent,omitempty" required:"false" doc:"Prefixes the core node announces (the UE pools on the active core node)"`
+	PrefixesReceived *int       `json:"prefixes_received,omitempty" required:"false" doc:"Prefixes the other node announces to the core node"`
+}
+
+// Pair is one product's pair (or single node).
+type Pair struct {
+	Kind    string `json:"kind" enum:"core,ims,epdg,dns" doc:"core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS"`
+	Product string `json:"product" example:"EasyDNS" doc:"The product's name"`
+	Name    string `json:"name,omitempty" required:"false" doc:"The pair's name (its first node's host name); empty when unknown"`
+	// State says how much of the entry is known.
+	State string `json:"state" enum:"ok,degraded,down,unknown,absent" doc:"ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)"`
+	// Paired: two nodes; false for a single node.
+	Paired bool `json:"paired" doc:"Two nodes form a pair; false: a single node (nodes then lists one)"`
+	// Active is the node that serves now.
+	Active string `json:"active,omitempty" required:"false" enum:",a,b" doc:"The node that serves now (holds the floating addresses); empty when none is known"`
+	// Degraded is the pair's own verdict when it gives one.
+	Degraded bool   `json:"degraded" doc:"The pair reports itself degraded (the standby does not serve the version in force, a node is lost...)"`
+	Reason   string `json:"reason,omitempty" required:"false" doc:"Why the pair is degraded, down or unknown, in words"`
+	// Floating are the service addresses the active node holds.
+	Floating []Address `json:"floating" doc:"The floating service addresses the active node announces"`
+	Nodes    []Node    `json:"nodes" doc:"The nodes, a first"`
+	Health   *Health   `json:"health,omitempty" required:"false" doc:"The pair's own links as it reports them; absent when it does not"`
+	// Source and At say where and when the entry was read.
+	Source string     `json:"source" enum:"local,link,owner,poll,none" doc:"local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read"`
+	At     *time.Time `json:"at,omitempty" required:"false" doc:"When the entry's data was read"`
+	// Switch says whether the host serving the model can switch the pair
+	// over (every product sets its own: the path is the host's).
+	Switch Switch `json:"switch" doc:"Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"`
+}
+
+// Switch is whether the host serving the model has a working path to
+// switch a pair over (POST /ha/cluster/switchover).
+type Switch struct {
+	Available bool   `json:"available" doc:"True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked"`
+	Reason    string `json:"reason" example:"Single Node: Nothing To Switch" doc:"Why not, in Title Case words; empty when available"`
+}
+
+// CanSwitch is an available path.
+func CanSwitch() Switch { return Switch{Available: true} }
+
+// NoSwitch is no path, for the reason given.
+func NoSwitch(reason string) Switch { return Switch{Reason: reason} }
+
+// Switch reasons every product uses.
+const (
+	SwitchAbsent  = "Not Part Of This Stack"
+	SwitchSingle  = "Single Node: Nothing To Switch"
+	SwitchStandby = "Standby Node: Use The Active Node"
+)
+
+// Node is one node of a pair.
+type Node struct {
+	ID         string `json:"id" enum:"a,b" doc:"The node: a or b (a single node is a, with role single)"`
+	Hostname   string `json:"hostname,omitempty" required:"false"`
+	Management string `json:"management,omitempty" required:"false" doc:"Its management address (web UI and API)"`
+	Transit    string `json:"transit,omitempty" required:"false" doc:"Its address on the OSPF transit network (its OSPF router ID)"`
+	Loopback   string `json:"loopback,omitempty" required:"false" doc:"Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)"`
+	Link       string `json:"link,omitempty" required:"false" doc:"Its address inside the pair link (WireGuard ha0); never announced"`
+	// NSName is EasyDNS's name server on this node.
+	NSName string `json:"ns_name,omitempty" required:"false" example:"ns1.dns.example.net." doc:"EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)"`
+	Role   string `json:"role" doc:"active, standby, promoting, demoting, fault, single (a node without a pair) or unknown"`
+	// Answering: the node answered the last read.
+	Answering *bool      `json:"answering,omitempty" required:"false" doc:"The node answered the last read; absent when it was not asked"`
+	Version   string     `json:"version,omitempty" required:"false"`
+	LastHeard *time.Time `json:"last_heard,omitempty" required:"false" doc:"When the pair last heard this node (its peer's heartbeat), or the core last reached it"`
+	Detail    string     `json:"detail,omitempty" required:"false" doc:"Why the node is not answering or its role is unknown"`
+}
+
+// Address is one floating service address.
+type Address struct {
+	Address string `json:"address" example:"192.0.2.30"`
+	Purpose string `json:"purpose" example:"dns-auth" doc:"What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive"`
+	Holder  string `json:"holder,omitempty" required:"false" enum:",a,b" doc:"The node that holds it now; empty when unknown"`
+}
+
+// Health is a pair's own view of its links.
+type Health struct {
+	LinkUp                *bool    `json:"link_up,omitempty" required:"false" doc:"The pair link (WireGuard) is up"`
+	HeartbeatUp           *bool    `json:"heartbeat_up,omitempty" required:"false" doc:"The nodes hear each other"`
+	ReplicationOK         *bool    `json:"replication_ok,omitempty" required:"false" doc:"The standby's data follows the active's"`
+	ReplicationLagSeconds *float64 `json:"replication_lag_seconds,omitempty" required:"false"`
+	// LastPulse is when the active node last heard its peer.
+	LastPulse *time.Time `json:"last_pulse,omitempty" required:"false" doc:"When the active node last heard its peer's heartbeat"`
+}
+
+// Absent is the entry of a pair the stack does not have.
+func Absent(kind, product string) Pair {
+	return Pair{Kind: kind, Product: product, State: "absent", Source: "none", Floating: []Address{}, Nodes: []Node{}}
+}
+
+// Normalize gives a pair's lists their empty form and sorts its nodes
+// (a first).
+func (p *Pair) Normalize() {
+	if p.Floating == nil {
+		p.Floating = []Address{}
+	}
+	if p.Nodes == nil {
+		p.Nodes = []Node{}
+	}
+	for i := 1; i < len(p.Nodes); i++ {
+		for j := i; j > 0 && p.Nodes[j].ID < p.Nodes[j-1].ID; j-- {
+			p.Nodes[j], p.Nodes[j-1] = p.Nodes[j-1], p.Nodes[j]
+		}
+	}
+}
+
+// Bool is a pointer to b.
+func Bool(b bool) *bool { return &b }
