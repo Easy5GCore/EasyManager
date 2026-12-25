@@ -3,7 +3,7 @@ title: Users, roles and API tokens
 summary: Accounts, the built-in and custom roles and their permissions, two-factor sign-in, sessions, service accounts and API tokens for automation, with least-privilege advice.
 order: 2
 routes: [/users, /service-accounts, /profile]
-tags: [users, service account, automation-readonly, rotate, allowed sources, roles, permissions, RBAC, admin, operator, viewer, API token, emgr_, bearer, two-factor, MFA, TOTP, passkey, WebAuthn, password, session, lockout, least privilege, easymanagerctl, cluster.read, cluster.write]
+tags: [users, service account, automation-readonly, rotate, allowed sources, roles, permissions, RBAC, admin, operator, viewer, API token, emgr_, bearer, two-factor, MFA, TOTP, passkey, WebAuthn, password, session, lockout, least privilege, easymanagerctl, cluster.read, cluster.write, cluster.control]
 ---
 
 Everyone who uses EasyManager signs in with their own account; what they may do is set by roles made of permissions. Scripts use API tokens, ideally issued to a service account. All of it is under Administration: **Users** (its Users, Roles and API Tokens tabs) and **Service Accounts**.
@@ -18,7 +18,8 @@ Everyone who uses EasyManager signs in with their own account; what they may do 
 | `audit.read` | Read and verify the audit log |
 | `jobs.read` | View jobs and their logs |
 | `cluster.read` | View the adopted cluster: pairs, nodes, roles, versions, the live view |
-| `cluster.write` | Adopt a cluster (pin the core's certificate, store its token) and forget it |
+| `cluster.write` | Adopt a cluster (pin the core's certificate, store its token), confirm the core's second node's certificate, and forget it |
+| `cluster.control` | Make Active: switch any pair over, through the packet core |
 
 ## Roles
 
@@ -27,7 +28,7 @@ The built-in roles can't be changed or deleted.
 | Role | For | Permissions |
 |---|---|---|
 | **admin** | Full control | All |
-| **operator** | Day-to-day operation | `system.read`, `audit.read`, `jobs.read`, `cluster.read`, `cluster.write` |
+| **operator** | Day-to-day operation | `system.read`, `audit.read`, `jobs.read`, `cluster.read`, `cluster.write`, `cluster.control` |
 | **viewer** | Read-only access | `system.read`, `jobs.read`, `cluster.read` |
 | **automation-readonly** | Machines: read everything, change nothing | Every `.read` permission |
 

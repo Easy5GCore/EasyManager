@@ -13,7 +13,7 @@ EasyManager holds the keys to the cluster's management: protect it like the clus
 - **Encrypted at rest.** The core's API token is stored encrypted with a key-encryption key that `systemd-creds` seals to the host (to the TPM when there is one). The database alone does not reveal it.
 - **Never shown, never logged.** The token is write-only in the API, scrubbed from job logs, absent from job input and from the audit log.
 - **Pinned certificates.** EasyManager talks to the core only when it presents the certificate you confirmed at adoption; redirects are not followed.
-- **Read-only.** This release sends only `GET` requests to the cluster.
+- **Reads, and switches on request.** EasyManager sends `GET` requests to the cluster, and one `POST` only when a user with `cluster.control` confirms a Make Active: it is never repeated automatically and every call is audited. The core's token must be an admin account's (`ha.write`) for that; a read-only token still shows the cluster, and Make Active answers with the core's refusal.
 - **Unprivileged.** `easymanager-api` runs as the `easymanager` user under a strict systemd sandbox; nothing in EasyManager runs as root.
 
 ## Practices
