@@ -1,0 +1,6288 @@
+{
+  "components": {
+    "schemas": {
+      "APIToken": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_sources": {
+            "description": "CIDRs the token may be used from; empty: anywhere",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_used_ip": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "user_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "username",
+          "name",
+          "prefix",
+          "created_at",
+          "revoked",
+          "allowed_sources"
+        ],
+        "type": "object"
+      },
+      "AddPasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AddPasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": {},
+            "description": "The PublicKeyCredential as JSON (binary fields base64url), as from toJSON()",
+            "type": "object"
+          },
+          "flow": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "A name to tell your passkeys apart, e.g. the device",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "flow",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "AdoptRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AdoptRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "core_url": {
+            "description": "The packet core's web UI and API address: https://ADDRESS:8443 (a core node's management address)",
+            "examples": [
+              "https://192.0.2.10:8443"
+            ],
+            "maxLength": 255,
+            "minLength": 8,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The core certificate's SHA-256 fingerprint the user confirmed (the first step's certificate.fingerprint). Without it nothing is sent to the core: EasyManager only makes a TLS handshake and answers status confirm with the certificate",
+            "examples": [
+              "3F:9A:...:C2"
+            ],
+            "maxLength": 110,
+            "type": "string"
+          },
+          "name": {
+            "description": "The cluster's name in EasyManager (default: the core pair's name)",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "token": {
+            "description": "An API token of the core that may read its cluster view (ha.read; a service account with the automation-readonly role is enough). Stored encrypted, never shown again, never sent before the certificate is confirmed",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "core_url",
+          "token"
+        ],
+        "type": "object"
+      },
+      "AdoptResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AdoptResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/FleetCertificate",
+            "description": "The certificate the core presented (status confirm)"
+          },
+          "cluster": {
+            "$ref": "#/components/schemas/FleetView",
+            "description": "The cluster as stored (status adopted)"
+          },
+          "core_url": {
+            "description": "The core's address as EasyManager uses it (https://host:port)",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The adoption's job (status adopted)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodes": {
+            "description": "Nodes listed (status adopted)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pairs": {
+            "description": "Pairs set up in the cluster (status adopted)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "confirm: compare certificate.fingerprint with the core's own (its System \u003e Certificate page), then send the request again with it; adopted: the cluster is stored and read every few seconds",
+            "enum": [
+              "confirm",
+              "adopted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "core_url"
+        ],
+        "type": "object"
+      },
+      "BeginPasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BeginPasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "description": "Your password, to confirm it's you",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "CertInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "chain_length": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dns_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fingerprint": {
+            "description": "SHA-256 of the DER certificate",
+            "type": "string"
+          },
+          "ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "internal-ca",
+              "self-signed",
+              "uploaded"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "issuer",
+          "dns_names",
+          "ips",
+          "not_before",
+          "not_after",
+          "fingerprint",
+          "source",
+          "chain_length"
+        ],
+        "type": "object"
+      },
+      "ClusterAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.30"
+            ],
+            "type": "string"
+          },
+          "holder": {
+            "description": "The node that holds it now; empty when unknown",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive",
+            "examples": [
+              "dns-auth"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "description": "The pair's node",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pair": {
+            "description": "The pair's kind",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "node"
+        ],
+        "type": "object"
+      },
+      "ClusterBGPSession": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The neighbor address the core node peers with (the other node's loopback)",
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The core node"
+          },
+          "prefixes_received": {
+            "description": "Prefixes the other node announces to the core node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prefixes_sent": {
+            "description": "Prefixes the core node announces (the UE pools on the active core node)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "FRR's state: Established, Active, Connect, OpenSent, OpenConfirm or Idle",
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/ClusterBGPEnd",
+            "description": "The other pair's node"
+          },
+          "up_since": {
+            "description": "When the session came up; absent when it is not Established",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ClusterHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "heartbeat_up": {
+            "description": "The nodes hear each other",
+            "type": "boolean"
+          },
+          "last_pulse": {
+            "description": "When the active node last heard its peer's heartbeat",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link_up": {
+            "description": "The pair link (WireGuard) is up",
+            "type": "boolean"
+          },
+          "replication_lag_seconds": {
+            "format": "double",
+            "type": "number"
+          },
+          "replication_ok": {
+            "description": "The standby's data follows the active's",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ClusterModel": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the reporting core node built the model",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bgp": {
+            "description": "Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterBGPSession"
+            },
+            "type": "array"
+          },
+          "pairs": {
+            "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
+            "items": {
+              "$ref": "#/components/schemas/ClusterPair"
+            },
+            "type": "array"
+          },
+          "reporter": {
+            "description": "The core node that built the model: a or b; empty on a single core",
+            "examples": [
+              "a"
+            ],
+            "type": "string"
+          },
+          "schema": {
+            "description": "The model's version",
+            "examples": [
+              "easycore.cluster/v1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema",
+          "at",
+          "reporter",
+          "pairs"
+        ],
+        "type": "object"
+      },
+      "ClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answering": {
+            "description": "The node answered the last read; absent when it was not asked",
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Why the node is not answering or its role is unknown",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The node: a or b (a single node is a, with role single)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "last_heard": {
+            "description": "When the pair last heard this node (its peer's heartbeat), or the core last reached it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its address inside the pair link (WireGuard ha0); never announced",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)",
+            "type": "string"
+          },
+          "management": {
+            "description": "Its management address (web UI and API)",
+            "type": "string"
+          },
+          "ns_name": {
+            "description": "EasyDNS only: the name server this node serves (ns1 on node a, ns2 on node b)",
+            "examples": [
+              "ns1.dns.example.net."
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting, fault, single (a node without a pair) or unknown",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network (its OSPF router ID)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "ClusterPair": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The node that serves now (holds the floating addresses); empty when none is known",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "description": "When the entry's data was read",
+            "format": "date-time",
+            "type": "string"
+          },
+          "degraded": {
+            "description": "The pair reports itself degraded (the standby does not serve the version in force, a node is lost...)",
+            "type": "boolean"
+          },
+          "floating": {
+            "description": "The floating service addresses the active node announces",
+            "items": {
+              "$ref": "#/components/schemas/ClusterAddress"
+            },
+            "type": "array"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ClusterHealth",
+            "description": "The pair's own links as it reports them; absent when it does not"
+          },
+          "kind": {
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The pair's name (its first node's host name); empty when unknown",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/ClusterNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "Two nodes form a pair; false: a single node (nodes then lists one)",
+            "type": "boolean"
+          },
+          "product": {
+            "description": "The product's name",
+            "examples": [
+              "EasyDNS"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the pair is degraded, down or unknown, in words",
+            "type": "string"
+          },
+          "source": {
+            "description": "local: this core's own HA controller; link: the peer's link heartbeat; owner: the EasyDNS API (the core owns EasyDNS); poll: the nodes' public role endpoints; none: nothing to read",
+            "enum": [
+              "local",
+              "link",
+              "owner",
+              "poll",
+              "none"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "ok: every node answers and the pair is healthy; degraded: it serves but a node or the pair's health is not right; down: no node answers; unknown: the core could not read it; absent: not part of this stack (not linked, owned or configured)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "switch": {
+            "$ref": "#/components/schemas/ClusterSwitch",
+            "description": "Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "state",
+          "paired",
+          "degraded",
+          "floating",
+          "nodes",
+          "source",
+          "switch"
+        ],
+        "type": "object"
+      },
+      "ClusterSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "True when this host has a working path to switch the pair over; the pair's active node still checks the target (standby, heard, eligible, caught up) when asked",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, in Title Case words; empty when available",
+            "examples": [
+              "Single Node: Nothing To Switch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "CreateTokenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CreateTokenInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Restrict the token to these permissions; omit for all of yours",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateUserInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CreateUserInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "CreatedToken": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CreatedToken.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token",
+          "prefix"
+        ],
+        "type": "object"
+      },
+      "DeletePasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/DeletePasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
+            "type": "string"
+          },
+          "message": {
+            "description": "Error message text",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value at the given location"
+          }
+        },
+        "type": "object"
+      },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Unit action (restart, reload, ...) or file action (created, modified, removed, unchanged)",
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "database": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exit_code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "step",
+              "info",
+              "command",
+              "service",
+              "database",
+              "file",
+              "read",
+              "secret",
+              "warning",
+              "error"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "no_op": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": "string"
+          },
+          "output_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "phase": {
+            "description": "undo while the step is being rolled back",
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "seq": {
+            "description": "Step index; -1 for job-level events",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha_after": {
+            "type": "string"
+          },
+          "sha_before": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "ts",
+          "kind",
+          "level",
+          "message"
+        ],
+        "type": "object"
+      },
+      "EventPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EventPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "last": {
+            "description": "ID of the last event returned (or the after value when none)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "events",
+          "more",
+          "last"
+        ],
+        "type": "object"
+      },
+      "FleetCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "dns_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fingerprint": {
+            "description": "SHA-256 of the leaf certificate (DER): compare it with the one the core shows (System \u003e Certificate) before confirming",
+            "examples": [
+              "3F:9A:...:C2"
+            ],
+            "type": "string"
+          },
+          "ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_before": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "self_signed": {
+            "description": "Issued by itself (the subject is its issuer)",
+            "type": "boolean"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "subject",
+          "issuer",
+          "not_before",
+          "not_after",
+          "dns_names",
+          "ips",
+          "self_signed"
+        ],
+        "type": "object"
+      },
+      "FleetCluster": {
+        "additionalProperties": false,
+        "properties": {
+          "adopted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "adopted_from": {
+            "description": "The packet core's API URL the cluster was adopted from and is read through",
+            "examples": [
+              "https://192.0.2.10:8443"
+            ],
+            "type": "string"
+          },
+          "core_fingerprint": {
+            "description": "The SHA-256 fingerprint of the core's TLS certificate, pinned at adoption: every call to the core checks it",
+            "examples": [
+              "3F:9A:...:C2"
+            ],
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "l3: the nodes route over a transit network (OSPF, BGP); l2: they share the RAN's networks",
+            "enum": [
+              "l3",
+              "l2"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The cluster's name (by default the core pair's name)",
+            "examples": [
+              "EASYOPEN5GS-00101"
+            ],
+            "type": "string"
+          },
+          "owner_state": {
+            "description": "adopted: read through the core, changed nowhere (owning a cluster comes in a later phase)",
+            "enum": [
+              "adopted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mode",
+          "created_at",
+          "adopted_from",
+          "owner_state",
+          "core_fingerprint"
+        ],
+        "type": "object"
+      },
+      "FleetLive": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why the last read failed",
+            "type": "string"
+          },
+          "failures": {
+            "description": "Reads failed in a row",
+            "format": "int64",
+            "type": "integer"
+          },
+          "interval_seconds": {
+            "description": "How often the core is read",
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ClusterModel",
+            "description": "The core's cluster view (easycore.cluster/v1) as last read, each pair's switch path set to EasyManager's (no switchover from EasyManager in this phase); absent until a first read succeeds"
+          },
+          "ok": {
+            "description": "The last read succeeded",
+            "type": "boolean"
+          },
+          "polled_at": {
+            "description": "When the core was last asked",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "failures",
+          "interval_seconds"
+        ],
+        "type": "object"
+      },
+      "FleetManager": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "management": {
+            "description": "The address its web UI and API listen on",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "management",
+          "version"
+        ],
+        "type": "object"
+      },
+      "FleetNode": {
+        "additionalProperties": false,
+        "properties": {
+          "api_url": {
+            "description": "Its product API's base URL: the adoption URL for the core node it was adopted from, otherwise the product's default port on its management address",
+            "examples": [
+              "https://192.0.2.11:8443"
+            ],
+            "type": "string"
+          },
+          "cert_pin": {
+            "description": "The pinned SHA-256 fingerprint of its API certificate; empty until EasyManager has confirmed it (only the core node it adopted from, in this phase)",
+            "type": "string"
+          },
+          "hostname": {
+            "description": "Its host name (VM names carry the PLMN; the second node ends in -B)",
+            "examples": [
+              "EASYOPEN5GS-00101-B"
+            ],
+            "type": "string"
+          },
+          "last_seen": {
+            "description": "When it was last heard (by its peer or the core), as the core reported it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "letter": {
+            "description": "The node: a or b (a single node is a)",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "description": "Its address inside the pair link (WireGuard ha0)",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)",
+            "examples": [
+              "203.0.113.31"
+            ],
+            "type": "string"
+          },
+          "management": {
+            "description": "Its management address (web UI and API)",
+            "examples": [
+              "192.0.2.11"
+            ],
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, promoting, demoting, fault, single or unknown",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network (L3)",
+            "examples": [
+              "198.51.100.11"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The product version it runs, as the core last read it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "letter",
+          "hostname",
+          "management",
+          "transit",
+          "loopback",
+          "link",
+          "version",
+          "role",
+          "api_url",
+          "cert_pin"
+        ],
+        "type": "object"
+      },
+      "FleetPair": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The node that serves now; empty when none is known",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The pair's name (its first node's host name); empty when unknown",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The nodes, a first",
+            "items": {
+              "$ref": "#/components/schemas/FleetNode"
+            },
+            "type": "array"
+          },
+          "paired": {
+            "description": "Two nodes; false: a single node",
+            "type": "boolean"
+          },
+          "product": {
+            "examples": [
+              "EasyOpen5GS"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "As the core last reported it: ok, degraded, down, unknown (the core could not read it), absent (not part of this cluster)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "name",
+          "state",
+          "paired",
+          "active",
+          "degraded",
+          "nodes",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "FleetView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adopted": {
+            "description": "A cluster is adopted; false: none yet (adopt one: POST /cluster/adopt)",
+            "type": "boolean"
+          },
+          "cluster": {
+            "$ref": "#/components/schemas/FleetCluster",
+            "description": "The adopted cluster; absent when none is"
+          },
+          "live": {
+            "$ref": "#/components/schemas/FleetLive",
+            "description": "The last live view read from the core"
+          },
+          "manager": {
+            "$ref": "#/components/schemas/FleetManager",
+            "description": "EasyManager's own node: a single node, never part of a pair"
+          },
+          "pairs": {
+            "description": "The stored pairs, always in this order when adopted: core, ims, epdg, dns (one entry per kind, also when it is not set up); empty when none is adopted",
+            "items": {
+              "$ref": "#/components/schemas/FleetPair"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "adopted",
+          "pairs",
+          "live",
+          "manager"
+        ],
+        "type": "object"
+      },
+      "HistoryCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "ok",
+          "command",
+          "output"
+        ],
+        "type": "object"
+      },
+      "HistoryDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HistoryDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "current": {
+            "type": "string"
+          },
+          "previous": {
+            "description": "The version before it (empty for the first)",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/HistoryVersion"
+          }
+        },
+        "required": [
+          "version",
+          "value",
+          "previous",
+          "current"
+        ],
+        "type": "object"
+      },
+      "HistoryFile": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "changed",
+              "added",
+              "removed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "status",
+          "language",
+          "before",
+          "after",
+          "external"
+        ],
+        "type": "object"
+      },
+      "HistoryList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HistoryList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "can_rollback": {
+            "type": "boolean"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "versions",
+          "can_rollback",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "HistoryPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HistoryPreview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryCheck"
+            },
+            "type": "array"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "current": {
+            "description": "The settings in force (formatted JSON)",
+            "type": "string"
+          },
+          "draft_differs": {
+            "type": "boolean"
+          },
+          "effects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expect": {
+            "description": "Pass to the rollback: it is refused if anything changed since this preview",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryFile"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "missing_secrets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secrets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target": {
+            "description": "The version's settings (formatted JSON)",
+            "type": "string"
+          },
+          "timeout_sec": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "version": {
+            "$ref": "#/components/schemas/HistoryVersion"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "current",
+          "target",
+          "unchanged",
+          "changes",
+          "effects",
+          "files",
+          "checks",
+          "problems",
+          "warnings",
+          "blockers",
+          "confirm",
+          "timeout_sec",
+          "draft_differs",
+          "secrets",
+          "missing_secrets",
+          "expect"
+        ],
+        "type": "object"
+      },
+      "HistoryRollbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HistoryRollbackRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge": {
+            "description": "The preview's warnings were shown and accepted",
+            "type": "boolean"
+          },
+          "draft": {
+            "description": "Keep the unsaved draft, or replace it with the version's settings",
+            "enum": [
+              "keep",
+              "replace"
+            ],
+            "type": "string"
+          },
+          "expect": {
+            "description": "The preview's expect",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "timeout_sec": {
+            "description": "Seconds to confirm before the rollback is reverted (settings that need a confirmation)",
+            "format": "int64",
+            "maximum": 900,
+            "minimum": 30,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expect"
+        ],
+        "type": "object"
+      },
+      "HistoryRollbackResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HistoryRollbackResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "pending"
+            ],
+            "type": "string"
+          },
+          "version_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "HistoryVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_name": {
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "description": "How the version came about: initial, save, apply, rollback",
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "source",
+          "actor_name",
+          "summary",
+          "current"
+        ],
+        "type": "object"
+      },
+      "HostDisk": {
+        "additionalProperties": false,
+        "properties": {
+          "free": {
+            "description": "Bytes available to unprivileged writers",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mount",
+          "total",
+          "free"
+        ],
+        "type": "object"
+      },
+      "HostInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "cpus": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disks": {
+            "description": "The file systems holding /, /var/lib and /var/log (each file system once)",
+            "items": {
+              "$ref": "#/components/schemas/HostDisk"
+            },
+            "type": "array"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "interfaces": {
+            "description": "The host's network interfaces and their addresses",
+            "items": {
+              "$ref": "#/components/schemas/HostInterface"
+            },
+            "type": "array"
+          },
+          "kernel": {
+            "type": "string"
+          },
+          "load1": {
+            "format": "double",
+            "type": "number"
+          },
+          "load15": {
+            "format": "double",
+            "type": "number"
+          },
+          "load5": {
+            "format": "double",
+            "type": "number"
+          },
+          "mem_available": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mem_total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "os": {
+            "type": "string"
+          },
+          "uptime_seconds": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hostname",
+          "os",
+          "kernel",
+          "uptime_seconds",
+          "load1",
+          "load5",
+          "load15",
+          "mem_total",
+          "mem_available",
+          "cpus",
+          "interfaces",
+          "disks"
+        ],
+        "type": "object"
+      },
+      "HostInterface": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "description": "CIDR notation",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "loopback": {
+            "type": "boolean"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "mtu": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "up",
+          "loopback",
+          "mtu",
+          "addresses"
+        ],
+        "type": "object"
+      },
+      "IssueInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/IssueInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "dns_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dns_names",
+          "ips"
+        ],
+        "type": "object"
+      },
+      "Job": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Job.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "details_pruned": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "input": {},
+          "kind": {
+            "type": "string"
+          },
+          "progress": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {},
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/JobStep"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status",
+          "progress",
+          "created_at",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "JobStep": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "name",
+          "status"
+        ],
+        "type": "object"
+      },
+      "LoginBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LoginBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "me": {
+            "$ref": "#/components/schemas/MeBody"
+          },
+          "mfa": {
+            "$ref": "#/components/schemas/MFAChallenge"
+          },
+          "status": {
+            "enum": [
+              "signed_in",
+              "mfa_required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "LoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LoginInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "Authenticator-app code, for scripts: checked at once instead of returning an MFA challenge",
+            "maxLength": 10,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "MFAChallenge": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "methods": {
+            "description": "Second steps that work on this host name, preferred first: passkey, totp",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "passkey_hosts": {
+            "description": "Host names the user has passkeys for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ticket": {
+            "description": "Redeem with a passkey or a one-time code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "methods",
+          "passkey_hosts",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "MeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MeBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "csrf_token": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mfa_setup_required": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "username": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "roles",
+          "permissions",
+          "via",
+          "mfa_setup_required"
+        ],
+        "type": "object"
+      },
+      "Passkey": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Passkey.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rp_id": {
+            "description": "The host name the passkey works on",
+            "type": "string"
+          },
+          "synced": {
+            "description": "Backed up by a passkey provider, so usable on the owner's other devices",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rp_id",
+          "synced",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "PasskeyHere": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "names": {
+            "description": "Host names passkeys can be used on: the GUI certificate's DNS names",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Why passkeys don't work here",
+            "type": "string"
+          },
+          "rp_id": {
+            "description": "The host name passkeys are registered for here",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "names"
+        ],
+        "type": "object"
+      },
+      "PasskeyOptionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasskeyOptionsBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "flow": {
+            "description": "Send back with the result",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {},
+            "description": "WebAuthn options: pass publicKey to navigator.credentials (binary fields are base64url)",
+            "type": "object"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "type": "object"
+      },
+      "PasskeySignInInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasskeySignInInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": {},
+            "description": "The PublicKeyCredential as JSON (binary fields base64url), as from toJSON()",
+            "type": "object"
+          },
+          "flow": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "flow",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PasskeyStepInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasskeyStepInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": {},
+            "description": "The PublicKeyCredential as JSON (binary fields base64url), as from toJSON()",
+            "type": "object"
+          },
+          "ticket": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "credential"
+        ],
+        "type": "object"
+      },
+      "PermOut": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object"
+      },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Policy.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passkey_signin": {
+            "description": "Allow signing in with a passkey alone (no password). The passkey must verify the user (PIN or biometrics), so it counts as two factors.",
+            "type": "boolean"
+          },
+          "require_2fa": {
+            "description": "Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "require_2fa",
+          "passkey_signin"
+        ],
+        "type": "object"
+      },
+      "ProblemDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ProblemDetails.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The condition's stable code (type without its prefix). Match on this, never on title or detail",
+            "examples": [
+              "service_account.exists"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "description": "Human-readable explanation; wording may change",
+            "examples": [
+              "a user or service account has that name"
+            ],
+            "type": "string"
+          },
+          "errors": {
+            "description": "Field-level details: location is a JSON path into the request (body.roles[0])",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": "array"
+          },
+          "retry_after": {
+            "description": "Seconds to wait before retrying (also sent as the Retry-After header)",
+            "examples": [
+              30
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "HTTP status code",
+            "examples": [
+              409
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Short, human-readable summary (the HTTP status text)",
+            "examples": [
+              "Conflict"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "Stable URN of the condition: urn:easymanager:problem:\u003ccode\u003e",
+            "examples": [
+              "urn:easymanager:problem:service_account.exists"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "code"
+        ],
+        "type": "object"
+      },
+      "PwInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PwInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "current_password": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "type": "object"
+      },
+      "Record": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "actor_name": {
+            "type": "string"
+          },
+          "actor_type": {
+            "type": "string"
+          },
+          "details": {},
+          "error": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": "string"
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ts",
+          "actor_type",
+          "actor_name",
+          "ip",
+          "action",
+          "target_type",
+          "target_id",
+          "result",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "RenamePasskeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RenamePasskeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Role": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Role.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "builtin": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "builtin",
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "RoleBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RoleBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "RotateInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RotateInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "grace_minutes": {
+            "description": "How long the old token keeps working (0-60 minutes; 0 or absent: it stops at once)",
+            "examples": [
+              10
+            ],
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RotatedToken": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RotatedToken.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "old_prefix": {
+            "description": "The rotated token's prefix",
+            "examples": [
+              "1a2b3c4d"
+            ],
+            "type": "string"
+          },
+          "old_valid_until": {
+            "description": "When the old token stops working (null: it was revoked at once)",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_prefix",
+          "old_valid_until",
+          "id",
+          "token",
+          "prefix"
+        ],
+        "type": "object"
+      },
+      "SecurityBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SecurityBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "here": {
+            "$ref": "#/components/schemas/PasskeyHere",
+            "description": "Whether passkeys work on the address in use"
+          },
+          "passkeys": {
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/Policy"
+          },
+          "setup_required": {
+            "description": "The policy requires two-factor sign-in and this session has none yet",
+            "type": "boolean"
+          },
+          "totp_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "here",
+          "setup_required",
+          "totp_enabled",
+          "passkeys",
+          "policy"
+        ],
+        "type": "object"
+      },
+      "ServiceAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServiceAccount.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "examples": [
+              "provisioning-bot"
+            ],
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tokens": {
+            "items": {
+              "$ref": "#/components/schemas/APIToken"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "roles",
+          "disabled",
+          "created_at",
+          "tokens"
+        ],
+        "type": "object"
+      },
+      "ServiceAccountInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServiceAccountInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "examples": [
+              "Monitoring system"
+            ],
+            "maxLength": 200,
+            "type": "string"
+          },
+          "name": {
+            "description": "Unique name (letters, digits, '.', '_' or '-')",
+            "examples": [
+              "monitoring-bot"
+            ],
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "type": "string"
+          },
+          "roles": {
+            "description": "Role names (GET /roles): automation-readonly (every *.read), operator, or your own roles",
+            "examples": [
+              [
+                "automation-readonly"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "ServiceAccountPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServiceAccountPatch.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "examples": [
+              "Monitoring system"
+            ],
+            "maxLength": 200,
+            "type": "string"
+          },
+          "disabled": {
+            "description": "true: every token of the account stops working until it is enabled again",
+            "type": "boolean"
+          },
+          "roles": {
+            "description": "Replaces the account's roles (at least one)",
+            "examples": [
+              [
+                "automation-readonly"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ServiceTokenInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ServiceTokenInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allowed_sources": {
+            "description": "The token works only from these addresses or CIDRs (401 auth.source_not_allowed otherwise); absent: anywhere",
+            "examples": [
+              [
+                "198.51.100.0/24"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expires_at": {
+            "description": "Absent: never expires",
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "crm-prod"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Restrict the token to these permissions (each must be in the account's roles); absent: all of the account's permissions",
+            "examples": [
+              [
+                "config.read",
+                "services.read"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SetPwInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SetPwInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "SetupAdminInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SetupAdminInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string"
+          },
+          "setup_token": {
+            "description": "The one-time token written to /var/lib/easymanager/setup-token at install time",
+            "minLength": 1,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_token",
+          "username",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SetupStatusOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SetupStatusOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "needs_setup": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "needs_setup",
+          "version"
+        ],
+        "type": "object"
+      },
+      "SignInOptionsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SignInOptionsBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passkey_signin": {
+            "description": "A passkey alone can be used to sign in here",
+            "type": "boolean"
+          },
+          "passkeys": {
+            "$ref": "#/components/schemas/PasskeyHere"
+          }
+        },
+        "required": [
+          "passkey_signin",
+          "passkeys"
+        ],
+        "type": "object"
+      },
+      "SoftwareVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "description": "The package is installed",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "Stable identifier (mariadb, chrony …)",
+            "type": "string"
+          },
+          "package": {
+            "description": "The Debian package the version is read from",
+            "type": "string"
+          },
+          "role": {
+            "description": "What it does here",
+            "type": "string"
+          },
+          "title": {
+            "description": "Display name",
+            "type": "string"
+          },
+          "version": {
+            "description": "Its version, as dpkg has it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "role",
+          "package",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "Stats": {
+        "additionalProperties": false,
+        "properties": {
+          "commands": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commands_failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "databases": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dropped": {
+            "description": "Events counted but not stored (over the log's size limits)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "errors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_modified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_removed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_restored": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files_unchanged": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "service_actions": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Unit actions that changed a unit's state, by action (restart, reload, start, ...)",
+            "type": "object"
+          },
+          "service_noops": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Unit actions that found the unit already in the wanted state (a start of a running unit, a stop of a stopped one), by action",
+            "type": "object"
+          },
+          "warnings": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events",
+          "commands",
+          "files_created",
+          "files_modified",
+          "files_removed",
+          "files_unchanged",
+          "databases",
+          "warnings",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "SystemInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SystemInfo.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "db_ok": {
+            "type": "boolean"
+          },
+          "host": {
+            "$ref": "#/components/schemas/HostInfo"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "db_ok"
+        ],
+        "type": "object"
+      },
+      "SystemVersions": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SystemVersions.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "easymanager": {
+            "description": "This API's version (and commit)",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the package versions couldn't be read",
+            "type": "string"
+          },
+          "software": {
+            "items": {
+              "$ref": "#/components/schemas/SoftwareVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "easymanager",
+          "software"
+        ],
+        "type": "object"
+      },
+      "TLSState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TLSState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ca": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "suggested_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "certificate",
+          "ca",
+          "suggested_names",
+          "suggested_ips"
+        ],
+        "type": "object"
+      },
+      "TOTPEnrollment": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TOTPEnrollment.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "otpauth_url": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauth_url"
+        ],
+        "type": "object"
+      },
+      "TicketInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TicketInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket"
+        ],
+        "type": "object"
+      },
+      "TotpConfirmInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TotpConfirmInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 8,
+            "minLength": 6,
+            "type": "string"
+          },
+          "password": {
+            "description": "Your password, to confirm it's you",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "minLength": 16,
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "code",
+          "password"
+        ],
+        "type": "object"
+      },
+      "TotpDisableInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TotpDisableInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "password": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "TotpStepInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TotpStepInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 8,
+            "minLength": 6,
+            "type": "string"
+          },
+          "ticket": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "code"
+        ],
+        "type": "object"
+      },
+      "UpdateUserInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UpdateUserInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unlock": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "UploadInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UploadInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "certificate": {
+            "description": "PEM: the server certificate, then any intermediates",
+            "type": "string"
+          },
+          "key": {
+            "description": "PEM private key; stored on the host only, never returned",
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificate",
+          "key"
+        ],
+        "type": "object"
+      },
+      "User": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/User.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_login_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "locked_until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "passkeys": {
+            "description": "Number of registered passkeys",
+            "format": "int64",
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "totp_enabled": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "roles",
+          "totp_enabled",
+          "passkeys",
+          "disabled",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "VerifyResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/VerifyResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "broken_at": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "checked": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked",
+          "ok"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "description": "API token (emgr_...)",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "session": {
+        "in": "cookie",
+        "name": "easymanager_session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Management API for EasyManager, the single place to see, configure and control an Easy5GCore cluster (the packet core, IMS, ePDG and EasyDNS pairs). The web UI uses only this API.",
+    "title": "EasyManager API",
+    "version": "dev"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/audit": {
+      "get": {
+        "operationId": "listAudit",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "actor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "target_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "target_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "before_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 500,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Record"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Search the audit log (newest first)",
+        "tags": [
+          "audit"
+        ],
+        "x-permission": "audit.read"
+      }
+    },
+    "/audit/verify": {
+      "get": {
+        "operationId": "verifyAudit",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Verify the audit log hash chain",
+        "tags": [
+          "audit"
+        ],
+        "x-permission": "audit.read"
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "description": "Signs in, or returns an MFA challenge when the account has a passkey or an authenticator app: finish with /auth/login/passkey or /auth/login/totp.",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Sign in with username and password",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/login/passkey": {
+      "post": {
+        "operationId": "loginPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyStepInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Finish signing in with a passkey",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/login/passkey/options": {
+      "post": {
+        "operationId": "loginPasskeyOptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Passkey options for the second sign-in step",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/login/totp": {
+      "post": {
+        "operationId": "loginTOTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpStepInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Finish signing in with an authenticator-app code",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "End the current session",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The current user, permissions and CSRF token",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/passkey-signin": {
+      "post": {
+        "operationId": "passkeySignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeySignInInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Sign in with a passkey alone (it must verify the user)",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/passkey-signin/options": {
+      "post": {
+        "operationId": "passkeySignInOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Start signing in with a passkey alone",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/passkeys": {
+      "post": {
+        "operationId": "addPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passkey"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Finish adding a passkey",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/passkeys/options": {
+      "post": {
+        "operationId": "beginPasskeyRegistration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeginPasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start adding a passkey (re-enter your password)",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/passkeys/{id}": {
+      "patch": {
+        "operationId": "renamePasskey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rename one of your passkeys",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/passkeys/{id}/delete": {
+      "post": {
+        "operationId": "deletePasskey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletePasskeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove one of your passkeys (re-enter your password)",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/password": {
+      "post": {
+        "operationId": "changeOwnPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PwInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change your own password (ends your other sessions)",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/policy": {
+      "get": {
+        "operationId": "getSignInPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The sign-in policy",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      },
+      "put": {
+        "operationId": "setSignInPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change the sign-in policy",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/auth/security": {
+      "get": {
+        "operationId": "getSecurity",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Your sign-in methods: passkeys and authenticator app",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/sign-in-options": {
+      "get": {
+        "operationId": "getSignInOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptionsBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "How users can sign in on this address",
+        "tags": [
+          "auth"
+        ],
+        "x-public": true
+      }
+    },
+    "/auth/totp/begin": {
+      "post": {
+        "operationId": "beginTOTP",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TOTPEnrollment"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start two-factor enrolment (returns a secret and otpauth URL)",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/totp/confirm": {
+      "post": {
+        "operationId": "confirmTOTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpConfirmInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn on the authenticator app with a code (re-enter your password)",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/auth/totp/disable": {
+      "post": {
+        "operationId": "disableTOTP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpDisableInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn off two-factor authentication (re-enter your password)",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/cluster": {
+      "delete": {
+        "operationId": "forgetCluster",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget the adopted cluster: its model and the core's token are deleted; nothing changes on the cluster",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
+      },
+      "get": {
+        "description": "pairs and nodes are the stored model (kept current from each read of the core); live.model is the core's own cluster view (easycore.cluster/v1) as last read, which the cluster diagram draws. adopted is false until a cluster is adopted.",
+        "operationId": "getCluster",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The cluster EasyManager holds: its pairs and nodes, and the live view read from the core",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      }
+    },
+    "/cluster/adopt": {
+      "post": {
+        "description": "First send core_url and token without fingerprint: EasyManager makes a TLS handshake with the core (no request, the token is not sent) and answers status confirm with the certificate. Compare its fingerprint with the core's own, then send the same request with fingerprint: EasyManager pins it, reads GET /api/v1/ha/cluster with the token (the only call it makes), stores the cluster, its pairs and nodes and the token (encrypted), and reads the core every 10 s from then on. Nothing in the cluster changes. One cluster at a time: forget it first to adopt another.",
+        "operationId": "adoptCluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Adopt an existing cluster, read-only, through its packet core (two steps: confirm the certificate, then adopt)",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
+      }
+    },
+    "/history/{kind}": {
+      "get": {
+        "description": "auth: each saved sign-in policy. Reading needs the permission of the page showing the settings.",
+        "operationId": "listHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "auth"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Version history of a group of settings, newest first",
+        "tags": [
+          "history"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "users.manage"
+      }
+    },
+    "/history/{kind}/versions/{id}": {
+      "get": {
+        "operationId": "getHistoryVersion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "auth"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A version's settings (secrets redacted), the version before it and the settings in force",
+        "tags": [
+          "history"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "users.manage"
+      }
+    },
+    "/history/{kind}/versions/{id}/preview": {
+      "post": {
+        "operationId": "previewHistoryRollback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "auth"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What rolling back to a version would do, checked as saving it would be; nothing is changed",
+        "tags": [
+          "history"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "users.manage"
+      }
+    },
+    "/history/{kind}/versions/{id}/rollback": {
+      "post": {
+        "description": "Checked again exactly as previewed (pass the preview's expect). The settings are saved at once and recorded as a new version.",
+        "operationId": "rollbackHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "auth"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryRollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryRollbackResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Roll back to a version",
+        "tags": [
+          "history"
+        ],
+        "x-permission": "",
+        "x-permission-conditional": "users.manage"
+      }
+    },
+    "/jobs": {
+      "get": {
+        "operationId": "listJobs",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Job"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Recent jobs",
+        "tags": [
+          "jobs"
+        ],
+        "x-permission": "jobs.read"
+      }
+    },
+    "/jobs/{id}": {
+      "get": {
+        "description": "status is pending, running, succeeded, failed or partial; finished_at is set once it ends. With wait=N the answer comes when the job finishes or after N seconds, whichever is first (poll again while it runs).",
+        "operationId": "getJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Long-poll: wait up to this many seconds for the job to finish (0: answer at once)",
+            "explode": false,
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "description": "Long-poll: wait up to this many seconds for the job to finish (0: answer at once)",
+              "examples": [
+                30
+              ],
+              "format": "int64",
+              "maximum": 60,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A job with its steps",
+        "tags": [
+          "jobs"
+        ],
+        "x-permission": "jobs.read"
+      }
+    },
+    "/jobs/{id}/events": {
+      "get": {
+        "operationId": "getJobEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Return events with IDs above this one",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Return events with IDs above this one",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 1000,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A job's detailed event log (oldest first; page with after)",
+        "tags": [
+          "jobs"
+        ],
+        "x-permission": "jobs.read"
+      }
+    },
+    "/jobs/{id}/log": {
+      "get": {
+        "operationId": "downloadJobLog",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a job's full log as text",
+        "tags": [
+          "jobs"
+        ],
+        "x-permission": "jobs.read"
+      }
+    },
+    "/permissions": {
+      "get": {
+        "operationId": "listPermissions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PermOut"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List permissions",
+        "tags": [
+          "roles"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/roles": {
+      "get": {
+        "operationId": "listRoles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Role"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List roles",
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "users.manage"
+      },
+      "post": {
+        "operationId": "createRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a custom role",
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/roles/{id}": {
+      "delete": {
+        "operationId": "deleteRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a custom role",
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "users.manage"
+      },
+      "put": {
+        "operationId": "updateRole",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a custom role",
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/service-accounts": {
+      "get": {
+        "description": "Machine principals (no password; API tokens only).",
+        "operationId": "listServiceAccounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceAccount"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Service accounts with their tokens",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      },
+      "post": {
+        "description": "201 with the account. Then POST /service-accounts/{id}/tokens for its token. 409 service_account.exists for a taken name; 422 for an unknown role.",
+        "operationId": "createServiceAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAccount"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a service account",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/service-accounts/{id}": {
+      "delete": {
+        "description": "204.",
+        "operationId": "deleteServiceAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a service account and its tokens",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      },
+      "patch": {
+        "description": "200 with the account. Absent fields are unchanged. disabled=true stops every token of the account at once (401 auth.token_revoked) without revoking them: disabled=false makes them work again. 422 for an unknown role; 404 for an unknown account.",
+        "operationId": "updateServiceAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceAccountPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a service account's description, roles or state",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/service-accounts/{id}/tokens": {
+      "post": {
+        "description": "201 with the token (emgr_…). Send it as Authorization: Bearer. Bind it to source addresses with allowed_sources.",
+        "operationId": "createServiceAccountToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceTokenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Issue a token for a service account (shown once)",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/service-accounts/{id}/tokens/{token_id}": {
+      "delete": {
+        "description": "204: the token stops working at once (its next call gets 401 auth.token_revoked). 404 for an unknown account or token.",
+        "operationId": "revokeServiceAccountToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke a service account's token",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/service-accounts/{id}/tokens/{token_id}/rotate": {
+      "post": {
+        "description": "201 with a new token that has the old one's name, permissions, allowed sources and expiry. The old token is revoked at once, or keeps working for grace_minutes (1-60) so the client can switch. 404 for an unknown account or token; 409 service_account.token_inactive for a revoked or expired token (issue a new one instead).",
+        "operationId": "rotateServiceAccountToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateInBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedToken"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rotate a service account's token (the new one is shown once)",
+        "tags": [
+          "service-accounts"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/setup/admin": {
+      "post": {
+        "operationId": "createFirstAdmin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupAdminInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Create the first administrator using the install-time setup token",
+        "tags": [
+          "setup"
+        ],
+        "x-public": true
+      }
+    },
+    "/setup/status": {
+      "get": {
+        "operationId": "getSetupStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Whether first-run setup is required",
+        "tags": [
+          "setup"
+        ],
+        "x-public": true
+      }
+    },
+    "/system": {
+      "get": {
+        "operationId": "getSystem",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Version, host and health summary",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/tls": {
+      "get": {
+        "operationId": "getTLS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The UI's TLS certificate and the EasyManager CA",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "operationId": "uploadTLS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install your own certificate and key (checked, then served immediately)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/tls/ca.pem": {
+      "get": {
+        "operationId": "downloadCA",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The EasyManager CA certificate, to install as trusted in browsers",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/tls/issue": {
+      "post": {
+        "operationId": "issueTLS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace the UI certificate with one from the EasyManager CA (served immediately, no restart)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/versions": {
+      "get": {
+        "operationId": "getSystemVersions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemVersions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Versions of EasyManager and the software it runs (MariaDB, chrony)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/tokens": {
+      "get": {
+        "operationId": "listTokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/APIToken"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List API tokens",
+        "tags": [
+          "tokens"
+        ],
+        "x-permission": ""
+      },
+      "post": {
+        "operationId": "createToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTokenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create an API token (the token is shown only once)",
+        "tags": [
+          "tokens"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/tokens/{id}": {
+      "delete": {
+        "operationId": "revokeToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke an API token",
+        "tags": [
+          "tokens"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/users": {
+      "get": {
+        "operationId": "listUsers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List users",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      },
+      "post": {
+        "operationId": "createUser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create a user",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}": {
+      "delete": {
+        "operationId": "deleteUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a user",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      },
+      "get": {
+        "operationId": "getUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get a user",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      },
+      "patch": {
+        "operationId": "updateUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Update a user",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}/mfa/reset": {
+      "post": {
+        "description": "Also ends the user's sessions. With two-factor sign-in required, they set up a new method at their next sign-in.",
+        "operationId": "resetUserMFA",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a user's passkeys and authenticator app (lost device)",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}/password": {
+      "post": {
+        "operationId": "setUserPassword",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPwInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set a user's password (ends their sessions)",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "users.manage"
+      }
+    }
+  },
+  "security": [
+    {
+      "session": []
+    },
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ]
+}

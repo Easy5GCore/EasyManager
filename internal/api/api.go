@@ -1,0 +1,397 @@
+// Package api exposes the EasyManager REST API (OpenAPI 3.1 via huma), the
+// WebSocket endpoint and the static UI.
+package api
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/audit"
+	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/fleet"
+	"github.com/Easy5GCore/EasyManager/internal/jobs"
+	"github.com/Easy5GCore/EasyManager/internal/secretstore"
+	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
+	"github.com/Easy5GCore/EasyManager/internal/version"
+	"github.com/Easy5GCore/EasyManager/internal/ws"
+)
+
+// SessionCookie is the session cookie name.
+const SessionCookie = "easymanager_session"
+
+// Deps are the services the API uses.
+type Deps struct {
+	Config  appconfig.Config
+	DB      *sql.DB
+	Auth    *auth.Service
+	Audit   *audit.Logger
+	Jobs    *jobs.Runner
+	Hub     *ws.Hub
+	Secrets *secretstore.Store
+	TLS     *tlsutil.Store
+	// Fleet is the cluster EasyManager holds: adoption, the stored model
+	// and the live view (nil: the /cluster operations answer 503).
+	Fleet *fleet.Service
+	Log   *slog.Logger
+	// SetupToken is non-empty while no administrator exists.
+	SetupToken func() string
+	// SetupDone is called after the first administrator is created.
+	SetupDone func()
+}
+
+// Server holds the router and dependencies.
+type Server struct {
+	d   Deps
+	api huma.API
+	// onAudit sees every audit entry before it is written (tests).
+	onAudit func(audit.Entry)
+}
+
+func init() {
+	// Responses always use [] rather than null for empty lists.
+	huma.DefaultArrayNullable = false
+}
+
+type ctxKey int
+
+const (
+	principalKey ctxKey = iota
+	clientIPKey
+	requestInfoKey
+)
+
+func principalFrom(ctx context.Context) *auth.Principal {
+	p, _ := ctx.Value(principalKey).(*auth.Principal)
+	return p
+}
+
+func clientIP(ctx context.Context) string {
+	s, _ := ctx.Value(clientIPKey).(string)
+	return s
+}
+
+func actorOf(ctx context.Context) audit.Actor {
+	p := principalFrom(ctx)
+	a := audit.Actor{Type: "anonymous", IP: clientIP(ctx)}
+	if p != nil {
+		a.Type = "user"
+		if p.Via == "token" {
+			a.Type = "token"
+		}
+		a.ID = p.UserID
+		a.Name = p.Username
+	}
+	return a
+}
+
+// require returns the principal if it holds perm, or a 401/403 error.
+func require(ctx context.Context, perm auth.Permission) (*auth.Principal, error) {
+	p := principalFrom(ctx)
+	if p == nil {
+		return nil, huma.Error401Unauthorized("authentication required")
+	}
+	if perm != "" && !p.Can(perm) {
+		return nil, huma.Error403Forbidden("missing permission " + string(perm))
+	}
+	return p, nil
+}
+
+// opAuth is what an operation's handler checks before it runs.
+type opAuth struct {
+	Public      bool     // no sign-in needed
+	Permissions []string // always checked; empty = any signed-in user
+	Conditional []string // checked only for some inputs (e.g. secret fields)
+}
+
+// annotateOperation adds the x-permission extension (from
+// permissions_gen.go) so the API reference can show what each operation
+// needs: space-separated permissions that are all required ("" = any
+// signed-in user), x-permission-conditional for those needed only for some
+// inputs, and x-public for operations that need no sign-in.
+func annotateOperation(_ *huma.OpenAPI, op *huma.Operation) {
+	a, ok := operationAuth[op.OperationID]
+	if !ok {
+		return
+	}
+	if op.Extensions == nil {
+		op.Extensions = map[string]any{}
+	}
+	if a.Public {
+		op.Extensions["x-public"] = true
+		return
+	}
+	op.Extensions["x-permission"] = strings.Join(a.Permissions, " ")
+	if len(a.Conditional) > 0 {
+		op.Extensions["x-permission-conditional"] = strings.Join(a.Conditional, " ")
+	}
+}
+
+// OpenAPISpec returns the API's OpenAPI 3.1 document (no services needed).
+func OpenAPISpec() ([]byte, error) {
+	s := &Server{}
+	_ = s.handler()
+	return json.MarshalIndent(s.api.OpenAPI(), "", "  ")
+}
+
+// New builds the HTTP handler.
+func New(d Deps) http.Handler { return NewServer(d).Handler() }
+
+// NewServer builds the server; Handler serves it.
+func NewServer(d Deps) *Server {
+	return &Server{d: d}
+}
+
+// Handler builds the HTTP handler.
+func (s *Server) Handler() http.Handler {
+	return s.handler()
+}
+
+func (s *Server) handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
+	r.Use(s.withClientIP)
+	r.Use(s.requestLog)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+
+	r.Route("/api/v1", func(ar chi.Router) {
+		ar.Use(s.authenticate)
+		ar.Use(s.csrf)
+		ar.Get("/ws", s.serveWS)
+		// huma's own docs page loads its renderer from a CDN, which an
+		// offline EasyManager can't reach; the web UI has the API reference.
+		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/docs/api", http.StatusFound)
+		})
+
+		cfg := huma.DefaultConfig("EasyManager API", version.Version)
+		cfg.Info.Description = "Management API for EasyManager, the single place to see, configure and control an Easy5GCore cluster " +
+			"(the packet core, IMS, ePDG and EasyDNS pairs). The web UI uses only this API."
+		cfg.Servers = []*huma.Server{{URL: "/api/v1"}}
+		cfg.OpenAPIPath = "/openapi"
+		cfg.DocsPath = "" // see the /docs redirect above
+		cfg.SchemasPath = "/schemas"
+		cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+			"session": {Type: "apiKey", In: "cookie", Name: SessionCookie},
+			"bearer":  {Type: "http", Scheme: "bearer", Description: "API token (emgr_...)"},
+		}
+		cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
+		// The EasyCore cluster model the packet core serves (internal/cluster):
+		// ClusterModel, ClusterPair, ClusterNode, ClusterHealth...; the
+		// cluster EasyManager stores (internal/fleet): FleetCluster,
+		// FleetPair, FleetNode...
+		cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", func(t reflect.Type, hint string) string {
+			name := huma.DefaultSchemaNamer(t, hint)
+			for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
+				t = t.Elem()
+			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/cluster") && !strings.HasPrefix(name, "Cluster") {
+				return "Cluster" + name
+			}
+			if strings.HasSuffix(t.PkgPath(), "/internal/fleet") && !strings.HasPrefix(name, "Fleet") {
+				return "Fleet" + name
+			}
+			// The host summary: HostInfo, HostInterface, HostDisk.
+			if strings.HasSuffix(t.PkgPath(), "/internal/hostinfo") && !strings.HasPrefix(name, "Host") {
+				return "Host" + name
+			}
+			return name
+		})
+		s.api = humachi.New(ar, cfg)
+		s.api.OpenAPI().OnAddOperation = append(s.api.OpenAPI().OnAddOperation, annotateOperation)
+
+		s.registerSetup()
+		s.registerAuth()
+		s.registerMFA()
+		s.registerUsers()
+		s.registerSystem()
+		s.registerTLS()
+		s.registerJobs()
+		s.registerHistory()
+		s.registerServiceAccounts()
+		s.registerCluster()
+	})
+
+	r.NotFound(s.staticHandler().ServeHTTP)
+	return r
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// Inline styles: the UI's components and the cluster diagram set
+		// them; nothing is framed.
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		if r.TLS != nil {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) withClientIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		ctx := context.WithValue(r.Context(), clientIPKey, host)
+		ctx = context.WithValue(ctx, requestInfoKey, requestInfo{host: r.Host, tls: r.TLS != nil, ua: r.UserAgent()})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) requestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		if r.URL.Path == "/healthz" || !strings.HasPrefix(r.URL.Path, "/api/") {
+			return
+		}
+		s.d.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
+			"duration_ms", time.Since(start).Milliseconds(), "ip", clientIP(r.Context()))
+	})
+}
+
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		var p *auth.Principal
+		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+			if pp, err := s.d.Auth.AuthenticateAPITokenFrom(ctx, strings.TrimPrefix(h, "Bearer "), clientIP(ctx)); err == nil {
+				p = pp
+			} else if te := (*auth.TokenError)(nil); errors.As(err, &te) {
+				// A bearer token that doesn't work is a 401 with a code.
+				writeProblem(w, tokenProblem(te))
+				return
+			} else if !errors.Is(err, auth.ErrUnauthenticated) {
+				s.d.Log.Error("token auth failed", "err", err)
+			}
+		} else if c, err := r.Cookie(SessionCookie); err == nil {
+			if pp, err := s.d.Auth.Authenticate(ctx, c.Value); err == nil {
+				p = pp
+			} else if !errors.Is(err, auth.ErrUnauthenticated) {
+				s.d.Log.Error("session auth failed", "err", err)
+			}
+		}
+		if p != nil && p.MFASetupRequired && !enrolAllowed(r) {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"title":"Forbidden","status":403,"detail":"` + auth.ErrSetupNeeded.Error() + `"}`))
+			return
+		}
+		if p != nil {
+			ctx = context.WithValue(ctx, principalKey, p)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// enrolAllowed lists what a session may do while the sign-in policy
+// requires it to set up two-factor sign-in first.
+func enrolAllowed(r *http.Request) bool {
+	p := strings.TrimPrefix(r.URL.Path, "/api/v1")
+	if strings.HasPrefix(p, "/auth/login") || strings.HasPrefix(p, "/auth/passkey-signin") {
+		return true
+	}
+	switch r.Method + " " + p {
+	case "GET /auth/me", "POST /auth/logout", "GET /auth/security", "GET /auth/sign-in-options", "GET /setup/status",
+		"POST /auth/totp/begin", "POST /auth/totp/confirm", "POST /auth/passkeys/options", "POST /auth/passkeys":
+		return true
+	}
+	return false
+}
+
+// csrfExempt endpoints are reachable without a session.
+var csrfExempt = map[string]bool{
+	"/api/v1/auth/login":                  true,
+	"/api/v1/auth/login/totp":             true,
+	"/api/v1/auth/login/passkey/options":  true,
+	"/api/v1/auth/login/passkey":          true,
+	"/api/v1/auth/passkey-signin/options": true,
+	"/api/v1/auth/passkey-signin":         true,
+	"/api/v1/setup/admin":                 true,
+}
+
+func (s *Server) csrf(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if !csrfExempt[r.URL.Path] {
+				if p := principalFrom(r.Context()); p != nil && !auth.CheckCSRF(p, r.Header.Get("X-CSRF-Token")) {
+					w.Header().Set("Content-Type", "application/problem+json")
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(`{"title":"Forbidden","status":403,"detail":"missing or invalid CSRF token"}`))
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) sessionCookie(token string, expires time.Time) http.Cookie {
+	return http.Cookie{
+		Name: SessionCookie, Value: token, Path: "/", Expires: expires,
+		HttpOnly: true, Secure: s.d.Config.Auth.CookieSecure, SameSite: http.SameSiteStrictMode,
+	}
+}
+
+func (s *Server) auditWrite(ctx context.Context, e audit.Entry) {
+	if s.onAudit != nil {
+		s.onAudit(e)
+	}
+	if s.d.Audit == nil {
+		return
+	}
+	if e.Actor.Type == "" {
+		e.Actor = actorOf(ctx)
+	}
+	if err := s.d.Audit.Write(context.WithoutCancel(ctx), e); err != nil {
+		s.d.Log.Error("audit write failed", "action", e.Action, "err", err)
+	}
+}
+
+// tokenProblem is the 401 for a bearer token that doesn't work.
+func tokenProblem(te *auth.TokenError) *ProblemDetails {
+	switch te.Reason {
+	case "expired":
+		return problem(http.StatusUnauthorized, "auth.token_expired", te.Error())
+	case "revoked":
+		return problem(http.StatusUnauthorized, "auth.token_revoked", te.Error())
+	case "source_not_allowed":
+		return problem(http.StatusUnauthorized, "auth.source_not_allowed", te.Error())
+	}
+	return problem(http.StatusUnauthorized, "auth.token_invalid", te.Error())
+}
+
+// internal maps unexpected errors to a 500 without leaking details.
+func (s *Server) internal(err error) error {
+	s.d.Log.Error("internal error", "err", err)
+	return huma.Error500InternalServerError("internal error; see the easymanager-api log")
+}

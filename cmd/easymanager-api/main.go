@@ -1,0 +1,332 @@
+// Command easymanager-api serves the EasyManager web UI and REST API. It
+// runs as the unprivileged easymanager user.
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/Easy5GCore/EasyManager/internal/api"
+	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/audit"
+	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/db"
+	"github.com/Easy5GCore/EasyManager/internal/fleet"
+	"github.com/Easy5GCore/EasyManager/internal/jobs"
+	"github.com/Easy5GCore/EasyManager/internal/logging"
+	"github.com/Easy5GCore/EasyManager/internal/secrets"
+	"github.com/Easy5GCore/EasyManager/internal/secretstore"
+	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
+	"github.com/Easy5GCore/EasyManager/internal/version"
+	"github.com/Easy5GCore/EasyManager/internal/ws"
+)
+
+func main() {
+	cfgPath := flag.String("config", "", "configuration file (default /etc/easymanager/easymanager.yaml or $EASYMANAGER_CONFIG)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	dumpSpec := flag.Bool("openapi", false, "print the OpenAPI document and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(version.Version, version.Commit)
+		return
+	}
+	if *dumpSpec {
+		b, err := api.OpenAPISpec()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "easymanager-api:", err)
+			os.Exit(1)
+		}
+		os.Stdout.Write(append(b, '\n'))
+		return
+	}
+	if err := run(*cfgPath); err != nil {
+		fmt.Fprintln(os.Stderr, "easymanager-api:", err)
+		os.Exit(1)
+	}
+}
+
+func run(cfgPath string) error {
+	cfg, err := appconfig.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	log := logging.New(logging.Options{Level: logging.ParseLevel(cfg.Log.Level), JSON: cfg.Log.JSON})
+	slog.SetDefault(log)
+	log.Info("starting", "version", version.Version, "commit", version.Commit, "listen", cfg.HTTP.Listen)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
+	if err != nil {
+		return fmt.Errorf("load key-encryption key: %w", err)
+	}
+	box, err := secrets.New(kek)
+	if err != nil {
+		return err
+	}
+	clear(kek)
+
+	database, err := db.Open(ctx, cfg.Database)
+	if err != nil {
+		return fmt.Errorf("database: %w", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
+	authSvc := auth.NewService(database, box, cfg.Auth)
+	if err := authSvc.SeedBuiltinRoles(ctx); err != nil {
+		return fmt.Errorf("seed roles: %w", err)
+	}
+	auditLog := audit.New(database)
+	// Entries the root CLI wrote while the audit log was out of its reach:
+	// imported now, and every 30 s while the API runs.
+	importSpool := func(n int, err error) {
+		if err != nil {
+			log.Warn("audit spool", "imported", n, "err", err)
+		} else {
+			log.Info("audit spool imported", "entries", n)
+		}
+	}
+	if n, err := auditLog.ImportSpool(ctx, audit.SpoolPath(cfg.StateDir)); n > 0 || err != nil {
+		importSpool(n, err)
+	}
+	go audit.WatchSpool(ctx, audit.SpoolPath(cfg.StateDir), 30*time.Second, auditLog.Write, importSpool)
+	hub := ws.NewHub(log)
+	runner := jobs.NewRunner(database, hub, log)
+	if err := runner.RecoverInterrupted(ctx); err != nil {
+		log.Warn("recover interrupted jobs", "err", err)
+	}
+	store := secretstore.New(database, box)
+
+	// The cluster EasyManager holds: adopted through its packet core and
+	// read every 10 s.
+	manager := managerNode(cfg.HTTP.Listen)
+	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log,
+		Manager: func() fleet.Manager { return manager }})
+	if err := fleetSvc.Load(ctx); err != nil {
+		log.Error("cluster: loading the adopted cluster", "err", err)
+	}
+
+	setup, err := newSetupToken(ctx, cfg.StateDir, authSvc, log)
+	if err != nil {
+		return err
+	}
+
+	tlsStore, err := setupTLS(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+
+	deps := api.Deps{
+		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
+		Secrets: store, Fleet: fleetSvc, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+	}
+	handler := api.NewServer(deps).Handler()
+
+	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
+
+	var bg sync.WaitGroup
+	bg.Add(2)
+	go func() { defer bg.Done(); fleetSvc.Run(ctx) }()
+	go func() {
+		defer bg.Done()
+		t := time.NewTicker(10 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := authSvc.PurgeExpiredSessions(ctx); err != nil {
+					log.Warn("purge sessions", "err", err)
+				}
+			}
+		}
+	}()
+
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Listen,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
+	if err != nil {
+		return err
+	}
+	if cfg.HTTP.Insecure {
+		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		if cfg.HTTP.Insecure {
+			errCh <- srv.Serve(ln)
+			return
+		}
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+		errCh <- srv.ServeTLS(ln, "", "")
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			stop()
+			bg.Wait()
+			return err
+		}
+	}
+	log.Info("shutting down")
+	shCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shCtx)
+	bg.Wait()
+	runner.Wait()
+	return nil
+}
+
+// managerNode is EasyManager's own node as the cluster view shows it.
+func managerNode(listen string) fleet.Manager {
+	m := fleet.Manager{Version: version.Version}
+	m.Hostname, _ = os.Hostname()
+	if host, _, err := net.SplitHostPort(listen); err == nil {
+		if ip := net.ParseIP(host); ip == nil || !ip.IsUnspecified() {
+			m.Management = host
+		}
+	}
+	return m
+}
+
+// setupToken guards first-run administrator creation: while no user exists
+// a random token is written to <state>/setup-token (mode 0600, readable by
+// whoever installed EasyManager) and must be presented to the setup
+// wizard. It's removed once the first administrator exists.
+type setupToken struct {
+	mu    sync.Mutex
+	token string
+	path  string
+	log   *slog.Logger
+}
+
+func newSetupToken(ctx context.Context, stateDir string, a *auth.Service, log *slog.Logger) (*setupToken, error) {
+	st := &setupToken{path: filepath.Join(stateDir, "setup-token"), log: log}
+	n, err := a.UserCount(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		_ = os.Remove(st.path)
+		return st, nil
+	}
+	if b, err := os.ReadFile(st.path); err == nil && len(b) >= 32 {
+		st.token = string(trimNL(b))
+	} else {
+		raw := make([]byte, 24)
+		if _, err := rand.Read(raw); err != nil {
+			return nil, err
+		}
+		st.token = hex.EncodeToString(raw)
+		if err := os.MkdirAll(stateDir, 0o750); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(st.path, []byte(st.token+"\n"), 0o600); err != nil {
+			return nil, fmt.Errorf("write setup token: %w", err)
+		}
+	}
+	log.Warn("no administrator exists yet: open the web UI and enter the setup token", "token_file", st.path)
+	return st, nil
+}
+
+func trimNL(b []byte) []byte {
+	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r' || b[len(b)-1] == ' ') {
+		b = b[:len(b)-1]
+	}
+	return b
+}
+
+func (s *setupToken) get() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.token
+}
+
+func (s *setupToken) done() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.token = ""
+	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.log.Warn("remove setup token", "err", err)
+	}
+}
+
+// setupTLS creates (first start), renews and serves the UI certificate: it
+// is created self-signed on first start, then replaced from the GUI
+// (EasyManager CA or upload) without a restart. nil when the API serves plain
+// HTTP (development).
+func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tlsutil.Store, error) {
+	if cfg.HTTP.Insecure {
+		return nil, nil
+	}
+	host, _, _ := net.SplitHostPort(cfg.HTTP.Listen)
+	var ips []net.IP
+	if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() && !ip.IsUnspecified() {
+		ips = append(ips, ip)
+	}
+	created, err := tlsutil.EnsureSelfSigned(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey, ips)
+	if err != nil {
+		return nil, fmt.Errorf("tls: %w", err)
+	}
+	tlsStore, err := tlsutil.NewStore(cfg.HTTP.TLSCert, cfg.HTTP.TLSKey)
+	if err != nil {
+		return nil, fmt.Errorf("tls: %w", err)
+	}
+	if created {
+		// A fresh install: serve a certificate from the EasyManager CA right
+		// away, so trusting the downloadable CA once is enough.
+		if _, err := tlsStore.Issue(tlsutil.HostNames(), append(ips, net.IPv4(127, 0, 0, 1))); err != nil {
+			log.Warn("issuing the first UI certificate from the EasyManager CA failed; serving a self-signed one", "err", err)
+		} else {
+			log.Info("issued the UI certificate from the EasyManager CA", "cert", cfg.HTTP.TLSCert)
+		}
+	}
+	if renewed, err := tlsStore.RenewIfDue(); err != nil {
+		log.Warn("renewing the UI certificate failed", "err", err)
+	} else if renewed {
+		log.Info("renewed the UI certificate from the EasyManager CA")
+	}
+	go func() {
+		t := time.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if renewed, err := tlsStore.RenewIfDue(); err != nil {
+					log.Warn("renewing the UI certificate failed", "err", err)
+				} else if renewed {
+					log.Info("renewed the UI certificate from the EasyManager CA")
+				}
+			}
+		}
+	}()
+	return tlsStore, nil
+}
