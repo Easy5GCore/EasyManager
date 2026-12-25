@@ -200,6 +200,9 @@ func (s *Server) registerCluster() {
 			case err != nil:
 				s.auditWrite(ctx, audit.Entry{Action: "cluster.switchover", TargetType: "pair", TargetID: target, Result: audit.ResultFailure,
 					Error: err.Error(), Details: details})
+				if errors.As(err, &ce) && ce.Status == http.StatusServiceUnavailable {
+					return nil, problem(http.StatusBadGateway, "cluster.core_standby", ce.Error()+". EasyManager reached only a standby core node: confirm the other core node's certificate (Core Access on the Cluster page) so it can use the active one")
+				}
 				if errors.As(err, &ce) {
 					return nil, problem(http.StatusBadGateway, "cluster.core_refused", ce.Error())
 				}
