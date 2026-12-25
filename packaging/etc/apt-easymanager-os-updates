@@ -1,0 +1,5 @@
+// Managed by EasyManager (install.sh rewrites this file; edit nothing here).
+// Updates install automatically; the host is never rebooted by them.
+// Reboot from the console when the host says one is due.
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "false";

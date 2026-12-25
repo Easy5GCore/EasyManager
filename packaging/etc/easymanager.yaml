@@ -1,0 +1,25 @@
+# EasyManager management plane configuration (/etc/easymanager/easymanager.yaml).
+# Everything else is set in the web UI; this file holds only what the API
+# needs before it can reach its database.
+
+http:
+  # An explicit address is required: EasyManager never binds 0.0.0.0 or ::
+  # by default. Use the management interface's address.
+  listen: 127.0.0.1:8443
+  # Created as a self-signed certificate on first start if missing.
+  tls_cert: /var/lib/easymanager/tls/cert.pem
+  tls_key: /var/lib/easymanager/tls/key.pem
+
+database:
+  # MariaDB over its Unix socket with unix_socket authentication: no password.
+  socket: /run/mysqld/mysqld.sock
+  name: easymanager
+  user: easymanager
+
+secrets:
+  # systemd credential holding the 32-byte key-encryption key.
+  kek_credential: easymanager-kek
+
+log:
+  level: info
+  json: true

@@ -1,0 +1,51 @@
+name: release
+
+# Push a tag vX.Y.Z to build the release tarball (the same `make dist` you run
+# by hand) and publish it as a GitHub Release with a SHA256SUMS file.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Same toolchains as ci.yml. The tarball holds the app and its
+      # packaging: install.sh takes MariaDB and the host services from the
+      # Ubuntu archive. Node only once the web app exists (make dist skips
+      # the web build without web/package.json).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        if: hashFiles('web/package.json') != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the tarball
+        run: make dist
+      - name: Check the version and write SHA256SUMS
+        run: |
+          set -euo pipefail
+          ls dist/
+          want="easymanager-${GITHUB_REF_NAME}-linux-amd64.tar.gz"
+          [ -f "dist/$want" ] || { echo "expected dist/$want (make dist built a different version)"; exit 1; }
+          cd dist
+          sha256sum easymanager-*-linux-amd64.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pre=()
+          case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/easymanager-*-linux-amd64.tar.gz dist/SHA256SUMS \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag "${pre[@]}"

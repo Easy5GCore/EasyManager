@@ -1,0 +1,45 @@
+[Unit]
+Description=EasyManager management API and web UI
+Documentation=https://github.com/Easy5GCore/EasyManager
+Wants=mariadb.service
+After=network-online.target mariadb.service
+
+[Service]
+Type=simple
+User=easymanager
+Group=easymanager
+ExecStart=/usr/bin/easymanager-api
+Restart=on-failure
+RestartSec=2
+# The key-encryption key, sealed with the host's credential key (TPM2 when
+# available): systemd-creds encrypt --name=easymanager-kek ...
+LoadCredentialEncrypted=easymanager-kek:/etc/easymanager/credentials/easymanager-kek.cred
+StateDirectory=easymanager
+StateDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/easymanager
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
