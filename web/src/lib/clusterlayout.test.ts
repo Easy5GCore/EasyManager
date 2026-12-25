@@ -21,7 +21,7 @@
 // line and BGP line is labelled at both ends; nothing leaves the canvas; and
 // every BGP session is its own line from its own core node to its own node of
 // the other pair. The check itself is shown to catch each kind of fault.
-// SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see cluster.ts).
+// SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clusterView, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
@@ -828,4 +828,71 @@ test("the check finds a line without a label at an end or with two there, an end
   const e0 = b.path.pts[0];
   const onEnd = { id: "label:end", kind: "label" as const, x: e0[0] - 24, y: e0[1] + 2, w: 20, h: 10 };
   has(checkLayout({ ...B, boxes: [...L.boxes, onEnd] }), /^label label:end covers the end of line bgp:ims:ab at/);
+});
+
+// ---------------------------------------------------------------- the EasyManager
+
+const MANAGER = { name: "MANAGER-00101", version: "v0.1.0", management: "198.51.100.40", transit: "203.0.113.40", address: "192.0.2.40", health: "ok" as const, seen_at: AT, url: "https://198.51.100.40" };
+
+test("the EasyManager is one more node: with it the drawing is clean in every design, shape, host and health; without it the drawing is the cluster of pairs, unchanged", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes())
+      for (const here of HERES)
+        for (const health of ["ok", "failing", "unknown"] as const)
+          for (const url of ["https://198.51.100.40", undefined]) {
+            const L = layoutCluster(clusterView(m, NOW, here, { ...MANAGER, health, url }), d);
+            const c = checkLayout(L);
+            assert.deepEqual(c.faults, [], `${d}: ${name} (${hereName(here)}, ${health}, ${url ?? "no url"})`);
+            assert.ok(L.manager, "the manager is drawn");
+          }
+  for (const d of IDS)
+    for (const [name, m] of shapes()) {
+      const [without, withNone] = [layoutCluster(clusterView(m, NOW, null), d), layoutCluster(clusterView(m, NOW, null, null), d)];
+      assert.equal(without.manager, null, name);
+      assert.deepEqual(withNone, without, `${d}: ${name}: no manager is the same drawing`);
+      assert.equal(without.cards.length, 8);
+    }
+});
+
+test("the EasyManager's card: one card level with the Node A row in a fifth column right of the ePDG, its drop up to the top tube only from its middle, its own lane there, its header centred over it, no Make Active, no pair lines, no bottom drop; the crossings stay the two of the BGP gaps", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes()) {
+      const L = layoutCluster(clusterView(m, NOW, null, MANAGER), d);
+      const base = layoutCluster(clusterView(m, NOW, null), d);
+      const mg = L.manager!;
+      const card = mg.card;
+      assert.equal(L.cards.length, 9, name);
+      assert.equal(card.box.id, cardId("manager", "a"));
+      const epdg = L.cards.find((c) => c.kind === "epdg" && c.id === "a")!;
+      assert.ok(card.box.x >= epdg.box.x + epdg.box.w + 40, `${name}: it is right of the ePDG, clear of it`);
+      assert.equal(card.box.y, epdg.box.y, "level with the Node A row");
+      assert.equal(card.drop!.pts[0][0], card.box.x + card.box.w / 2, "its drop leaves its middle");
+      assert.equal(card.drop!.pts[1][1], L.transit.top, "up to the top tube");
+      assert.equal(L.paths.filter((p) => p.kind === "drop" && p.ends[0] === card.box.id).length, 1);
+      assert.equal(L.lanes.filter((l) => l.card === card.box.id && l.tube === "transit").length, 1);
+      assert.equal(L.lanes.filter((l) => l.card === card.box.id).length, 1);
+      assert.equal(mg.head.box.x + mg.head.box.w / 2, card.box.x + card.box.w / 2, "its header is centred over it");
+      assert.equal(card.act, undefined, "no Make Active");
+      assert.equal(L.pairLines.length, 4);
+      assert.equal(checkLayout(L).crossings, checkLayout(base).crossings, `${d}: ${name}: no new crossings`);
+      assert.equal(Math.abs(L.hub - (L.transit.paths[0].pts[0][0] + L.transit.paths[0].pts[1][0]) / 2) < 0.5, true, "the router stays centred on the tube");
+    }
+});
+
+test("the EasyManager's words: Single Node, MGMT, Transit, Service /32 and Version, a health pill, an Open EasyManager link when it has an address; the diagram's input wins over the model's", () => {
+  const v = clusterView(full(), NOW, null, MANAGER);
+  assert.deepEqual(v.manager!.node.rows.map((r) => `${r.k}: ${r.v}`), ["MGMT: 198.51.100.40", "Transit: 203.0.113.40", "Service /32: 192.0.2.40", "Version: v0.1.0"]);
+  assert.equal(v.manager!.node.roleWord, "Single Node");
+  assert.equal(v.manager!.node.health.word, "OK");
+  assert.equal(v.manager!.url, MANAGER.url);
+  assert.equal(v.manager!.seen, "Seen: 3 s Ago");
+  assert.match(v.summary, /EasyManager MANAGER-00101: Single Node, Health: OK/);
+  for (const [h, w] of [["failing", "Failing"], ["unknown", "Not Known"]] as const) assert.equal(clusterView(full(), NOW, null, { ...MANAGER, health: h }).manager!.node.health.word, w);
+  // From the model (a core that reports one); the input overrides it; garbage is ignored.
+  const m = { ...full(), manager: { ...MANAGER, name: "FROM-MODEL" } };
+  assert.equal(clusterView(m, NOW).manager!.name, "FROM-MODEL");
+  assert.equal(clusterView(m, NOW, null, MANAGER).manager!.name, "MANAGER-00101");
+  assert.equal(clusterView({ ...full(), manager: {} as never }, NOW).manager, null);
+  assert.equal(clusterView(full(), NOW).manager, null);
+  assert.doesNotMatch(clusterView(full(), NOW).summary, /EasyManager/);
 });

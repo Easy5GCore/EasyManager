@@ -42,15 +42,21 @@
  * The rule: a BGP line hops over any other line; of two BGP lines, the one
  * from Core A hops.
  *
+ * An EasyManager, when the cluster has one, is one more node: a single card
+ * in a fifth column at the right end, level with the Node A row, with its
+ * drop up to the top tube only (it is one node, not a pair: no Node B, no
+ * pair lines, no BGP, no Make Active), its own header centred over it, and
+ * its own lane in the top tube. Without one the drawing is unchanged.
+ *
  * Every pair line and every BGP line is labelled at both ends, each end
  * saying what is at that end (the node's address, when it was last heard,
  * the session's state there); a pair line's title and state sit in its middle.
  *
- * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see
+ * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager (see
  * cluster.ts and cluster.shared.json).
  */
 
-import type { ClusterEnd, ClusterKind, ClusterLineView, ClusterLinkView, ClusterNodeView, ClusterNote, ClusterPairView, ClusterSessionView, ClusterTone, ClusterView } from "./cluster.ts";
+import type { ClusterEnd, ClusterKind, ClusterLineView, ClusterLinkView, ClusterManagerView, ClusterNodeView, ClusterNote, ClusterPairView, ClusterSessionView, ClusterTone, ClusterView } from "./cluster.ts";
 
 /** The columns, left to right: the core between the two pairs it peers with over BGP, the ePDG (no BGP) last. */
 export const DRAW_ORDER: ClusterKind[] = ["ims", "core", "dns", "epdg"];
@@ -120,6 +126,9 @@ export const TUBE_WALL = 3;
 export const LANE_W = 2.5;
 const LANE_TRACK = 3;
 const LANE_TURN = [6, 12];
+/** Three lanes on one side of the router (the top tube with an EasyManager): the tracks (near, middle, far), this far from the tube's middle, and where each turns into the port. */
+const LANE_TRACK3 = [4, 0, -4];
+const LANE_TURN3 = [4, 9, 14];
 export const ROUTER_PORT = 32;
 export const LANE_SEP = LANE_W + 1.5;
 /** Each node's drop, from the middle of its card: Node A's row this far under the top tube, Node B's this far over the bottom one. */
@@ -129,6 +138,8 @@ const PAIR_GAP = 150;
 /** The gap beside the core, where its BGP sessions run (the same on both sides), and the gap before the ePDG. */
 export const GAP = 360;
 const EPDG_GAP = 120;
+/** The gap before the EasyManager's column (it has no pair lines, so it needs only the ePDG's labels' overhang and clearance). */
+const MGR_GAP = 84;
 /** The transit lines run on this far past the outer cards. */
 const BUS_PAD = 16;
 /** A session's end label, this far in from its card's side. */
@@ -229,7 +240,8 @@ export interface LCardHead {
 
 /** LCard is a node's card: its box, its header, its Make Active button (act), its drop onto its transit line from its middle (Node A the top one, Node B the bottom one) and its tap (where they meet); a single node's empty slot has none of the three. */
 export interface LCard {
-  kind: ClusterKind;
+  /** "manager": the EasyManager's card (Node A's row, drop up to the top tube, no Make Active button). */
+  kind: ClusterKind | "manager";
   id: "a" | "b";
   box: LBox;
   head: LCardHead;
@@ -297,6 +309,13 @@ export interface LPairLine {
   endSize: number;
 }
 
+/** LManager is the EasyManager's header (its box and words, centred over its column) and its card's link ("Open EasyManager" when the page has an address for it; else the note in its place). */
+export interface LManager {
+  head: { box: LBox; rows: HeadRow[] };
+  card: LCard;
+  link: LBox;
+}
+
 export interface ClusterLayout {
   design: DesignId;
   W: number;
@@ -310,6 +329,8 @@ export interface ClusterLayout {
   hub: number;
   heads: LHead[];
   cards: LCard[];
+  /** The EasyManager's header and link (its card is the last of cards); null: the cluster has none. */
+  manager: LManager | null;
   pairLines: { kind: ClusterKind; lines: LPairLine[] }[];
   transit: LTransit;
   riser: LPath;
@@ -327,7 +348,7 @@ export interface ClusterLayout {
   jumps: LJump[];
 }
 
-export const cardId = (kind: ClusterKind, id: "a" | "b") => `card:${kind}:${id}`;
+export const cardId = (kind: ClusterKind | "manager", id: "a" | "b") => `card:${kind}:${id}`;
 
 /** cardHeight is every card's height (they are all the same): the rows, the pill rows and the "+N More" line of the fullest one. */
 export function cardHeight(pairs: ClusterPairView[]): { rowsN: number; ch: number } {
@@ -439,6 +460,25 @@ function headRows(p: ClusterPairView, w: number): { rows: HeadRow[]; h: number; 
   if (p.reason) {
     const tone: ClusterTone = p.state === "down" ? "err" : p.state === "degraded" ? "warn" : "neutral";
     note({ text: p.reason, tone });
+  }
+  const widest = Math.max(...rows.map((r) => textW(r.text, r.size, false, r.weight >= 600)));
+  return { rows, h: y + 6, w: Math.ceil(Math.min(w, widest)) };
+}
+
+/** managerCardHeight is the EasyManager's card's height: its header, its rows and its link (it has no floating addresses). */
+export function managerCardHeight(rowsN: number): number {
+  const { rowsEnd } = cardParts({ x: 0, y: 0 }, rowsN);
+  return rowsEnd + 4 + ACT.h + 12;
+}
+
+/** managerHeadRows are the EasyManager's header lines (y from its top), centred on its column: its name, then its manager's name and when it was last seen; w: the widest line's width. */
+function managerHeadRows(m: ClusterManagerView, w: number): { rows: HeadRow[]; h: number; w: number } {
+  const rows: HeadRow[] = [{ text: clipTo(m.title, 15, w, true), y: 16, size: 15, weight: 700, tone: "ink" }];
+  rows.push({ text: clipTo(m.name ? `Single Node: ${m.name}` : "Single Node", 12, w), y: 36, size: 12, weight: 400, tone: "muted" });
+  let y = 36;
+  if (m.seen) {
+    y += 16;
+    rows.push({ text: clipTo(m.seen, 11, w), y, size: 11, weight: 400, tone: "muted" });
   }
   const widest = Math.max(...rows.map((r) => textW(r.text, r.size, false, r.weight >= 600)));
   return { rows, h: y + 6, w: Math.ceil(Math.min(w, widest)) };
@@ -630,8 +670,10 @@ export function lanesOf(cards: LCard[], hub: number, top: number, bottom: number
       const side = Math.sign(px - hub);
       const rank = mine.filter((o) => Math.sign(o.tap![0] - hub) === side && Math.abs(o.tap![0] - hub) > 0.5 && Math.abs(o.tap![0] - hub) < Math.abs(px - hub)).length;
       const far = rank > 0;
-      const ty = y + s * (far ? -LANE_TRACK : LANE_TRACK);
-      const tx = hub + side * LANE_TURN[Math.min(rank, LANE_TURN.length - 1)];
+      // Up to two lanes on a side: the near and far tracks; three (an EasyManager's column on the top tube): near, middle, far.
+      const three = mine.filter((o) => Math.sign(o.tap![0] - hub) === side && Math.abs(o.tap![0] - hub) > 0.5).length > 2;
+      const ty = y + s * (three ? LANE_TRACK3[Math.min(rank, 2)] : far ? -LANE_TRACK : LANE_TRACK);
+      const tx = hub + side * (three ? LANE_TURN3[Math.min(rank, 2)] : LANE_TURN[Math.min(rank, LANE_TURN.length - 1)]);
       out.push({ ...lane, track: far ? "far" : "near", pts: [[px, y + s * inner], [px, ty], [tx, ty], [tx, y - s * inner]] });
     }
   }
@@ -657,7 +699,9 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     x += CW + (gaps[i] ?? 0);
   });
   const x1 = M;
-  const lastRight = colX[DRAW_ORDER[DRAW_ORDER.length - 1]] + CW;
+  // The EasyManager's column, when there is one, after the ePDG's.
+  const mgrX = colX[DRAW_ORDER[DRAW_ORDER.length - 1]] + CW + MGR_GAP;
+  const lastRight = v.manager ? mgrX + CW : colX[DRAW_ORDER[DRAW_ORDER.length - 1]] + CW;
   const x2 = lastRight + BUS_PAD;
   const axis = colX.core + CW / 2;
   // The router's place: the middle of the tubes, halfway between their ends.
@@ -665,7 +709,8 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
 
   // Down: the headers, the router, the top tube, Node A's row, the pair's lines, Node B's row, the bottom tube, the router again.
   const hr = Object.fromEntries(DRAW_ORDER.map((k) => [k, headRows(by[k], CW)])) as Record<ClusterKind, ReturnType<typeof headRows>>;
-  const maxHeadH = Math.max(...DRAW_ORDER.map((k) => hr[k].h));
+  const mrows = v.manager ? managerHeadRows(v.manager, CW) : null;
+  const maxHeadH = Math.max(...DRAW_ORDER.map((k) => hr[k].h), mrows ? mrows.h : 0);
   const RY = M + maxHeadH + HEAD_GAP;
   const TOP = RY + ROUTER.h + RISER_H;
   const ya = TOP + DROP_H;
@@ -696,6 +741,19 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
       return { kind, id, box, head, act, onTransit: true, drop, tap: pts[1] };
     }),
   );
+
+  // The EasyManager's card: one node, Node A's row, its drop up to the top tube from its middle; shorter than a pair's cards (no floating addresses), its link under its rows.
+  let manager: LManager | null = null;
+  if (v.manager) {
+    const box: LBox = { id: cardId("manager", "a"), kind: "card", x: mgrX, y: ya, w: CW, h: managerCardHeight(v.manager.node.rows.length) };
+    const dx = box.x + CW / 2;
+    const drop: LPath = { id: "drop:manager:a", kind: "drop", pts: [[dx, box.y], [dx, TOP]], ends: [box.id] };
+    const card: LCard = { kind: "manager", id: "a", box, head: cardHead(v.manager.node, box), onTransit: true, drop, tap: drop.pts[1] };
+    const link: LBox = { id: "act:manager:a", kind: "act", x: box.x + 12, y: cardParts(box, v.manager.node.rows.length).act.y, w: CW - 24, h: ACT.h };
+    const head = { box: { id: "head:manager", kind: "head" as const, x: dx - mrows!.w / 2, y: M, w: mrows!.w, h: mrows!.h }, rows: mrows!.rows.map((r) => ({ ...r, y: M + r.y })) };
+    manager = { head, card, link };
+    cards.push(card);
+  }
 
   // The router centred on the top tube, and again centred under the bottom tube, each with its riser from its middle; each tube's label at its far left, outside it.
   const router: LBox = { id: "router", kind: "router", x: hub - ROUTER.w / 2, y: RY, w: ROUTER.w, h: ROUTER.h };
@@ -781,7 +839,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
 
   // Everything's extent, then the footer under it.
   const allPts = paths.flatMap((p) => p.pts);
-  const allBoxes: LBox[] = [router, ghost, ...cards.map((c) => c.box), ...heads.map((h) => h.box), ...bgp.flatMap((b) => b.ends.map((e) => e.box)), ...labels.map((l) => l.box)];
+  const allBoxes: LBox[] = [router, ghost, ...cards.map((c) => c.box), ...heads.map((h) => h.box), ...(manager ? [manager.head.box] : []), ...bgp.flatMap((b) => b.ends.map((e) => e.box)), ...labels.map((l) => l.box)];
   const maxX = Math.max(...allPts.map((p) => p[0]), ...allBoxes.map((b) => b.x + b.w));
   const maxY = Math.max(...allPts.map((p) => p[1]), ...allBoxes.map((b) => b.y + b.h));
   const footerY = maxY + 18;
@@ -793,13 +851,14 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     router,
     ghost,
     ...heads.map((h) => h.box),
+    ...(manager ? [manager.head.box] : []),
     ...cards.map((c) => c.box),
     ...labels.map((l) => l.box),
     ...pairLines.flatMap((p) => p.lines.flatMap((l) => [l.label, ...l.ends.map((e) => e.box)])),
     ...bgp.flatMap((b) => b.ends.map((e) => e.box)),
     footer,
   ];
-  return { design, W, H, ch, rowsN, axis, hub, heads, cards, pairLines, transit, riser, router, ghost, stub, lanes, bgp, footer, boxes, paths, jumps };
+  return { design, W, H, ch, rowsN, axis, hub, heads, cards, manager, pairLines, transit, riser, router, ghost, stub, lanes, bgp, footer, boxes, paths, jumps };
 }
 
 // ---------------------------------------------------------------- the check
@@ -1130,6 +1189,7 @@ export function checkLayout(L: Pick<ClusterLayout, "W" | "H" | "boxes" | "paths"
   for (const c of L.cards) {
     const b = c.box;
     const a = c.act;
+    if (c.kind === "manager") continue;
     if (!c.drop) {
       if (a) P.push(`${b.id} is an empty slot with a Make Active button`);
       continue;

@@ -4,7 +4,7 @@
  * and in its link manifests) turned into what the diagram draws, for every
  * product's HA page alike.
  *
- * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS
+ * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager
  * (web/src/lib/cluster.ts), with clusterlayout.ts, ClusterDiagram.tsx and the
  * tests listed in cluster.shared.json. Change it in the core first, copy it to the other two
  * and update the hashes there (clustershared.test.ts fails on any drift).
@@ -96,11 +96,34 @@ export interface ClusterBGPSession {
   prefixes_received?: number | null;
 }
 
+/**
+ * ClusterManager is the cluster's EasyManager, when it has one: a single VM
+ * (not a pair) on the management network and the L3 transit, with its own
+ * service /32. The diagram draws it as one more node, attached to the top tube
+ * only. It comes from the model's optional `manager` (a core that reports one),
+ * or from the page that is EasyManager itself (the diagram's `manager` input,
+ * which wins); absent, the drawing is exactly the cluster of pairs.
+ */
+export interface ClusterManager {
+  name: string;
+  version?: string;
+  management?: string;
+  transit?: string;
+  /** The service /32. */
+  address?: string;
+  health: "ok" | "failing" | "unknown";
+  seen_at?: string | null;
+  /** Where to open EasyManager (a link on its card when set). */
+  url?: string;
+}
+
 export interface ClusterModel {
   schema: string;
   at: string;
   reporter: string;
   pairs?: ClusterPair[] | null;
+  /** The cluster's EasyManager, when it has one; absent from a core that does not report it. */
+  manager?: ClusterManager | null;
   /** Every BGP session of the core nodes with the other pairs' nodes; absent from an older core (not reported). */
   bgp?: ClusterBGPSession[] | null;
 }
@@ -371,8 +394,23 @@ export interface ClusterLinkView {
   pulseKey: string;
 }
 
+/** ClusterManagerView is the EasyManager as the diagram draws it: one node (always Node A's row, so its drop goes up to the top tube), its header words and its link. */
+export interface ClusterManagerView {
+  title: string;
+  /** The manager's name (its card's host name line and its header). */
+  name: string;
+  /** "Seen: 3 s Ago", or "" when not reported. */
+  seen: string;
+  /** The card's node: the same shape as every node's, so the card's header is laid out alike. */
+  node: ClusterNodeView;
+  /** Where "Open EasyManager" goes; "" when not set. */
+  url: string;
+}
+
 export interface ClusterView {
   pairs: ClusterPairView[];
+  /** The cluster's EasyManager, or null (the drawing has no such node). */
+  manager: ClusterManagerView | null;
   links: ClusterLinkView[];
   reporter: string;
   at: string;
@@ -383,6 +421,36 @@ export interface ClusterView {
   /** The whole picture in words, for screen readers. */
   summary: string;
   here: ClusterHere | null;
+}
+
+/** managerView is the EasyManager as the diagram draws it (null: none, or not a manager). */
+export function managerView(m: ClusterManager | null | undefined, nowMs: number): ClusterManagerView | null {
+  if (!m || typeof m !== "object" || typeof m.name !== "string") return null;
+  const health: ClusterHealthView = m.health === "ok" ? { word: "OK", tone: "ok", why: "Reports Itself Healthy" } : m.health === "failing" ? { word: "Failing", tone: "err", why: "Reports a Fault" } : { word: "Not Known", tone: "neutral", why: "Not Known" };
+  const row = (k: string, v: string | undefined): ClusterRow => ({ k, v: v || "—", mono: !!v });
+  const node: ClusterNodeView = {
+    id: "a",
+    title: "EasyManager",
+    subtitle: m.name || "Name Not Known",
+    subtitleMono: !!m.name,
+    role: "single",
+    roleWord: "Single Node",
+    roleTone: health.tone === "err" ? "err" : health.tone === "ok" ? "ok" : "neutral",
+    greyed: health.word === "Not Known",
+    empty: false,
+    rows: [row("MGMT", m.management), row("Transit", m.transit), row("Service /32", m.address), row("Version", m.version)],
+    holds: false,
+    pills: [],
+    pillsMore: 0,
+    pillNote: "",
+    pillTone: "neutral",
+    floatCount: 0,
+    here: false,
+    attach: m.health === "failing" ? "down" : m.health === "ok" ? "up" : "unknown",
+    health,
+  };
+  const age = ageWords(m.seen_at, nowMs);
+  return { title: "EasyManager", name: m.name, seen: age ? `Seen: ${age}` : "", node, url: typeof m.url === "string" ? m.url : "" };
 }
 
 const isKind = (k: string): k is ClusterKind => (CLUSTER_KINDS as string[]).includes(k);
@@ -701,7 +769,7 @@ export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSess
 }
 
 /** clusterView is the whole diagram's model: the four pairs, their links and the words around them. */
-export function clusterView(m: ClusterModel | null | undefined, nowMs: number, here?: ClusterHere | null): ClusterView {
+export function clusterView(m: ClusterModel | null | undefined, nowMs: number, here?: ClusterHere | null, manager?: ClusterManager | null): ClusterView {
   const h = here ?? null;
   const raw = pairsOf(m);
   const pairs = raw.map((p) => pairView(p, nowMs, h));
@@ -731,10 +799,11 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
       ? `Cluster View: From ${reporter ? `Core ${nodeTitle(reporter)}` : "the Packet Core"}${age ? `, ${age}` : ""}`
       : `Cluster View: This Node Only${age ? `, ${age}` : ""}`;
   const l3 = raw.some((p) => (p.nodes ?? []).some((n) => !!n.transit));
+  const mgr = managerView(manager ?? m?.manager, nowMs);
   const summary = `The EasyCore cluster: ${pairs
     .map((p) => `${p.title} ${p.stateWord}${p.reason ? ` (${p.reason})` : ""}: ${p.nodes.map((n) => `${n.title} ${n.empty ? "none" : n.roleWord}${n.holds ? " holding the floating addresses" : ""}${n.here ? " (this host)" : ""}`).join(", ")}`)
-    .join("; ")}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.sessions.length ? ` (${l.sessions.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
-  return { pairs, links, reporter, at: m?.at ?? "", footer, transit: l3 ? "L3 Transit: OSPF" : "Service Network", summary, here: h };
+    .join("; ")}${mgr ? `; EasyManager ${mgr.name}: ${mgr.node.roleWord}, Health: ${mgr.node.health.word}` : ""}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.sessions.length ? ` (${l.sessions.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
+  return { pairs, manager: mgr, links, reporter, at: m?.at ?? "", footer, transit: l3 ? "L3 Transit: OSPF" : "Service Network", summary, here: h };
 }
 
 // ------------------------------------------------------------ Make Active

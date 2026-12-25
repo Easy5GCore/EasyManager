@@ -11,6 +11,7 @@ import {
   type ClusterActions,
   type ClusterHere,
   type ClusterKind,
+  type ClusterManager,
   type ClusterLineView,
   type ClusterMakeActive,
   type ClusterModel,
@@ -19,10 +20,11 @@ import {
   type ClusterSwitchPhase,
   type ClusterTone,
   type ClusterView,
+  type ClusterManagerView,
 } from "@/lib/cluster";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button, ErrorBox } from "@/components/ui";
-import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_Y, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCardHead, type LHead, type LJump, type LLane, type LPairLine, type LPath, type Pt, wrap } from "@/lib/clusterlayout";
+import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_Y, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCard, type LCardHead, type LHead, type LJump, type LLane, type LManager, type LPairLine, type LPath, type Pt, wrap } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
@@ -59,7 +61,7 @@ import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LAN
  * own way (tube, arrow, pulse, hops), so no reader depends on the hue alone.
  * Every label is "Label: Value" in title case, every state is also written.
  *
- * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see
+ * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager (see
  * src/lib/cluster.ts). The only per-product input is `here`, the node the
  * page is served from, which gets the This Host pill.
  */
@@ -476,6 +478,72 @@ function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView
 }
 
 /**
+ * ManagerCard is the EasyManager's card: one node (Single Node), drawn in the
+ * same card style as every node (server icon, role badge, health chip, rows
+ * "Label: Value") but with no Make Active button (it is not in a pair) and no
+ * floating addresses; under its rows, "Open EasyManager" when the page has its
+ * address, else a note that it stands alone.
+ */
+function ManagerCard({ m, c, link }: { m: ClusterManagerView; c: LCard; link: LBox }) {
+  const { node: n } = m;
+  const { x, y, h } = c.box;
+  const { head } = c;
+  const color = toneColor(n.roleTone);
+  const label = `${m.title} ${m.name}: ${n.roleWord}, Health: ${n.health.word}`;
+  return (
+    <g role="group" aria-label={label} opacity={n.greyed ? 0.6 : 1}>
+      <title>{label}</title>
+      <rect x={x} y={y} width={c.box.w} height={h} rx={4} fill={PG} stroke={color.c} strokeWidth={n.roleTone === "neutral" ? 1 : 2} strokeDasharray={n.greyed ? "6 4" : undefined} />
+      <ServerIcon x={x + 12} y={y + 11} led={color.c} />
+      <T x={head.title.x} y={y + 23} weight={700} size={14}>
+        {n.title}
+      </T>
+      <T x={head.title.x} y={y + SUB_Y} fill={MUTE} size={12} mono={n.subtitleMono}>
+        {head.subText}
+      </T>
+      {head.role && <StatePill b={head.role} word={n.roleWord} color={color} />}
+      {head.health && <HealthChip b={head.health} n={n} />}
+      {n.rows.map((r, i) => (
+        <g key={r.k}>
+          <T x={x + 14} y={y + ROW_Y + i * ROW} fill={MUTE} size={12}>
+            {r.k}
+          </T>
+          <T x={x + 92} y={y + ROW_Y + i * ROW} size={12} mono={r.mono} fill={r.v === "—" ? MUTE : undefined}>
+            {clip(r.v, Math.floor((CW - 92 - 10) / (12 * (r.mono ? 0.61 : 0.55))))}
+          </T>
+        </g>
+      ))}
+      {m.url ? (
+        <a href={m.url} target="_blank" rel="noopener noreferrer" aria-label="Open EasyManager" style={{ cursor: "pointer" }}>
+          <rect x={link.x} y={link.y} width={link.w} height={link.h} rx={5} fill={BFILL} stroke={BLUE} />
+          <T x={link.x + link.w / 2} y={link.y + link.h / 2 + 4.5} anchor="middle" fill={BLUE} size={12} weight={700}>
+            Open EasyManager
+          </T>
+        </a>
+      ) : (
+        <T x={link.x + 2} y={link.y + link.h / 2 + 4.5} fill={MUTE} size={12}>
+          Not Part of a Pair: No Failover
+        </T>
+      )}
+    </g>
+  );
+}
+
+/** ManagerHead is the EasyManager's header, across the top, centred over its column (in line with its drop). */
+function ManagerHead({ m, h }: { m: ClusterManagerView; h: LManager["head"] }) {
+  return (
+    <g role="group" aria-label={`${m.title}: ${m.node.roleWord}. ${h.rows.slice(1).map((r) => r.text).join(" ")}`}>
+      <title>{`${m.title} (${m.name}): ${m.node.roleWord}, Health: ${m.node.health.word}`}</title>
+      {h.rows.map((r, i) => (
+        <T key={i} x={h.box.x + h.box.w / 2} y={r.y} anchor="middle" fill={headFill(r)} size={r.size} weight={r.weight}>
+          {r.text}
+        </T>
+      ))}
+    </g>
+  );
+}
+
+/**
  * MakeActiveButton is a node card's Make Active button (b: its box), under
  * its rows and over its Floating Addresses: on a standby this host can
  * switch now, it asks first (onAct opens the question); on the active node it
@@ -698,24 +766,35 @@ function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; 
   // Where a drop meets its tube's wall: Node A the top tube's underside, Node B the bottom tube's top.
   const edgeOf = (id: "a" | "b") => (id === "a" ? tr.top + half : tr.bottom - half);
   const cardOf = new Map(L.cards.map((c) => [c.box.id, c]));
+  // The nodes of the pairs (the EasyManager's card is drawn on its own: it is no pair's node).
+  const pairCards = L.cards.filter((c): c is LCard & { kind: ClusterKind } => c.kind !== "manager");
+  const mgr = v.manager;
+  const portOf = (c: LCard) => (c.kind === "manager" ? (mgr ? { p: null, n: mgr.node } : null) : { p: by[c.kind], n: nodeOf(c.kind, c.id) });
   // Each lane's look: flowing from the active node, faint from a standby that answers, none from a node down or not known.
   const laneLook = (l: LLane): "flow" | "faint" | null => {
     const c = cardOf.get(l.card);
     if (!c) return null;
-    const [p, n] = [by[c.kind], nodeOf(c.kind, c.id)];
-    return isActive(p, n) ? "flow" : n.attach === "up" && !p.greyed ? "faint" : null;
+    const pn = portOf(c);
+    if (!pn) return null;
+    // The EasyManager is no pair: it flows when it is up and healthy, else it has no lane.
+    if (!pn.p) return pn.n.attach === "up" && pn.n.health.tone === "ok" ? "flow" : pn.n.attach === "up" ? "faint" : null;
+    return isActive(pn.p, pn.n) ? "flow" : pn.n.attach === "up" && !pn.p.greyed ? "faint" : null;
   };
   const flowing = (tube: string) => L.lanes.some((l) => l.tube === tube && laneLook(l) === "flow");
-  const active = L.cards.filter((c) => c.drop && isActive(by[c.kind], nodeOf(c.kind, c.id)));
+  const active = L.cards.filter((c) => {
+    const pn = portOf(c);
+    return !!c.drop && !!pn && (pn.p ? isActive(pn.p, pn.n) : pn.n.attach === "up" && pn.n.health.tone === "ok");
+  });
   return (
     <svg viewBox={`0 0 ${L.W} ${L.H}`} width={L.W} height={L.H} className="ecd block h-full w-full" role="group" aria-label={v.summary}>
       <RouterBox b={L.router} sub={v.transit.startsWith("L3") ? "OSPF Neighbor of Every Node" : "Every Node's Gateway"} />
       <GhostRouter b={L.ghost} />
-      {L.cards.map(({ kind, id, box, head, act }) => {
+      {pairCards.map(({ kind, id, box, head, act }) => {
         const [p, n] = [by[kind], nodeOf(kind, id)];
         return <NodeCard key={box.id} n={n} p={p} b={box} head={head} rowsN={L.rowsN} act={act} ma={actOf(p, n)} onAct={onAct ? () => onAct(p, n) : undefined} />;
       })}
       {/* the transit: a tube across the top and one across the bottom (a wall in its hue round a darker core), each labelled at its far left; the router's riser onto the top one, the bottom one's to the router drawn again under it */}
+      {mgr && L.manager && <ManagerCard m={mgr} c={L.manager.card} link={L.manager.link} />}
       <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
         <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1] - half} stroke={hue("transit")} strokeWidth={3} />
         <line x1={g0[0]} y1={g0[1]} x2={g0[0]} y2={tr.bottom + half} stroke={hue("transit")} strokeOpacity={0.7} strokeWidth={3} strokeDasharray="6 4" />
@@ -746,12 +825,14 @@ function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; 
       {/* every node's own drop into its tube, from its card's middle, through its port: Node A up to the top tube, Node B down to the bottom one */}
       {L.cards.map((c) => {
         if (!c.drop) return null;
-        const n = nodeOf(c.kind, c.id);
+        const pn = portOf(c);
+        if (!pn) return null;
+        const n = pn.n;
         const [[x, y]] = c.drop.pts;
         const look = n.attach === "up" ? { stroke: hue("transit"), opacity: 1, dash: undefined } : n.attach === "down" ? { stroke: tok.err.c, opacity: 1, dash: "6 4" } : { stroke: hue("transit"), opacity: 0.55, dash: "6 4" };
         return (
           <g key={c.drop.id}>
-            <title>{`${by[c.kind].title} ${n.title}: On the Transit: ${n.attach === "up" ? "Up" : n.attach === "down" ? "Not Answering" : "Not Known"}`}</title>
+            <title>{`${pn.p ? pn.p.title : "EasyManager"} ${pn.p ? n.title : mgr?.name ?? ""}: On the Transit: ${n.attach === "up" ? "Up" : n.attach === "down" ? "Not Answering" : "Not Known"}`}</title>
             <line x1={x} y1={y} x2={x} y2={edgeOf(c.id)} stroke={look.stroke} strokeOpacity={look.opacity} strokeWidth={n.holds ? 3 : 2} strokeDasharray={look.dash} />
           </g>
         );
@@ -763,12 +844,15 @@ function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; 
       <Port x={rx} edge={tr.bottom + half} fill={hue("transit")} w={ROUTER_PORT} dashed />
       {L.cards.map((c) => {
         if (!c.tap) return null;
-        const n = nodeOf(c.kind, c.id);
-        return <Port key={`port${c.box.id}`} x={c.tap[0]} edge={edgeOf(c.id)} fill={portFill(by[c.kind], n)} />;
+        const pn = portOf(c);
+        if (!pn) return null;
+        const fill = pn.p ? portFill(pn.p, pn.n) : pn.n.attach === "up" ? tok.ok.c : pn.n.attach === "down" ? tok.err.c : tok.neutral.c;
+        return <Port key={`port${c.box.id}`} x={c.tap[0]} edge={edgeOf(c.id)} fill={fill} />;
       })}
       {L.heads.map((h) => (
         <PairHead key={h.box.id} h={h} />
       ))}
+      {mgr && L.manager && <ManagerHead m={mgr} h={L.manager.head} />}
       {L.pairLines.map(({ kind, lines }) => (
         <PairLines key={kind} p={by[kind]} lines={lines} />
       ))}
@@ -1120,7 +1204,7 @@ function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; a
  * reader's design (the Design switch) is
  * kept in the browser.
  */
-export function ClusterDiagram({ model, now, here, actions }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null; actions?: ClusterActions | null }) {
+export function ClusterDiagram({ model, now, here, actions, manager }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null; actions?: ClusterActions | null; manager?: ClusterManager | null }) {
   const [ask, setAsk] = useState<{ kind: ClusterKind; id: "a" | "b" } | null>(null);
   const [design, setDesign] = useState<DesignId>(() => {
     try {
@@ -1147,7 +1231,7 @@ export function ClusterDiagram({ model, now, here, actions }: { model: ClusterMo
       // Storage refused (private mode): the choice holds for this page only.
     }
   };
-  const v = clusterView(model, now ?? Date.now(), here);
+  const v = clusterView(model, now ?? Date.now(), here, manager);
   const L = layoutCluster(v, design);
   return (
     <figure className="ecd w-full">
@@ -1159,6 +1243,14 @@ export function ClusterDiagram({ model, now, here, actions }: { model: ClusterMo
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
+        {v.manager && (
+          <span className="inline-flex items-center gap-1.5">
+            <svg width="30" height="14" aria-hidden>
+              <rect x="1" y="1" width="28" height="12" rx="3" fill="none" stroke={tok.ok.c} strokeWidth="2" />
+            </svg>
+            EasyManager: One Node, Not in a Pair, on the Management Network and the Transit (Top Tube Only); No Make Active
+          </span>
+        )}
         <LegendBox color="var(--color-fg-subtle)" text="Not Known" dashed />
         <span className="inline-flex items-center gap-1.5">
           <svg width="30" height="14" aria-hidden>

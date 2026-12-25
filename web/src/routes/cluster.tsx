@@ -10,7 +10,7 @@ import { Page } from "@/components/layout/AppShell";
 import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
 import { Badge, Button, Callout, Card, CardHeader, Empty, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
-import { CONTROL_LATER, ManagerCard, ManagerStrip, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
+import { CONTROL_LATER, ManagerCard, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
 import { useCluster, useNow } from "@/components/cluster/useCluster";
 
 /** Make Active stays off on every pair while EasyManager reads the cluster only (the shared rule's denied reason). */
@@ -83,9 +83,8 @@ export function ClusterPage() {
               }
             />
             <div className="p-4">
-              <ManagerStrip v={v} />
               {v.live.model ? (
-                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={READ_ONLY} />
+                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={READ_ONLY} manager={{ name: v.manager.hostname, version: v.manager.version, management: v.manager.management, health: "ok" }} />
               ) : (
                 <Empty title="Waiting for the Core's First View" />
               )}
