@@ -5,7 +5,7 @@
 // update the hashes here (the failure prints them), then copy the files
 // listed there and the manifest itself to the other two web apps (same
 // paths; their web/scripts/sync-cluster-diagram.sh does it).
-// SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS.
+// SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

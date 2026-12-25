@@ -3,7 +3,7 @@
 // Host, each node's own health, the pair's state when not simply OK, the
 // pairs' own lines and their links to the core; each card's Make Active
 // button, the question it asks first and the words that follow it.
-// SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS and EasyDNS (see cluster.ts).
+// SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

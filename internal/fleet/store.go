@@ -20,12 +20,30 @@ type adoption struct {
 	coreURL   string
 	pin       string
 	tokenRef  string
+	// altURL and altPin are the other core node's API and its pinned
+	// certificate (both empty until the cluster view names the node; the
+	// pin until the user confirms its certificate).
+	altURL string
+	altPin string
+}
+
+// endpoint is one core node's API: its URL and pinned certificate.
+type endpoint struct{ url, pin string }
+
+// endpoints lists the core nodes' endpoints: the adopted one, then the
+// other (when it is known).
+func (a *adoption) endpoints() []endpoint {
+	eps := []endpoint{{a.coreURL, a.pin}}
+	if a.altURL != "" {
+		eps = append(eps, endpoint{a.altURL, a.altPin})
+	}
+	return eps
 }
 
 func loadAdoption(ctx context.Context, db *sql.DB) (*adoption, error) {
 	var a adoption
-	err := db.QueryRowContext(ctx, `SELECT id, core_url, core_pin, core_token_ref FROM clusters ORDER BY id LIMIT 1`).
-		Scan(&a.clusterID, &a.coreURL, &a.pin, &a.tokenRef)
+	err := db.QueryRowContext(ctx, `SELECT id, core_url, core_pin, core_token_ref, core_alt_url, core_alt_pin FROM clusters ORDER BY id LIMIT 1`).
+		Scan(&a.clusterID, &a.coreURL, &a.pin, &a.tokenRef, &a.altURL, &a.altPin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -108,9 +126,9 @@ func loadModel(ctx context.Context, db *sql.DB) (*Cluster, []Pair, error) {
 }
 
 // insertCluster adds the cluster row.
-func insertCluster(ctx context.Context, tx *sql.Tx, c Cluster, coreURL, pin, tokenRef string) (uint64, error) {
-	res, err := tx.ExecContext(ctx, `INSERT INTO clusters (name, mode, created_at, adopted_at, adopted_from, owner_state, core_url, core_pin, core_token_ref)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.Name, c.Mode, c.CreatedAt, c.AdoptedAt, c.AdoptedFrom, c.OwnerState, coreURL, pin, tokenRef)
+func insertCluster(ctx context.Context, tx *sql.Tx, c Cluster, coreURL, pin, altURL, tokenRef string) (uint64, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO clusters (name, mode, created_at, adopted_at, adopted_from, owner_state, core_url, core_pin, core_alt_url, core_token_ref)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.Name, c.Mode, c.CreatedAt, c.AdoptedAt, c.AdoptedFrom, c.OwnerState, coreURL, pin, altURL, tokenRef)
 	if err != nil {
 		return 0, err
 	}
@@ -131,7 +149,7 @@ func insertCluster(ctx context.Context, tx *sql.Tx, c Cluster, coreURL, pin, tok
 // nodes the core no longer lists are dropped, except while the core
 // cannot read a pair at all (state unknown, no nodes), so a passing
 // outage does not erase what is known.
-func syncModel(ctx context.Context, tx *sql.Tx, clusterID uint64, m *cluster.Model, coreURL, pin string, now time.Time) error {
+func syncModel(ctx context.Context, tx *sql.Tx, clusterID uint64, m *cluster.Model, eps []endpoint, now time.Time) error {
 	byKind := map[string]cluster.Pair{}
 	for _, p := range m.Pairs {
 		byKind[p.Kind] = p
@@ -161,7 +179,7 @@ func syncModel(ctx context.Context, tx *sql.Tx, clusterID uint64, m *cluster.Mod
 		keep := []any{pairID}
 		q := `DELETE FROM nodes WHERE pair_id = ?`
 		for _, n := range p.Nodes {
-			apiURL, certPin := nodeAPI(k, n.Management, coreURL, pin)
+			apiURL, certPin := nodeAPI(k, n.Management, eps)
 			var seen *time.Time
 			switch {
 			case n.LastHeard != nil && !n.LastHeard.IsZero():
@@ -211,16 +229,19 @@ var defaultAPI = map[string]struct {
 	cluster.KindEPDG: {"http", "7846"},
 }
 
-// nodeAPI is a node's API base URL and pinned certificate: the adoption
-// URL and its pin for the core node it was adopted from; otherwise the
-// product's default port on the management address, not pinned yet.
-func nodeAPI(kind, mgmt, coreURL, pin string) (string, string) {
+// nodeAPI is a node's API base URL and pinned certificate: for a core node
+// the endpoint (adopted one or the other node) on its address, with its pin;
+// otherwise the product's default port on the management address, not
+// pinned yet.
+func nodeAPI(kind, mgmt string, eps []endpoint) (string, string) {
 	if mgmt == "" {
 		return "", ""
 	}
 	if kind == cluster.KindCore {
-		if u, err := url.Parse(coreURL); err == nil && sameHost(u.Hostname(), mgmt) {
-			return coreURL, pin
+		for _, ep := range eps {
+			if u, err := url.Parse(ep.url); err == nil && sameHost(u.Hostname(), mgmt) {
+				return ep.url, ep.pin
+			}
 		}
 	}
 	d, ok := defaultAPI[kind]
@@ -228,6 +249,44 @@ func nodeAPI(kind, mgmt, coreURL, pin string) (string, string) {
 		return "", ""
 	}
 	return d.scheme + "://" + net.JoinHostPort(mgmt, d.port), ""
+}
+
+// altFromModel is the API URL of the core's other node: the adoption URL's
+// port on the management address of the one core node the adoption URL does
+// not name (empty when the pair has no second node, or the adoption URL
+// names neither, as a floating address or a host name does).
+func altFromModel(coreURL string, m *cluster.Model) string {
+	u, err := url.Parse(coreURL)
+	if err != nil || m == nil {
+		return ""
+	}
+	var other []string
+	named := false
+	for _, p := range m.Pairs {
+		if p.Kind != cluster.KindCore {
+			continue
+		}
+		for _, n := range p.Nodes {
+			switch {
+			case n.Management == "":
+			case sameHost(u.Hostname(), n.Management):
+				named = true
+			default:
+				other = append(other, n.Management)
+			}
+		}
+	}
+	if !named || len(other) != 1 {
+		return ""
+	}
+	return "https://" + net.JoinHostPort(other[0], portOf(u))
+}
+
+func portOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	return "443"
 }
 
 func sameHost(a, b string) bool {

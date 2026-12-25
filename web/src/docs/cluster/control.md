@@ -1,0 +1,49 @@
+---
+title: Make Active and alerts
+summary: Switching any pair over from EasyManager, how it reaches the packet core's active node, the second node's certificate, and the Alerts page.
+order: 3
+routes: [/alerts]
+tags: [Make Active, switchover, failover, cluster.control, ha.write, 503, standby, core node, certificate, pin, alerts, severity, Telegram, audit]
+---
+
+EasyManager can switch any pair of the cluster over: the packet core, EasyIMS, the ePDG and EasyDNS. It does it through the packet core, which is the cluster's hub, and watches the result.
+
+## Make Active
+
+On the [Cluster](/cluster) page every standby node has a **Make Active** button in the diagram (needs `cluster.control`; the admin and operator roles have it). Pressing it opens a question that names the pair and the node, says what the switchover does to the pair's users, and asks you to confirm. Only then does EasyManager send it:
+
+1. EasyManager calls the core's `POST /api/v1/ha/cluster/switchover` with `{pair, node}`, using the stored token and the pinned certificate. The token needs `ha.write` on the core (its admin role).
+2. The pair checks the target: it must be the standby, heard, eligible and caught up. If it refuses, the dialog shows the pair's reason and nothing changed.
+3. When the core accepts, the dialog follows the pair: EasyManager reads the core every 2 seconds and the dialog turns **done** when the node reports active. If it has not after 90 seconds the dialog says so and the diagram keeps showing the truth.
+
+A request is sent once. EasyManager never repeats a switchover by itself: **Try Again** is yours to press.
+
+Every call is in the [audit log](/audit) as `cluster.switchover`: who, the pair and node, the core node it went through, and the result.
+
+## The core's two nodes
+
+The core is a pair, and a standby core answers `503` to everything but the cluster view. EasyManager therefore keeps both core nodes' API addresses (taken from the cluster view when it adopts) and:
+
+- reads and switches through the **active** core node;
+- moves to the other node when the one in use answers `503` (it is the standby) or does not answer at all;
+- for a switchover, asks the other node only when the first answered `503` or could not be reached, so a request that reached a node is never repeated on the other.
+
+**Core Access** on the Cluster page shows both nodes, which one EasyManager reads from, and whether each certificate is pinned. The node you adopted through is pinned at adoption. The other node's certificate is confirmed once, the same way: **Confirm Certificate** connects (nothing else is sent, the token stays here), shows the SHA-256 fingerprint, and **Trust and Pin** stores it. Until then EasyManager sends nothing to that node. This needs `cluster.write`.
+
+## Alerts
+
+The [Alerts](/alerts) page and the Overview list what needs attention, read-only, refreshed with the poller:
+
+- the alerts each pinned core node raises (its HA alerts);
+- what the cluster view shows: a pair degraded, down or not readable, a node in fault or not answering, the two nodes of a pair on different versions, a BGP session that is not established;
+- EasyManager's own: it cannot read the core.
+
+Each row has a **severity** (critical, warning, info), the **product**, the **node**, **since** when it has stood and **Open**, a link to the product's own page for it. Critical alerts come first.
+
+> [!NOTE]
+> Telegram and the other notification channels stay per product in this release: set them up in each product's own settings. EasyManager lists the alerts; it does not send them yet.
+
+## See also
+
+- [The cluster view](/docs/cluster/cluster-view)
+- [Users, roles and tokens](/docs/operations/users-roles-and-tokens)

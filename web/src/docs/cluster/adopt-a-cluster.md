@@ -6,12 +6,12 @@ routes: [/adopt]
 tags: [adopt, adoption, cluster, core URL, token, ha.read, certificate, fingerprint, TOFU, pin, trust on first use, read-only, forget, cluster.write]
 ---
 
-Adopting a cluster gives EasyManager a read-only view of a cluster that already runs: deployed by hand, by the deploy skill, or by each product's own wizard. Nothing on the cluster changes; EasyManager only sends `GET` requests to the packet core.
+Adopting a cluster gives EasyManager a live view of a cluster that already runs: deployed by hand, by the deploy skill, or by each product's own wizard. Adopting changes nothing on the cluster; EasyManager only sends `GET` requests to the packet core. Make Active, when you use it, is a separate, confirmed action: see [Make Active and alerts](/docs/cluster/control).
 
 ## What you need
 
 - **A core node's address**: `https://<management address>:8443`, as you open the core's web UI, for example `https://192.0.2.10:8443`.
-- **An API token of the core** that may read the cluster (`ha.read`): on the core, **Service Accounts**, create an account with the `automation-readonly` role and issue it a token. Bind the token to EasyManager's address under **Allowed Sources**.
+- **An API token of the core** that may read the cluster (`ha.read`): on the core, **Service Accounts**, create an account with the `automation-readonly` role and issue it a token. To use Make Active from EasyManager the token needs `ha.write` on the core (the admin role). Bind the token to EasyManager's address under **Allowed Sources**.
 - The `cluster.write` permission in EasyManager (the admin and operator roles have it).
 
 ## The three steps

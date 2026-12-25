@@ -73,20 +73,59 @@ type fakeCore struct {
 	status   int
 	requests atomic.Int64
 	methods  []string
+	// standby: every call but the cluster view answers 503 ha.standby (as a
+	// standby core does); letter is the node's own letter for its status.
+	standby bool
+	letter  string
+	alerts  []CoreAlert
+	// switchStatus/switchBody: the switchover's answer (0: accepted).
+	switchStatus int
+	switchBody   string
+	bodies       []string
 }
 
-func newFakeCore(t *testing.T) *fakeCore {
+func newFakeCore(t *testing.T) *fakeCore { return newFakeCoreOn(t, nil) }
+
+// newFakeCoreOn serves on ln (nil: a free port on 127.0.0.1).
+func newFakeCoreOn(t *testing.T, ln net.Listener) *fakeCore {
 	f := &fakeCore{model: fixture("active"), status: 200}
-	f.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.requests.Add(1)
 		f.mu.Lock()
 		f.methods = append(f.methods, r.Method+" "+r.URL.Path)
-		m, st := f.model, f.status
+		m, st, standby := f.model, f.status, f.standby
 		f.mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer "+testToken {
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(401)
 			_, _ = io.WriteString(w, `{"status":401,"detail":"invalid token"}`)
+			return
+		}
+		if r.URL.Path != PathCluster && standby {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, `{"status":503,"code":"ha.standby","detail":"this node is the standby of a high-availability pair: use the active node"}`)
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == PathStatus:
+			f.mu.Lock()
+			al, l := f.alerts, f.letter
+			f.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(HAStatus{Node: l, Role: "active", Alerts: al})
+			return
+		case r.Method == http.MethodPost && r.URL.Path == PathSwitchover:
+			b, _ := io.ReadAll(r.Body)
+			f.mu.Lock()
+			f.bodies = append(f.bodies, string(b))
+			ss, sb := f.switchStatus, f.switchBody
+			f.mu.Unlock()
+			if ss != 0 {
+				w.WriteHeader(ss)
+				_, _ = io.WriteString(w, sb)
+				return
+			}
+			_, _ = io.WriteString(w, `{"accepted":true,"reason":"started"}`)
 			return
 		}
 		if r.Method != http.MethodGet || r.URL.Path != PathCluster {
@@ -98,7 +137,15 @@ func newFakeCore(t *testing.T) *fakeCore {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(m)
-	}))
+	})
+	if ln == nil {
+		f.srv = httptest.NewTLSServer(h)
+	} else {
+		f.srv = httptest.NewUnstartedServer(h)
+		f.srv.Listener.Close()
+		f.srv.Listener = ln
+		f.srv.StartTLS()
+	}
 	t.Cleanup(f.srv.Close)
 	return f
 }
@@ -286,14 +333,17 @@ func TestAdoptStoresTheClusterReadOnly(t *testing.T) {
 		t.Fatalf("live %+v", v.Live)
 	}
 	for _, p := range v.Live.Model.Pairs {
-		if p.Switch.Available || p.Switch.Reason != SwitchReason {
-			t.Errorf("%s: switch %+v (EasyManager does not switch in this phase)", p.Kind, p.Switch)
+		if p.Switch != (cluster.Switch{}) {
+			t.Errorf("%s: switch %+v (the core's own switch path is passed on as it is)", p.Kind, p.Switch)
 		}
+	}
+	if !v.Manager.DBOK || !v.Manager.LastPollOK || v.Manager.LastPollAt == nil {
+		t.Errorf("manager health %+v", v.Manager)
 	}
 	if v.Manager.Hostname != "EASYMANAGER-00101" {
 		t.Errorf("manager %+v", v.Manager)
 	}
-	// Only GET calls reached the core.
+	// Adopting only reads: no POST reached the core.
 	f.mu.Lock()
 	for _, m := range f.methods {
 		if !strings.HasPrefix(m, "GET ") {

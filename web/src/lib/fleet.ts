@@ -37,7 +37,63 @@ export interface FleetViewLike {
   adopted: boolean;
   pairs: FleetPairLike[] | null;
   live: { model?: ClusterModel | null; ok: boolean; polled_at?: string | null; error?: string; failures: number; interval_seconds: number };
-  manager: { hostname: string; management: string; version: string };
+  manager: {
+    hostname: string;
+    management: string;
+    version: string;
+    uptime_seconds?: number;
+    db_ok?: boolean;
+    last_poll_ok?: boolean;
+    last_poll_at?: string | null;
+  };
+  /** The packet core's two nodes as EasyManager reaches them (absent in an older server). */
+  core?: FleetCoreAccess;
+}
+
+/** FleetCoreEndpoint is one core node's API as EasyManager uses it (GET /cluster core.nodes[]). */
+export interface FleetCoreEndpoint {
+  letter: string;
+  hostname: string;
+  url: string;
+  adopted: boolean;
+  pinned: boolean;
+  fingerprint: string;
+  reading: boolean;
+  role: string;
+}
+
+/** FleetCoreAccess is GET /cluster's core. */
+export interface FleetCoreAccess {
+  nodes: FleetCoreEndpoint[];
+  reading: string;
+  waiting: boolean;
+}
+
+/** readingWords is which core node EasyManager reads from, in words ("Core Node B (Active)"), "" when not known. */
+export function readingWords(v: FleetViewLike | null | undefined): string {
+  const n = v?.core?.nodes.find((x) => x.reading);
+  if (!n) return "";
+  const who = n.letter ? `Core Node ${n.letter.toUpperCase()}` : "The Adopted Core Node";
+  const role = n.role ? ` (${n.role.charAt(0).toUpperCase()}${n.role.slice(1)})` : "";
+  return who + role;
+}
+
+/** unconfirmedCoreNode is the core node whose certificate still has to be confirmed (undefined: none waits). */
+export function unconfirmedCoreNode(v: FleetViewLike | null | undefined): FleetCoreEndpoint | undefined {
+  return v?.core?.nodes.find((x) => !x.pinned && x.letter);
+}
+
+/** uptimeWords is a duration in its two largest units: "3 d 4 h", "5 m 10 s". */
+export function uptimeWords(seconds: number | undefined): string {
+  if (seconds === undefined || seconds < 0) return "—";
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const sec = Math.floor(seconds % 60);
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${m} m`;
+  if (m > 0) return `${m} m ${sec} s`;
+  return `${sec} s`;
 }
 
 /** NodeRow is one node of the cluster: the stored facts, with the live ones over them when the core's view has the node. */

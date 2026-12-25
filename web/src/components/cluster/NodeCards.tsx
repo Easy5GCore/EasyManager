@@ -1,20 +1,17 @@
 // The Cluster page's cards: one node of the cluster (its stored and live
-// facts, read-only), and EasyManager itself, a single node that is not part
+// facts), and EasyManager itself, a single node that is not part
 // of any pair.
 import type { ReactNode } from "react";
 import { Boxes, Server } from "lucide-react";
 import { ageWords } from "@/lib/cluster";
-import type { FleetViewLike, NodeRow } from "@/lib/fleet";
-import { cn } from "@/lib/utils";
-import { Badge, Button, Card, CardHeader, Tip } from "@/components/ui";
+import { readingWords, uptimeWords, type FleetViewLike, type NodeRow } from "@/lib/fleet";
+import { cn, fmtTime } from "@/lib/utils";
+import { Badge, Card, CardHeader, Tip } from "@/components/ui";
 
 type Tone = "ok" | "warn" | "err" | "info" | "neutral";
 
 /** The diagram's role colours: active green, standby blue, down red, not known grey. */
 export const roleBadgeTone = (t: string): Tone => (t === "standby" ? "info" : (t as Tone));
-
-/** The Make Active tooltip while EasyManager only reads the cluster. */
-export const CONTROL_LATER = "Coming in Control: this release of EasyManager reads the cluster only. Switch the pair from any of its hosts' HA pages meanwhile.";
 
 function Rows({ rows }: { rows: [string, ReactNode, boolean?][] }) {
   return (
@@ -48,17 +45,8 @@ export function NodeCard({ n, now }: { n: NodeRow; now: number }) {
         }
         description={
           <>
-            <span className="mono">{n.hostname || "Host Name Not Known"}</span>, {n.product}
+            <span className="mono">{n.hostname || "Host Name Not Known"}</span>, {n.product}. Make Active is on this node's box in the diagram above.
           </>
-        }
-        actions={
-          <Tip content={CONTROL_LATER}>
-            <span>
-              <Button size="sm" disabled aria-label={`Make ${n.title} Active: coming in Control`}>
-                Make Active
-              </Button>
-            </span>
-          </Tip>
         }
       />
       <Rows
@@ -99,7 +87,20 @@ export function ManagerCard({ v, className }: { v: FleetViewLike; className?: st
           ["Host Name", m.hostname || "—", true],
           ["MGMT", m.management || "—", true],
           ["Version", m.version || "—", true],
-          ["Reads", v.adopted ? "The Packet Core's Cluster View" : "Nothing Yet: No Cluster Adopted"],
+          ["Uptime", uptimeWords(m.uptime_seconds)],
+          ["Database", <Badge key="db" tone={m.db_ok ? "ok" : "err"}>{m.db_ok ? "OK" : "Not Answering"}</Badge>],
+          [
+            "Last Poll",
+            v.adopted ? (
+              <span key="lp" className="flex flex-wrap items-center gap-2">
+                <Badge tone={m.last_poll_ok ? "ok" : "err"}>{m.last_poll_ok ? "OK" : "Failed"}</Badge>
+                {m.last_poll_at ? <span className="text-fg-muted">{fmtTime(m.last_poll_at)}</span> : null}
+              </span>
+            ) : (
+              "No Cluster Adopted"
+            ),
+          ],
+          ["Reads From", v.adopted ? readingWords(v) || "The Adopted Core Node" : "Nothing Yet: No Cluster Adopted"],
         ]}
       />
     </Card>
@@ -132,7 +133,11 @@ export function ManagerStrip({ v }: { v: FleetViewLike }) {
       <span className="text-fg-muted">
         Version: <span className="mono text-fg">{m.version || "—"}</span>
       </span>
-      <span className="text-fg-muted">Reads: The Packet Core's Cluster View (GET Only)</span>
+      <span className="text-fg-muted">
+        Reads From: <span className="text-fg">{v.adopted ? readingWords(v) || "The Adopted Core Node" : "Nothing Yet"}</span>
+      </span>
+      <Badge tone={m.db_ok === false ? "err" : "ok"}>Database: {m.db_ok === false ? "Not Answering" : "OK"}</Badge>
+      <Badge tone={v.adopted ? (m.last_poll_ok ? "ok" : "err") : "neutral"}>Last Poll: {v.adopted ? (m.last_poll_ok ? "OK" : "Failed") : "None"}</Badge>
     </div>
   );
 }

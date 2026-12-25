@@ -23,13 +23,14 @@ EasyManager is the ninth host, drawn on its own: a single node beside the pairs.
 
 ## What this release does
 
-This release **adopts an existing cluster read-only** and shows it live:
+This release **adopts an existing cluster** and shows and controls it live:
 
 - **Adopt** ([/adopt](/adopt)): give EasyManager a core node's address and an API token; it shows the core's certificate for you to confirm, pins it, stores the token encrypted and reads the cluster. Nothing on the cluster changes. See [Adopt a cluster](/docs/cluster/adopt-a-cluster).
-- **Cluster** ([/cluster](/cluster)): the same live HA diagram every product shows, with all eight hosts, EasyManager's own card and a card per node. See [The cluster view](/docs/cluster/cluster-view).
+- **Cluster** ([/cluster](/cluster)): the same live HA diagram every product shows, with all eight hosts, EasyManager's own card and a card per node, and **Make Active** on every pair. See [The cluster view](/docs/cluster/cluster-view) and [Make Active and alerts](/docs/cluster/control).
+- **Alerts** ([/alerts](/alerts)): what the core's nodes raise and what the cluster view shows, read-only.
 - **Overview** ([/](/)): pairs healthy, nodes up and versions, this host, the latest jobs.
 
-Deploying a cluster from EasyManager, configuring every system and Make Active come in later releases.
+Deploying a cluster from EasyManager and configuring every system come in later releases.
 
 You don't have to use EasyManager: every product keeps its own web interface and API, and a cluster deployed without EasyManager can be adopted at any time.
 

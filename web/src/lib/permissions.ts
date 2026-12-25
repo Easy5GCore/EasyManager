@@ -8,7 +8,10 @@ export const CLUSTER_READ = "cluster.read";
 /** Adopt a cluster (pin the core's certificate, store its token) and forget it. */
 export const CLUSTER_WRITE = "cluster.write";
 
-export const CLUSTER_PERMISSIONS = [CLUSTER_READ, CLUSTER_WRITE] as const;
+/** Control the cluster: make a node of any pair active (admin and operator). */
+export const CLUSTER_CONTROL = "cluster.control";
+
+export const CLUSTER_PERMISSIONS = [CLUSTER_READ, CLUSTER_WRITE, CLUSTER_CONTROL] as const;
 
 /** What a user may do with the cluster. */
 export interface ClusterAccess {
@@ -16,13 +19,15 @@ export interface ClusterAccess {
   read: boolean;
   /** Adopt and forget. */
   write: boolean;
+  /** Make Active (switchover). */
+  control: boolean;
 }
 
 /** clusterAccess reads a user's permissions; writing without reading is nothing. */
 export function clusterAccess(perms: readonly string[] | null | undefined): ClusterAccess {
   const has = new Set(perms ?? []);
   const read = has.has(CLUSTER_READ);
-  return { read, write: read && has.has(CLUSTER_WRITE) };
+  return { read, write: read && has.has(CLUSTER_WRITE), control: read && has.has(CLUSTER_CONTROL) };
 }
 
 /** adoptBlocked is why the Adopt and Forget controls are off ("" when they are on). */
@@ -36,6 +41,7 @@ export function adoptBlocked(a: ClusterAccess): string {
 export const PAGE_PERMS: Record<string, string> = {
   "/cluster": CLUSTER_READ,
   "/adopt": CLUSTER_WRITE,
+  "/alerts": CLUSTER_READ,
 };
 
 /** pagePermission is the permission a path needs. */

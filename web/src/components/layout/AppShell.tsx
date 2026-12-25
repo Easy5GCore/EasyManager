@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BellRing,
   BookOpen,
   ChevronDown,
   Gauge,
@@ -119,7 +120,7 @@ const navSections: { key: string; title?: string; items: string[] }[] = [
   {
     key: "monitoring",
     title: "Monitoring",
-    items: ["/", "/cluster", "/jobs"],
+    items: ["/", "/cluster", "/alerts", "/jobs"],
   },
   {
     key: "cluster",
@@ -288,6 +289,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       to: "/cluster",
       label: "Cluster",
       icon: <Network className="size-4" />,
+      perm: CLUSTER_READ,
+    },
+    {
+      to: "/alerts",
+      label: "Alerts",
+      icon: <BellRing className="size-4" />,
       perm: CLUSTER_READ,
     },
     {

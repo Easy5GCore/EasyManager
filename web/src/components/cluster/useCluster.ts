@@ -1,13 +1,24 @@
 // The adopted cluster (GET /cluster), refreshed when the poller publishes a
-// new live view on the "cluster" topic and every 10 s besides.
+// new live view on the "cluster" topic and every 10 s besides (every 2 s
+// while a switchover is followed), and its alerts (GET /cluster/alerts).
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import { FOLLOW_MS, pollInterval } from "@/lib/clusterwiring";
 import { CLUSTER_READ } from "@/lib/permissions";
 import { socket } from "@/lib/ws";
 
 export const clusterKey = ["cluster"];
+export const alertsKey = ["cluster", "alerts"];
+
+/** The time (epoch ms) until which the cluster is read fast: set when a switchover was accepted. */
+let followUntil = 0;
+
+/** followSwitchover makes every cluster query refresh every 2 s for a while (EasyManager's backend reads the core as fast). */
+export function followSwitchover() {
+  followUntil = Date.now() + FOLLOW_MS;
+}
 
 export function useCluster() {
   const can = useCan();
@@ -21,7 +32,18 @@ export function useCluster() {
     queryKey: clusterKey,
     queryFn: () => unwrap(api.GET("/cluster")),
     enabled,
-    refetchInterval: 10_000,
+    refetchInterval: () => pollInterval(followUntil, Date.now()),
+  });
+}
+
+/** useAlerts is the cluster's active alerts, refreshed with the poller. */
+export function useAlerts() {
+  const can = useCan();
+  return useQuery({
+    queryKey: alertsKey,
+    queryFn: () => unwrap(api.GET("/cluster/alerts")),
+    enabled: can(CLUSTER_READ),
+    refetchInterval: () => pollInterval(followUntil, Date.now()),
   });
 }
 

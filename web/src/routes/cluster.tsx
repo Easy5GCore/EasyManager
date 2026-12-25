@@ -1,30 +1,46 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Network, Waypoints } from "lucide-react";
-import { CLUSTER_KINDS, CLUSTER_TITLES, type ClusterActions, type ClusterKind, type ClusterModel } from "@/lib/cluster";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, unwrap } from "@/lib/api";
+import { CLUSTER_KINDS, CLUSTER_TITLES, type ClusterActions, type ClusterModel } from "@/lib/cluster";
+import { switchCall, switchCaps } from "@/lib/clusterwiring";
 import { findNode, liveWords, nodeRows, type FleetViewLike } from "@/lib/fleet";
 import { useCan } from "@/lib/auth";
-import { CLUSTER_WRITE } from "@/lib/permissions";
+import { CLUSTER_CONTROL, CLUSTER_WRITE } from "@/lib/permissions";
 import { cn, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
 import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
 import { Badge, Button, Callout, Card, CardHeader, Empty, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
-import { CONTROL_LATER, ManagerCard, ManagerStrip, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
-import { useCluster, useNow } from "@/components/cluster/useCluster";
+import { CoreAccessCard } from "@/components/cluster/CoreAccess";
+import { ManagerCard, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
+import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 
-/** Make Active stays off on every pair while EasyManager reads the cluster only (the shared rule's denied reason). */
-const READ_ONLY: ClusterActions = {
-  caps: Object.fromEntries(
-    CLUSTER_KINDS.map((k) => [k, { denied: { word: "Coming in Control", why: CONTROL_LATER }, block: null }]),
-  ) as Record<ClusterKind, { denied: { word: string; why: string }; block: null }>,
-  onMakeActive: async () => ({ accepted: false, reason: "coming in Control" }),
-};
+/** useActions is Make Active's wiring for the diagram: the user's permission, and the call through EasyManager (it throws the server's error; the pair's refusal comes back as accepted false). */
+function useActions(canControl: boolean): ClusterActions {
+  const qc = useQueryClient();
+  return useMemo(
+    () => ({
+      caps: switchCaps(canControl),
+      onMakeActive: switchCall(async (body) => {
+        const r = await unwrap(api.POST("/cluster/switchover", { body }));
+        if (r.accepted) {
+          followSwitchover();
+          void qc.invalidateQueries({ queryKey: clusterKey });
+        }
+        return { accepted: r.accepted, reason: r.reason };
+      }),
+    }),
+    [canControl, qc],
+  );
+}
 
 export function ClusterPage() {
   const q = useCluster();
   const now = useNow();
   const can = useCan();
+  const actions = useActions(can(CLUSTER_CONTROL));
   const search = useSearch({ strict: false }) as { node?: string };
   const navigate = useNavigate();
   const v = q.data as FleetViewLike | undefined;
@@ -40,7 +56,7 @@ export function ClusterPage() {
       <PageHeader
         icon={<Network className="size-4.5" />}
         title="Cluster"
-        description="Every pair of the stack as the packet core reports it, refreshed every 10 seconds, and EasyManager beside them as its own single node. Read-only in this release: Make Active comes with Control."
+        description="Every pair of the stack as the packet core reports it, refreshed every 10 seconds, and EasyManager beside them as its own single node. Make Active on any node switches its pair over, through the core."
         actions={
           v?.adopted ? (
             <Badge tone={live.tone}>{live.text}</Badge>
@@ -71,6 +87,7 @@ export function ClusterPage() {
               {v.live.error || "The core did not answer."} The cards show what EasyManager stored at the last good poll.
             </Callout>
           )}
+          <CoreAccessCard v={v} canConfirm={can(CLUSTER_WRITE)} />
           <Card>
             <CardHeader
               title="The Cluster at a Glance"
@@ -78,14 +95,13 @@ export function ClusterPage() {
                 <>
                   Every pair of the stack: the packet core, EasyIMS, the ePDG and EasyDNS, each node with its role and addresses, as the
                   core reads them{v.live.polled_at ? ` (polled ${fmtTime(v.live.polled_at)})` : ""}. EasyManager stands beside them as its
-                  own single node, in no pair.
+                  own single node, in no pair. Make Active asks first, then follows the switchover until the node reports active.
                 </>
               }
             />
             <div className="p-4">
-              <ManagerStrip v={v} />
               {v.live.model ? (
-                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={READ_ONLY} />
+                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={actions} manager={{ name: v.manager.hostname, version: v.manager.version, management: v.manager.management, health: v.manager.db_ok && v.manager.last_poll_ok ? "ok" : "failing" }} />
               ) : (
                 <Empty title="Waiting for the Core's First View" />
               )}

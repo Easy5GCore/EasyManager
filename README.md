@@ -35,10 +35,11 @@ the one place above them.
 - **The same look as the family.** The sign-in page, theme, sidebar, page layout and the live HA
   diagram are the ones every Easy product uses.
 
-> **Status (December 2026):** under active development, not yet released. This first release
-> adopts an existing cluster **read-only** and shows it live: Overview, Cluster (the shared HA
-> diagram with all eight hosts, EasyManager's own card and a card per node), Adopt, Jobs, and the
-> administration pages. Deploying, configuring and Make Active come in later releases.
+> **Status (December 2026):** under active development, not yet released. This release adopts an
+> existing cluster, shows it live and controls it: Overview, Cluster (the shared HA diagram with all
+> eight hosts, EasyManager's own card, a card per node and **Make Active** on every pair), Alerts,
+> Adopt, Jobs, and the administration pages. Deploying and configuring come in later releases. See
+> [Control](docs/guides/control.md).
 
 ## How adoption works
 

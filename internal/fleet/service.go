@@ -64,11 +64,20 @@ type Service struct {
 	// opMu serialises adoption, forgetting and the poller's writes.
 	opMu sync.Mutex
 
-	mu   sync.Mutex
-	cur  *adoption
-	core *Core
-	live Live
-	kick chan struct{}
+	mu      sync.Mutex
+	cur     *adoption
+	token   string
+	clients map[string]*Core
+	// reading is the URL of the core node reads and switchovers go to
+	// first (the active one once known).
+	reading string
+	// fastUntil: until then the core is read every 2 s (a switchover is
+	// being followed).
+	fastUntil time.Time
+	live      Live
+	alerts    Alerts
+	firstSeen map[string]time.Time
+	kick      chan struct{}
 }
 
 // New returns the service; Load reads the adopted cluster, Run keeps its
@@ -89,7 +98,8 @@ func New(o Options) *Service {
 	if o.Manager == nil {
 		o.Manager = func() Manager { return Manager{} }
 	}
-	return &Service{o: o, kick: make(chan struct{}, 1), live: Live{IntervalSeconds: int(o.Interval / time.Second)}}
+	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, firstSeen: map[string]time.Time{},
+		live: Live{IntervalSeconds: int(o.Interval / time.Second)}}
 }
 
 // Load reads the adopted cluster and its token (at start).
@@ -102,12 +112,11 @@ func (s *Service) Load(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("the core's API token (secret %s): %w", a.tokenRef, err)
 	}
-	core, err := NewCore(a.coreURL, a.pin, tok, s.o.Timeout)
-	if err != nil {
+	if _, err := PinnedClient(a.pin, time.Second); err != nil {
 		return err
 	}
 	s.mu.Lock()
-	s.cur, s.core = a, core
+	s.cur, s.token, s.reading = a, tok, a.coreURL
 	s.mu.Unlock()
 	return nil
 }
@@ -118,13 +127,17 @@ func (s *Service) View(ctx context.Context) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &View{Adopted: c != nil, Cluster: c, Pairs: pairs, Manager: s.o.Manager()}
+	v := &View{Adopted: c != nil, Cluster: c, Pairs: pairs, Manager: s.o.Manager(), Core: CoreAccess{Nodes: []CoreEndpoint{}}}
 	s.mu.Lock()
 	v.Live = s.live
+	if c != nil && s.cur != nil {
+		v.Core = s.coreAccessLocked(pairs)
+	}
 	s.mu.Unlock()
 	if c == nil {
 		v.Live = Live{IntervalSeconds: v.Live.IntervalSeconds}
 	}
+	v.Manager = s.managerHealth(ctx, v.Manager, v.Live)
 	return v, nil
 }
 
@@ -163,6 +176,15 @@ type AdoptResult struct {
 // confirmed fingerprint and stores the cluster, its pairs, nodes and the
 // token, as a job (cluster.adopt). Only GET calls reach the core.
 func (s *Service) Adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, error) {
+	res, err := s.adopt(ctx, in)
+	if err == nil {
+		// The first poll: the alerts and the core nodes' statuses, now.
+		s.Poll(ctx)
+	}
+	return res, err
+}
+
+func (s *Service) adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, error) {
 	coreURL, err := NormCoreURL(in.CoreURL)
 	if err != nil {
 		return nil, &InputError{err.Error()}
@@ -190,6 +212,7 @@ func (s *Service) Adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, err
 	res := &AdoptResult{CoreURL: coreURL}
 	var model *cluster.Model
 	var clusterID uint64
+	var altURL string
 	spec := jobs.Spec{
 		Kind: "cluster.adopt", Title: "Adopt the cluster of " + coreURL, CreatedBy: in.CreatedBy, Trigger: "Adopt page",
 		Input: map[string]any{"core_url": coreURL, "fingerprint": pin, "name": name},
@@ -206,8 +229,12 @@ func (s *Service) Adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, err
 				}
 				cleanModel(m)
 				model = m
+				altURL = altFromModel(coreURL, m)
 				res.Pairs, res.Nodes = countNodes(m)
 				sc.Detail(fmt.Sprintf("Pairs: %d, Nodes: %d, Reporter: Core Node %s", res.Pairs, res.Nodes, strings.ToUpper(orDash(m.Reporter))))
+				if altURL != "" {
+					sc.Detail("The other core node's API: " + altURL + " (its certificate is confirmed on the Cluster page)")
+				}
 				return nil
 			}},
 			{Name: "Store the cluster, its pairs and nodes", Do: func(sc *jobs.StepContext) error {
@@ -219,7 +246,7 @@ func (s *Service) Adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, err
 					return err
 				}
 				id, err := s.insertAdopted(sc, Cluster{Name: name, Mode: modeOf(model), CreatedAt: now, AdoptedAt: &now,
-					AdoptedFrom: coreURL, OwnerState: OwnerAdopted}, model, coreURL, pin, now)
+					AdoptedFrom: coreURL, OwnerState: OwnerAdopted}, model, coreURL, pin, altURL, now)
 				if err != nil {
 					// The step failed: nothing of it stays (a failed step is not compensated).
 					_ = s.o.Secrets.Delete(context.WithoutCancel(sc), TokenSecret)
@@ -239,8 +266,8 @@ func (s *Service) Adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, err
 			{Name: "Start the live view", Do: func(sc *jobs.StepContext) error {
 				now := s.o.Now().UTC()
 				s.mu.Lock()
-				s.cur = &adoption{clusterID: clusterID, coreURL: coreURL, pin: pin, tokenRef: TokenSecret}
-				s.core = core
+				s.cur = &adoption{clusterID: clusterID, coreURL: coreURL, pin: pin, tokenRef: TokenSecret, altURL: altURL}
+				s.token, s.reading, s.clients = token, coreURL, map[string]*Core{}
 				s.live = Live{Model: model, PolledAt: &now, OK: true, IntervalSeconds: int(s.o.Interval / time.Second)}
 				s.mu.Unlock()
 				sc.Detail(fmt.Sprintf("The core is read every %d s", int(s.o.Interval/time.Second)))
@@ -264,17 +291,17 @@ func (s *Service) Adopt(ctx context.Context, in AdoptRequest) (*AdoptResult, err
 
 // insertAdopted stores the cluster with its pairs and nodes in one
 // transaction.
-func (s *Service) insertAdopted(ctx context.Context, c Cluster, m *cluster.Model, coreURL, pin string, now time.Time) (uint64, error) {
+func (s *Service) insertAdopted(ctx context.Context, c Cluster, m *cluster.Model, coreURL, pin, altURL string, now time.Time) (uint64, error) {
 	tx, err := s.o.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback() //nolint:errcheck // after Commit: no-op
-	id, err := insertCluster(ctx, tx, c, coreURL, pin, TokenSecret)
+	id, err := insertCluster(ctx, tx, c, coreURL, pin, altURL, TokenSecret)
 	if err != nil {
 		return 0, err
 	}
-	if err := syncModel(ctx, tx, id, m, coreURL, pin, now); err != nil {
+	if err := syncModel(ctx, tx, id, m, (&adoption{coreURL: coreURL, pin: pin, altURL: altURL}).endpoints(), now); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
@@ -316,44 +343,82 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.cur, s.core = nil, nil
+	s.cur, s.token, s.reading, s.clients = nil, "", "", map[string]*Core{}
 	s.live = Live{IntervalSeconds: int(s.o.Interval / time.Second)}
+	s.alerts, s.firstSeen = Alerts{}, map[string]time.Time{}
 	s.mu.Unlock()
 	s.publish()
 	return c, nil
 }
 
-// Run reads the core every Interval until ctx ends.
+// Run reads the core every Interval (every 2 s while a switchover is being
+// followed) until ctx ends.
 func (s *Service) Run(ctx context.Context) {
-	t := time.NewTicker(s.o.Interval)
-	defer t.Stop()
 	for {
 		s.Poll(ctx)
+		t := time.NewTimer(s.nextInterval())
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
 		case <-t.C:
 		case <-s.kick:
+			t.Stop()
 		}
 	}
 }
 
+func (s *Service) nextInterval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.o.Now().Before(s.fastUntil) && s.o.Interval > fastInterval {
+		return fastInterval
+	}
+	return s.o.Interval
+}
+
+// fastInterval is how often the core is read while a switchover is
+// followed, for followWindow after it was accepted.
+const (
+	fastInterval = 2 * time.Second
+	followWindow = 100 * time.Second
+)
+
 // Poll reads the core once (nothing when no cluster is adopted) and
-// updates the live view and the stored model.
+// updates the live view, the alerts and the stored model.
 func (s *Service) Poll(ctx context.Context) {
 	s.mu.Lock()
-	a, core := s.cur, s.core
+	a := s.cur
 	s.mu.Unlock()
-	if a == nil || core == nil {
+	if a == nil {
 		return
 	}
-	cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
-	m, err := core.Cluster(cctx)
-	cancel()
+	var m *cluster.Model
+	var err error
+	for i := 0; i < 2; i++ {
+		m = nil
+		cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
+		_, err = s.try(cctx, failsOver, func(c *Core) error {
+			var e error
+			m, e = c.Cluster(cctx)
+			return e
+		})
+		cancel()
+		if err != nil || ctx.Err() != nil {
+			break
+		}
+		// Read from the node that serves: when another pinned node is the
+		// core pair's active one, read again from it (the standby's view
+		// cannot switch anything).
+		if !s.preferActive(m) {
+			break
+		}
+	}
 	if ctx.Err() != nil {
 		return
 	}
 	now := s.o.Now().UTC()
+	statuses := s.readStatuses(ctx, a)
 	s.mu.Lock()
 	if s.cur != a {
 		// Forgotten (or adopted again) meanwhile.
@@ -372,6 +437,7 @@ func (s *Service) Poll(ctx context.Context) {
 		s.live.Model, s.live.OK, s.live.Error, s.live.Failures = m, true, "", 0
 	}
 	failures := s.live.Failures
+	s.alerts = s.buildAlertsLocked(a, now, statuses)
 	s.mu.Unlock()
 	switch {
 	case err != nil && (failures == 1 || failures%30 == 0):
@@ -410,7 +476,27 @@ func (s *Service) store(ctx context.Context, a *adoption, m *cluster.Model, now 
 	if exists == 0 {
 		return nil
 	}
-	if err := syncModel(ctx, tx, a.clusterID, m, a.coreURL, a.pin, now); err != nil {
+	// The other core node's address follows the cluster view; a new
+	// address needs its certificate confirmed again.
+	s.mu.Lock()
+	alt := altFromModel(a.coreURL, m)
+	if alt == "" {
+		alt = a.altURL // a view that does not name it keeps what is known
+	}
+	changed := alt != a.altURL
+	s.mu.Unlock()
+	if changed {
+		if _, err := tx.ExecContext(ctx, `UPDATE clusters SET core_alt_url = ?, core_alt_pin = '' WHERE id = ?`, alt, a.clusterID); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	if changed {
+		a.altURL, a.altPin = alt, ""
+	}
+	eps := a.endpoints()
+	s.mu.Unlock()
+	if err := syncModel(ctx, tx, a.clusterID, m, eps, now); err != nil {
 		return err
 	}
 	return tx.Commit()
