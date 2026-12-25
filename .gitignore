@@ -1,0 +1,39 @@
+# Local-only material: never commit
+Dev_Enviorment.txt
+passwords.txt
+*.local.txt
+*.local.md
+*.local.env
+docs/research/
+
+# Claude, design and planning material: stays on the dev host. The repository
+# holds the code, the guides (docs/guides/) and their images only.
+CLAUDE.md
+.claude/*
+HANDOVER*.md
+/docs/*
+!/docs/guides/
+!/docs/images/
+
+# Private lab material (owner only): never published
+test/lab/
+
+# Build output
+/bin/
+/dist/
+web/node_modules/
+web/dist/*
+!web/dist/.keep
+*.test
+coverage.*
+
+# Editors / env
+.env
+.env.*
+.idea/
+.vscode/
+*.tsbuildinfo
+
+# Stray `go build ./cmd/...` outputs at the repo root
+/easymanager-api
+/easymanagerctl
