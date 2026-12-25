@@ -406,6 +406,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cluster/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cluster's active alerts: what the core's nodes raise and what the cluster view shows
+         * @description Read-only, worked out at every poll (10 s). Alerts a core node raises (its HA alerts, GET /api/v1/ha/status on each pinned core node) and alerts read from the cluster view: a pair degraded, down or unknown, a node in fault or not answering, mixed versions, a BGP session not Established; plus EasyManager's own (the core cannot be read). Each carries severity, product, node, since and the product's own page. Telegram and the other channels stay per product in this release.
+         */
+        get: operations["listClusterAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/core-node": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the certificate of the packet core's other node (two steps, like adoption)
+         * @description EasyManager adopts a cluster through one core node; the other node's address comes from the cluster view. Until its certificate is confirmed EasyManager sends nothing to it, so it cannot move to it when the first node is the standby or fails. First send node without fingerprint: a TLS handshake only, answered with status confirm and the certificate. Compare its fingerprint with the node's own, then send the same request with fingerprint: it is pinned and stored.
+         */
+        post: operations["confirmCoreNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/switchover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a node of any pair active (switchover), through the packet core
+         * @description Calls the core's POST /api/v1/ha/cluster/switchover with the same body, with the stored token and the pinned certificate (the token needs ha.write there: the admin role). The core's active node takes it; the standby answers 503 and EasyManager asks the other core node (once its certificate is confirmed), never the same request twice. The pair checks the target (its standby, heard, eligible, caught up): a refusal is a 200 with accepted false and the pair's reason. Audited as cluster.switchover. After an accepted call EasyManager reads the core every 2 seconds for 100 seconds: watch GET /cluster until the node's role is active.
+         */
+        post: operations["switchoverCluster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/history/{kind}": {
         parameters: {
             query?: never;
@@ -1239,6 +1299,41 @@ export interface components {
              */
             reason: string;
         };
+        CoreNodeRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreNodeRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The certificate's SHA-256 fingerprint the user confirmed. Without it nothing is sent to the node: EasyManager only makes a TLS handshake and answers status confirm with the certificate
+             * @example 3F:9A:...:C2
+             */
+            fingerprint?: string;
+            /**
+             * @description The core node to confirm: the one the cluster was not adopted from
+             * @enum {string}
+             */
+            node: "a" | "b";
+        };
+        CoreNodeResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CoreNodeResult.json
+             */
+            readonly $schema?: string;
+            /** @description The certificate the node presented (status confirm) */
+            certificate?: components["schemas"]["FleetCertificate"];
+            /**
+             * @description confirm: compare certificate.fingerprint with the node's own (its System > Certificate page), then send the request again with it; pinned: it is pinned, EasyManager may now read and switch through this node
+             * @enum {string}
+             */
+            status: "confirm" | "pinned";
+            /** @description The node's API URL */
+            url: string;
+        };
         CreateTokenInputBody: {
             /**
              * Format: uri
@@ -1351,6 +1446,60 @@ export interface components {
             last: number;
             more: boolean;
         };
+        FleetAlert: {
+            /** @description A stable key: the same condition has the same key from poll to poll */
+            key: string;
+            /**
+             * @description The node the alert is about; empty when it concerns the pair or EasyManager
+             * @enum {string}
+             */
+            node: "" | "a" | "b";
+            /**
+             * @description The pair the alert is about; empty for EasyManager's own
+             * @enum {string}
+             */
+            pair: "" | "core" | "ims" | "epdg" | "dns";
+            /**
+             * @description The product the alert is about (EasyManager for its own)
+             * @example EasyOpen5GS
+             */
+            product: string;
+            /** @enum {string} */
+            severity: "critical" | "warning" | "info";
+            /**
+             * Format: date-time
+             * @description When it began: the core's own time for its alerts; otherwise when EasyManager first saw it
+             */
+            since: string;
+            /**
+             * @description core: an alert a core node raised (GET /ha/status); cluster: read from the core's cluster view; manager: EasyManager's own
+             * @enum {string}
+             */
+            source: "core" | "cluster" | "manager";
+            /** @description What is wrong, in words */
+            text: string;
+            /** @description The product's own page for it (its HA page); a path of EasyManager for its own alerts */
+            url: string;
+        };
+        FleetAlerts: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetAlerts.json
+             */
+            readonly $schema?: string;
+            /** @description A cluster is adopted: without one there is nothing to watch */
+            adopted: boolean;
+            /** @description The active alerts, most serious first, oldest first within a severity */
+            items: components["schemas"]["FleetAlert"][];
+            /**
+             * Format: date-time
+             * @description When they were last worked out
+             */
+            polled_at?: string;
+            /** @description Where notifications go: Telegram and the other channels stay per product in this release (each product's own Alerts or Notifications page) */
+            telegram: string;
+        };
         FleetCertificate: {
             dns_names: string[];
             /**
@@ -1377,7 +1526,7 @@ export interface components {
              */
             adopted_from: string;
             /**
-             * @description The SHA-256 fingerprint of the core's TLS certificate, pinned at adoption: every call to the core checks it
+             * @description The SHA-256 fingerprint of the adopted core node's TLS certificate, pinned at adoption: every call to it checks it
              * @example 3F:9A:...:C2
              */
             core_fingerprint: string;
@@ -1396,10 +1545,45 @@ export interface components {
              */
             name: string;
             /**
-             * @description adopted: read through the core, changed nowhere (owning a cluster comes in a later phase)
+             * @description adopted: read through the core; the only change EasyManager makes is a switchover on request (owning the cluster comes in a later phase)
              * @enum {string}
              */
             owner_state: "adopted";
+        };
+        FleetCoreAccess: {
+            /** @description The core nodes EasyManager can address: the adopted one, then the other when the cluster view names it */
+            nodes: components["schemas"]["FleetCoreEndpoint"][];
+            /**
+             * @description The core node EasyManager reads from and switches through now (a or b); empty when not known yet
+             * @enum {string}
+             */
+            reading: "" | "a" | "b";
+            /** @description The other core node's certificate is not confirmed yet: until it is, EasyManager cannot move to it when the adopted node fails or is the standby */
+            waiting: boolean;
+        };
+        FleetCoreEndpoint: {
+            /** @description The node the cluster was adopted from (its certificate was confirmed at adoption) */
+            adopted: boolean;
+            /** @description The pinned SHA-256 fingerprint; empty until confirmed */
+            fingerprint: string;
+            /** @description Its host name, as the core reports it */
+            hostname: string;
+            /**
+             * @description The core node (a or b); empty when the cluster view does not match its address to a node
+             * @enum {string}
+             */
+            letter: "" | "a" | "b";
+            /** @description Its certificate is pinned: EasyManager talks to it */
+            pinned: boolean;
+            /** @description EasyManager reads from and switches through this node now */
+            reading: boolean;
+            /** @description Its role in the last view: active, standby... */
+            role: string;
+            /**
+             * @description Its API base URL
+             * @example https://192.0.2.10:8443
+             */
+            url: string;
         };
         FleetLive: {
             /** @description Why the last read failed */
@@ -1414,7 +1598,7 @@ export interface components {
              * @description How often the core is read
              */
             interval_seconds: number;
-            /** @description The core's cluster view (easycore.cluster/v1) as last read, each pair's switch path set to EasyManager's (no switchover from EasyManager in this phase); absent until a first read succeeds */
+            /** @description The core's cluster view (easycore.cluster/v1) as last read, each pair's switch path as the core reports it (whether the core can switch the pair over); absent until a first read succeeds */
             model?: components["schemas"]["ClusterModel"];
             /** @description The last read succeeded */
             ok: boolean;
@@ -1425,9 +1609,23 @@ export interface components {
             polled_at?: string;
         };
         FleetManager: {
+            /** @description EasyManager's database answers */
+            db_ok: boolean;
             hostname: string;
+            /**
+             * Format: date-time
+             * @description When the core was last read
+             */
+            last_poll_at?: string;
+            /** @description The last read of the core succeeded (false also before the first one or without a cluster) */
+            last_poll_ok: boolean;
             /** @description The address its web UI and API listen on */
             management: string;
+            /**
+             * Format: int64
+             * @description How long EasyManager has been running
+             */
+            uptime_seconds: number;
             version: string;
         };
         FleetNode: {
@@ -1514,6 +1712,8 @@ export interface components {
             adopted: boolean;
             /** @description The adopted cluster; absent when none is */
             cluster?: components["schemas"]["FleetCluster"];
+            /** @description The packet core's two nodes as EasyManager reaches them, and which one it reads from */
+            core: components["schemas"]["FleetCoreAccess"];
             /** @description The last live view read from the core */
             live: components["schemas"]["FleetLive"];
             /** @description EasyManager's own node: a single node, never part of a pair */
@@ -2213,6 +2413,41 @@ export interface components {
             };
             /** Format: int64 */
             warnings: number;
+        };
+        SwitchoverRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SwitchoverRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The node to make active: it must be the pair's standby, heard, eligible and caught up (the pair checks, and says why when it refuses)
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /**
+             * @description The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)
+             * @enum {string}
+             */
+            pair: "core" | "ims" | "epdg" | "dns";
+        };
+        SwitchoverResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SwitchoverResult.json
+             */
+            readonly $schema?: string;
+            /** @description True when the pair started the switchover: the standby takes over within seconds, follow it on GET /cluster. False: the pair refused (reason says why: not caught up, not eligible, already active...); nothing changed */
+            accepted: boolean;
+            /** @description The pair's reason when it refused, or its note when it accepted */
+            reason: string;
+            /**
+             * @description The core node the request went through (the active one; the other when the first was the standby or did not answer)
+             * @example https://192.0.2.10:8443
+             */
+            via: string;
         };
         SystemInfo: {
             /**
@@ -3144,6 +3379,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdoptResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listClusterAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetAlerts"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    confirmCoreNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoreNodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreNodeResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    switchoverCluster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchoverRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchoverResult"];
                 };
             };
             /** @description Error */

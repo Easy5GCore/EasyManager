@@ -25,6 +25,7 @@ const page = <M,>(load: () => Promise<M>, pick: (m: M) => React.ComponentType) =
   lazy(() => load().then((m) => ({ default: pick(m) })));
 const OverviewPage = page(() => import("@/routes/overview"), (m) => m.OverviewPage);
 const ClusterPage = page(() => import("@/routes/cluster"), (m) => m.ClusterPage);
+const AlertsPage = page(() => import("@/routes/alerts"), (m) => m.AlertsPage);
 const AdoptPage = page(() => import("@/routes/adopt"), (m) => m.AdoptPage);
 const JobsPage = page(() => import("@/routes/jobs"), (m) => m.JobsPage);
 const JobPage = page(() => import("@/routes/jobs"), (m) => m.JobPage);
@@ -127,6 +128,7 @@ export function makeRouter(qc: QueryClient) {
         component: () => <ClusterPage />,
         validateSearch: validateClusterSearch,
       }),
+      route("/alerts", () => <AlertsPage />),
       route("/adopt", () => <AdoptPage />),
       createRoute({
         getParentRoute: () => app,

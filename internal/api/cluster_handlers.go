@@ -174,7 +174,7 @@ func (s *Server) registerCluster() {
 			"(the token needs ha.write there: the admin role). The core's active node takes it; the standby answers 503 and EasyManager asks " +
 			"the other core node (once its certificate is confirmed), never the same request twice. The pair checks the target (its standby, heard, " +
 			"eligible, caught up): a refusal is a 200 with accepted false and the pair's reason. Audited as cluster.switchover. After an accepted " +
-			"call EasyManager reads the core every 2 seconds for 75 seconds: watch GET /cluster until the node's role is active.",
+			"call EasyManager reads the core every 2 seconds for 100 seconds: watch GET /cluster until the node's role is active.",
 		Tags: tags},
 		func(ctx context.Context, in *struct{ Body SwitchoverRequest }) (*struct{ Body SwitchoverResult }, error) {
 			if _, err := require(ctx, auth.PermClusterControl); err != nil {

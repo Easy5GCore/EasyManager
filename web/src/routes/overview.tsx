@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, Gauge, Layers, ListChecks, Server, Tag, Waypoints } from "lucide-react";
+import { BellRing, Boxes, CheckCircle2, Gauge, Layers, ListChecks, Server, Tag, Waypoints } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_READ, CLUSTER_WRITE } from "@/lib/permissions";
@@ -11,7 +11,9 @@ import { Badge, Button, Card, CardHeader, Empty, PageHeader } from "@/components
 import { jobStatusLabel, jobTone } from "@/components/config/JobProgress";
 import { HostCard } from "@/components/overview/HostCard";
 import { Cell, KpiCard, Split, SplitCard, drill } from "@/components/overview/parts";
-import { useCluster, useNow } from "@/components/cluster/useCluster";
+import { AlertTable } from "@/components/cluster/AlertList";
+import { alertCounts, type AlertsLike } from "@/lib/alerts";
+import { useAlerts, useCluster, useNow } from "@/components/cluster/useCluster";
 
 export function OverviewPage() {
   const can = useCan();
@@ -33,6 +35,7 @@ export function OverviewPage() {
 function ClusterCards() {
   const can = useCan();
   const q = useCluster();
+  const alerts = useAlerts();
   const now = useNow();
   const v = q.data as FleetViewLike | undefined;
   if (!v) return null;
@@ -55,10 +58,12 @@ function ClusterCards() {
   }
   const s = fleetStats(v);
   const live = liveWords(v, now);
+  const al = alerts.data as AlertsLike | undefined;
+  const ac = alertCounts(al);
   const products = s.versions.length;
   return (
     <>
-      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           label="Pairs Healthy"
           value={
@@ -96,6 +101,15 @@ function ClusterCards() {
           tone={s.mixed.length ? "warn" : "ok"}
         />
         <KpiCard
+          label="Active Alerts"
+          value={ac.total}
+          sub={ac.total ? `Critical: ${ac.critical}, Warning: ${ac.warning}, Info: ${ac.info}` : "Nothing Needs Attention"}
+          tip="Alerts the packet core's nodes raise plus what the cluster view shows: a pair degraded or down, a node in fault or silent, a BGP session not up."
+          icon={<BellRing />}
+          tone={ac.critical ? "err" : ac.warning ? "warn" : "ok"}
+          to="/alerts"
+        />
+        <KpiCard
           label="Live View"
           value={v.live.ok ? "Live" : v.live.failures ? "Stale" : "Waiting"}
           sub={live.text.replace(/^Live: /, "")}
@@ -104,6 +118,28 @@ function ClusterCards() {
           tone={live.tone === "neutral" ? "neutral" : live.tone}
         />
       </div>
+      <Card className="mb-4">
+        <CardHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              <BellRing className="size-4 text-fg-subtle" aria-hidden />
+              Active Alerts
+              <Badge tone={ac.critical ? "err" : ac.warning ? "warn" : ac.total ? "info" : "ok"}>{ac.total ? `${ac.total} Active` : "None Active"}</Badge>
+            </span>
+          }
+          description="What the core's nodes raise and what the cluster view shows. Open takes you to the product's own page. Telegram stays per product."
+          actions={
+            <Link to="/alerts" className="text-[12.5px] text-accent hover:underline">
+              All Alerts
+            </Link>
+          }
+        />
+        {al && al.items.length > 0 ? (
+          <AlertTable items={al.items.slice(0, 5)} now={now} />
+        ) : (
+          <Empty icon={<CheckCircle2 className="size-6 text-ok" />} title="No Active Alerts" />
+        )}
+      </Card>
       <SplitCard
         className="mb-4"
         icon={<Tag />}

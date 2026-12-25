@@ -381,7 +381,7 @@ func (s *Service) nextInterval() time.Duration {
 // followed, for followWindow after it was accepted.
 const (
 	fastInterval = 2 * time.Second
-	followWindow = 75 * time.Second
+	followWindow = 100 * time.Second
 )
 
 // Poll reads the core once (nothing when no cluster is adopted) and
