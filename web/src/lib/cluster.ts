@@ -430,7 +430,7 @@ export function managerView(m: ClusterManager | null | undefined, nowMs: number)
   const row = (k: string, v: string | undefined): ClusterRow => ({ k, v: v || "—", mono: !!v });
   const node: ClusterNodeView = {
     id: "a",
-    title: "EasyManager",
+    title: "Node",
     subtitle: m.name || "Name Not Known",
     subtitleMono: !!m.name,
     role: "single",

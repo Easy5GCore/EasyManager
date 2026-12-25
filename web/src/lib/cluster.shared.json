@@ -3,7 +3,7 @@
   "files": {
     "src/components/ha/ClusterDiagram.tsx": "9fc5b73a83180aa198e1fec10a0dab2568c5c44af543c3b67139635c20e5742e",
     "src/lib/cluster.test.ts": "d0a85897bb733bc873d8043baeddf2a8c0d7eac38ed59b992f84ea2327374045",
-    "src/lib/cluster.ts": "7e7e410ea784d2afde7aecd4d53448f6c86b3a4d9a484cf678b019f606e297df",
+    "src/lib/cluster.ts": "96bddbcdc86a13f389f0bdc24dd5dd9dd42e08b06ed6a2c23fc633ca97f9b9d0",
     "src/lib/clusterlayout.test.ts": "28fb168e0cf7e13d4c29b4658d0020de56dda772b79e32e1332fb7e2e5f9097e",
     "src/lib/clusterlayout.ts": "b076aeff75d2929a212303bd382f73b57a40e503b23934dd6be6c8bb8f6b35f3",
     "src/lib/clustershared.test.ts": "48456d9d0439c3f0b37f21fc2d87b4f3fce7ec82cd9ac7db796d121765c00787"
