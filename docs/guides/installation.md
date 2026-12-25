@@ -1,0 +1,119 @@
+# Installing EasyManager
+
+This guide takes one VM from a base Ubuntu install to a signed-in EasyManager, ready to
+[adopt a cluster](adopt-a-cluster.md). EasyManager is a single VM: it is never paired and never in
+the cluster's data path.
+
+The examples use documentation addresses: EasyManager at `192.0.2.5`, the packet core's nodes at
+`192.0.2.10` and `192.0.2.11`.
+
+## 1. Requirements
+
+| | Minimum |
+|---|---|
+| OS | Ubuntu 26.04 LTS, amd64, freshly installed |
+| CPU and memory | 2 vCPUs, 4 GB |
+| Disk | 8 GB free on `/` |
+| Access | `sudo` on the VM |
+| Network | A management address that reaches every cluster host's management address |
+
+EasyManager talks to the cluster over its management network only:
+
+| From | To | Port | What |
+|---|---|---|---|
+| Operators' browsers and scripts | EasyManager | TCP 8443 | The GUI and the API |
+| EasyManager | The packet core nodes | TCP 8443 | The cluster view (`GET /api/v1/ha/cluster`) |
+| EasyManager | EasyIMS and EasyDNS nodes | TCP 8443 | Their APIs (stored at adoption, used from the control release) |
+| EasyManager | The ePDG nodes | TCP 7846 | The EasyCore-HA controller (stored at adoption, used from the control release) |
+
+## 2. Build the release
+
+On a build machine with Go 1.27 or newer and Node.js 22 or newer:
+
+```sh
+git clone https://github.com/Easy5GCore/EasyManager.git
+cd EasyManager
+make dist
+ls dist/    # easymanager-<version>-linux-amd64.tar.gz
+```
+
+`make dist` builds the GUI, embeds it in `easymanager-api`, builds `easymanagerctl`, and packs both
+with the installer, the systemd unit and the default configuration.
+
+## 3. Install
+
+Copy the tarball to the VM and run the installer:
+
+```sh
+scp dist/easymanager-*-linux-amd64.tar.gz admin@192.0.2.5:
+ssh admin@192.0.2.5
+tar -xzf easymanager-*-linux-amd64.tar.gz && cd easymanager-*-linux-amd64
+sudo ./install.sh
+```
+
+| Option | Meaning |
+|---|---|
+| `--listen ADDRESS` | The address the GUI listens on. Default: the address of the interface holding the default route. EasyManager never listens on every address by default. |
+| `--port PORT` | The GUI's port (default 8443). |
+| `--yes` | Don't ask for confirmation. |
+| `--force-os` | Install on another Ubuntu release (unsupported). |
+
+The installer:
+
+1. checks the host and picks the GUI's address;
+2. sets the OS update policy: security updates install by themselves, but needrestart only lists
+   the services to restart and unattended-upgrades never reboots;
+3. installs MariaDB and chrony from the Ubuntu archive, and makes `systemd-coredump` record crashes
+   within size caps;
+4. creates the `easymanager` system user, installs `/usr/bin/easymanager-api` and
+   `/usr/bin/easymanagerctl`, writes `/etc/easymanager/easymanager.yaml`, and seals a new
+   key-encryption key with `systemd-creds` (to the TPM when there is one) into
+   `/etc/easymanager/credentials/easymanager-kek.cred`. The key encrypts every secret EasyManager
+   stores, the cluster's API token among them;
+5. creates the `easymanager` database and its account (Unix-socket authentication, no password);
+6. starts `easymanager-api`, waits for it and prints the GUI's address and the setup token.
+
+The install log is `/var/log/easymanager-install.log`.
+
+## 4. The first administrator
+
+Open the printed address (`https://192.0.2.5:8443/`). The browser warns about the certificate until
+you trust EasyManager's CA (step 5).
+
+The **Welcome to EasyManager** page asks for the setup token, a username and a password (at least 12
+characters). The installer printed the token; it is also on the VM, readable by root only:
+
+```sh
+sudo cat /var/lib/easymanager/setup-token
+```
+
+The file is deleted once the administrator exists. Then open **Profile & security** and add a
+passkey or an authenticator app.
+
+## 5. The certificate
+
+EasyManager starts with a certificate from its own CA. On **System**, **Certificate**:
+
+- **Download CA** and trust it in your browser or OS once; or
+- **Issue From the EasyManager CA** for the names and addresses you use; or
+- **Upload Your Own** certificate chain and key.
+
+## 6. Next: adopt a cluster
+
+Follow [Adopt a cluster](adopt-a-cluster.md).
+
+## Upgrading
+
+Build the new release and run its `install.sh` the same way. The configuration, the database and
+the key are kept, the schema is migrated, and only `easymanager-api` restarts. The cluster is not
+touched.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| The installer stops at "the web UI did not come up" | `journalctl -u easymanager-api -n 50` |
+| `database unreachable` in the header | `systemctl status mariadb`; the account is `easymanager` over `/run/mysqld/mysqld.sock` |
+| Lost the setup token before creating the administrator | Restart `easymanager-api`: while no administrator exists it writes a new token if the file is gone |
+| Locked out | `sudo easymanagerctl user unlock USER`, `sudo easymanagerctl user reset-password USER`, `sudo easymanagerctl user disable-mfa USER` |
+| Audit log integrity | `sudo easymanagerctl audit verify` |
