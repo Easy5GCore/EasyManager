@@ -1,0 +1,455 @@
+/* Built-in documentation: page typography, callouts, code, tables and the
+   inlined diagrams. Colours come from the theme variables (index.css), so
+   light and dark both work. */
+
+/* The diagrams name the theme's Tailwind colour variables; index.css maps
+   them inline only, so they are defined here for the inlined SVGs. */
+.docs-root {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-pink: var(--pink);
+  --color-pink-soft: var(--pink-soft);
+}
+
+.docs-prose {
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.72;
+  overflow-wrap: break-word;
+}
+.docs-prose > :first-child {
+  margin-top: 0;
+}
+.docs-prose p,
+.docs-prose ul,
+.docs-prose ol,
+.docs-prose dl {
+  margin: 0.95em 0;
+}
+.docs-prose strong {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/* Headings */
+.docs-prose .docs-heading {
+  position: relative;
+  color: var(--fg);
+  scroll-margin-top: 1.25rem;
+  letter-spacing: -0.01em;
+}
+.docs-prose h2.docs-heading {
+  margin: 2.6em 0 0.7em;
+  padding-top: 1.1em;
+  border-top: 1px solid var(--line);
+  font-size: 1.45rem;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.docs-prose > h2.docs-heading:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.docs-prose h3.docs-heading {
+  margin: 2em 0 0.5em;
+  font-size: 1.14rem;
+  line-height: 1.4;
+  font-weight: 620;
+}
+.docs-prose h4.docs-heading {
+  margin: 1.6em 0 0.4em;
+  font-size: 1rem;
+  font-weight: 620;
+}
+.docs-anchor {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 0.4em;
+  padding: 0.15em;
+  border-radius: 6px;
+  color: var(--fg-subtle);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.docs-heading:hover .docs-anchor,
+.docs-anchor:focus-visible {
+  opacity: 1;
+}
+.docs-anchor:hover {
+  color: var(--accent);
+  background: var(--surface-3);
+}
+
+/* Links, lists, rules */
+.docs-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.docs-prose a:hover {
+  text-decoration-color: var(--accent);
+}
+.docs-prose ul,
+.docs-prose ol {
+  padding-left: 1.45em;
+}
+.docs-prose ul {
+  list-style: disc;
+}
+.docs-prose ol {
+  list-style: decimal;
+}
+.docs-prose li {
+  margin: 0.35em 0;
+  padding-left: 0.2em;
+}
+.docs-prose li::marker {
+  color: var(--fg-subtle);
+}
+.docs-prose li > ul,
+.docs-prose li > ol {
+  margin: 0.3em 0;
+}
+.docs-prose ul.contains-task-list {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.docs-prose .task-list-item input {
+  margin: 0 0.5em 0 0;
+  vertical-align: -0.1em;
+}
+.docs-prose hr {
+  margin: 2.4em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+/* A plain quote: a neutral hairline box, like the app's neutral callout. */
+.docs-prose blockquote {
+  margin: 1.2em 0;
+  padding: 0.6em 1em;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--neutral-soft);
+  color: var(--fg-muted);
+}
+.docs-prose blockquote > :first-child {
+  margin-top: 0;
+}
+.docs-prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Inline code and keys */
+.docs-prose :not(pre) > code {
+  padding: 0.12em 0.38em;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: 0.84em;
+  white-space: break-spaces;
+}
+.docs-prose a > code {
+  color: var(--accent);
+}
+
+/* Code blocks */
+.docs-code {
+  margin: 1.3em 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.docs-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.3em 0.5em 0.3em 0.9em;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+  color: var(--fg-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.docs-code-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.25em 0.5em;
+  border-radius: 6px;
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.docs-code-bar button:hover {
+  background: var(--surface);
+  color: var(--fg);
+}
+.docs-code pre {
+  margin: 0;
+  padding: 0.9em 1.05em;
+  overflow-x: auto;
+  color: var(--fg);
+  font-size: 12.75px;
+  line-height: 1.65;
+  tab-size: 4;
+}
+.docs-code pre code {
+  font-size: inherit;
+}
+.tok-comment {
+  color: var(--fg-subtle);
+  font-style: italic;
+}
+.tok-string {
+  color: var(--ok);
+}
+.tok-number {
+  color: var(--warn);
+}
+.tok-keyword {
+  color: var(--violet);
+}
+.tok-key {
+  color: var(--accent);
+}
+.tok-variable {
+  color: var(--pink);
+}
+.tok-section {
+  color: var(--info);
+  font-weight: 600;
+}
+.tok-punct {
+  color: var(--fg-muted);
+}
+.tok-meta {
+  color: var(--info);
+}
+
+/* Tables */
+.docs-table {
+  margin: 1.3em 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.docs-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.docs-table th {
+  padding: 0.6em 0.85em;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.docs-table td {
+  padding: 0.55em 0.85em;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+.docs-table tr:first-child td {
+  border-top: 0;
+}
+.docs-table tbody tr:hover td {
+  background: color-mix(in oklab, var(--surface-2) 70%, transparent);
+}
+
+/* Callouts */
+.docs-callout {
+  --tone: var(--info);
+  --tone-soft: var(--info-soft);
+  margin: 1.4em 0;
+  padding: 0.7em 1em 0.75em;
+  border: 1px solid color-mix(in oklab, var(--tone) 40%, transparent);
+  border-radius: 6px;
+  background: var(--tone-soft);
+}
+.docs-callout-tip {
+  --tone: var(--ok);
+  --tone-soft: var(--ok-soft);
+}
+.docs-callout-important {
+  --tone: var(--violet);
+  --tone-soft: var(--violet-soft);
+}
+.docs-callout-warning {
+  --tone: var(--warn);
+  --tone-soft: var(--warn-soft);
+}
+.docs-callout-caution {
+  --tone: var(--err);
+  --tone-soft: var(--err-soft);
+}
+.docs-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 650;
+}
+.docs-callout-body {
+  margin-top: 0.25em;
+  font-size: 14.5px;
+}
+.docs-callout-body > :first-child {
+  margin-top: 0;
+}
+.docs-callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Diagrams */
+.docs-figure {
+  margin: 1.9em 0;
+}
+.docs-figure-frame {
+  position: relative;
+  padding: 0.75em;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--line) 70%, transparent) 1px, transparent 0) 0 0 / 18px 18px,
+    var(--bg);
+}
+.docs-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+}
+/* Diagram labels drawn in the subtle grey sit on tinted boxes (err-soft,
+   violet-soft, info-soft ...), where --fg-subtle reads at 2.6:1 (light) and
+   3.3:1 (dark). Inside diagrams the subtle grey is darker in light and
+   lighter in dark: at least 4.5:1 on every soft fill and on the frame, and
+   still a step quieter than --fg-muted. */
+.docs-svg {
+  --color-fg-subtle: #5e697c;
+  /* Green labels on ok-soft (the routing flow's "yes") read at 4.45:1. */
+  --color-ok: #147a3a;
+}
+.dark .docs-svg {
+  --color-fg-subtle: #8794a8;
+  --color-ok: var(--ok);
+}
+.docs-zoomable {
+  cursor: zoom-in;
+}
+.docs-figure-zoom {
+  position: absolute;
+  top: 0.6em;
+  right: 0.6em;
+  padding: 0.35em;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg-muted);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.docs-figure-frame:hover .docs-figure-zoom,
+.docs-figure-zoom:focus-visible {
+  opacity: 1;
+}
+.docs-figure-zoom:hover {
+  color: var(--accent);
+}
+.docs-figure figcaption {
+  margin-top: 0.6em;
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+.docs-zoom {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  overflow: auto;
+}
+.docs-zoom .docs-svg {
+  width: 100%;
+  min-width: 900px;
+}
+.docs-missing {
+  display: block;
+  margin: 1.4em 0;
+  padding: 1em;
+  border: 1px dashed var(--err);
+  border-radius: 10px;
+  color: var(--err);
+  font-size: 13px;
+}
+
+/* Print: the page only, in black on white. */
+@media print {
+  body:has(.docs-root) aside,
+  body:has(.docs-root) header,
+  .docs-noprint {
+    display: none !important;
+  }
+  body:has(.docs-root) #root,
+  body:has(.docs-root) #root > div,
+  body:has(.docs-root) #main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .docs-root {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .docs-prose {
+    font-size: 10.5pt;
+  }
+  .docs-prose a {
+    color: inherit;
+  }
+  .docs-figure,
+  .docs-code,
+  .docs-table,
+  .docs-callout {
+    break-inside: avoid;
+  }
+  .docs-prose h2.docs-heading,
+  .docs-prose h3.docs-heading {
+    break-after: avoid;
+  }
+  .docs-code pre {
+    white-space: pre-wrap;
+  }
+}

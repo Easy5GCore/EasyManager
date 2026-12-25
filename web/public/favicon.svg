@@ -1,0 +1,20 @@
+<!-- EasyManager favicon: the logo simplified for small sizes (solid nodes, heavier lines). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="62 62 388 388">
+  <defs>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="166" y1="166" x2="346" y2="346">
+      <stop offset="0" stop-color="#35f2ed"/>
+      <stop offset="1" stop-color="#00a9d6"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="256" y1="292" x2="256" y2="220">
+      <stop offset="0" stop-color="#00c985"/>
+      <stop offset="1" stop-color="#b4ff43"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="185" fill="#102b39" stroke="#1c5667" stroke-width="22"/>
+  <path d="M180 180 L256 256 M332 180 L256 256 M180 332 L256 256 M332 332 L256 256" fill="none" stroke="url(#aqua)" stroke-width="24" stroke-linecap="round"/>
+  <rect x="140" y="140" width="64" height="64" rx="16" fill="url(#aqua)"/>
+  <rect x="308" y="140" width="64" height="64" rx="16" fill="url(#aqua)"/>
+  <rect x="140" y="308" width="64" height="64" rx="16" fill="url(#aqua)"/>
+  <rect x="308" y="308" width="64" height="64" rx="16" fill="url(#aqua)"/>
+  <circle cx="256" cy="256" r="38" fill="url(#green)"/>
+</svg>

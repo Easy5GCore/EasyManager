@@ -1,0 +1,41 @@
+{
+  "name": "easymanager-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && touch dist/.keep",
+    "lint": "tsc -b --noEmit",
+    "test": "node --test 'src/lib/**/*.test.ts'",
+    "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
+    "@tanstack/react-query": "^5.90.0",
+    "@tanstack/react-router": "^1.140.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.560.0",
+    "monaco-editor": "^0.55.0",
+    "openapi-fetch": "^0.15.0",
+    "radix-ui": "^1.4.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.4.0",
+    "uqr": "^0.1.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "openapi-typescript": "^7.10.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.0"
+  }
+}

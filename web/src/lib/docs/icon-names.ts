@@ -1,0 +1,36 @@
+// The lucide-react icons a section's _section.md may name ("icon: Rocket").
+// Kept in step with web/src/components/docs/icons.tsx by its type.
+export const DOC_ICONS = [
+  "Activity",
+  "BookOpen",
+  "Cable",
+  "Compass",
+  "Database",
+  "FileCog",
+  "Gauge",
+  "Globe",
+  "HeartPulse",
+  "KeyRound",
+  "Layers",
+  "LifeBuoy",
+  "LineChart",
+  "Network",
+  "Phone",
+  "PhoneCall",
+  "PhoneOutgoing",
+  "Radio",
+  "RadioTower",
+  "Rocket",
+  "Router",
+  "ScrollText",
+  "Server",
+  "Settings2",
+  "Shield",
+  "ShieldCheck",
+  "Users",
+  "Waypoints",
+  "Workflow",
+  "Wrench",
+] as const;
+
+export type DocIconName = (typeof DOC_ICONS)[number];

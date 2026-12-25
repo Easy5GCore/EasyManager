@@ -1,0 +1,209 @@
+@import "tailwindcss";
+
+/* EasyManager design tokens, taken from EasyRMM's design system ("The Quiet
+   Operator Console"): cool slate neutrals, one blue accent, four status tones
+   with soft fills, a navy sidebar, the system UI face at a 14px base.
+   EasyManager keeps its own token names (bg, surface-2, fg-muted, err …); the
+   values are EasyRMM's. Both themes are defined here: :root is light, .dark
+   is dark (the default, <html class="dark">). */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #eef2f7;
+  --line: #dde3ea;
+  --line-strong: #c5ced9;
+  --fg: #0f172a;
+  --fg-muted: #5b6678;
+  --fg-subtle: #8a94a6;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-fg: #ffffff;
+  --accent-soft: #e7efff;
+  --ok: #15803d;
+  --ok-soft: #e3f6ea;
+  --warn: #b45309;
+  --warn-soft: #fdf1df;
+  --err: #c62828;
+  --err-soft: #fde8e8;
+  --info: #0e7490;
+  --info-soft: #e0f4f8;
+  --neutral-soft: #edf0f4;
+  /* Trace method families: registration and messaging. */
+  --violet: #7c3aed;
+  --violet-soft: #f1ebfe;
+  --orange: #ea580c;
+  --pink: #be185d;
+  --pink-soft: #fce8f2;
+  --focus: #2563eb;
+  --sidebar: #0f172a;
+  --sidebar-fg: #cbd5e1;
+  --sidebar-active: #1e293b;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0b0f17;
+  --surface: #121824;
+  --surface-2: #171e2c;
+  --surface-3: #1c2433;
+  --line: #243044;
+  --line-strong: #33415a;
+  --fg: #e6ebf2;
+  --fg-muted: #9aa6b8;
+  --fg-subtle: #6b778b;
+  --accent: #4f8cff;
+  --accent-strong: #6a9dff;
+  --accent-fg: #06101f;
+  --accent-soft: #15233d;
+  --ok: #4ade80;
+  --ok-soft: #12291d;
+  --warn: #fbbf24;
+  --warn-soft: #2d2410;
+  --err: #f87171;
+  --err-soft: #2f1517;
+  --info: #22d3ee;
+  --info-soft: #0f2a31;
+  --neutral-soft: #1e2635;
+  --violet: #b197fc;
+  --violet-soft: #231b3d;
+  --orange: #fb923c;
+  --pink: #f472b6;
+  --pink-soft: #33162a;
+  --focus: #6a9dff;
+  --sidebar: #080b12;
+  --sidebar-fg: #a3aec0;
+  --sidebar-active: #172033;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "Cascadia Mono", "Segoe UI Mono", Menlo,
+    Consolas, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-orange: var(--orange);
+  --color-pink: var(--pink);
+  --color-pink-soft: var(--pink-soft);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-active: var(--sidebar-active);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  * {
+    border-color: var(--line);
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 30%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    background-clip: content-box;
+    border: 2px solid transparent;
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  code,
+  kbd,
+  pre,
+  .mono {
+    font-family: var(--font-mono);
+  }
+  code,
+  .mono {
+    font-size: 0.92em;
+  }
+  kbd {
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    padding: 0 4px;
+    font-size: 11px;
+    color: var(--fg-muted);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--accent);
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-lg border border-line bg-surface shadow-xs;
+  }
+  .label-caps {
+    @apply text-xs font-semibold tracking-wide text-fg-muted uppercase;
+  }
+}
+
+/* Secret placeholders in Monaco */
+.eims-secret {
+  background: color-mix(in oklab, var(--warn) 14%, transparent);
+  color: var(--warn) !important;
+  border-radius: 3px;
+  outline: 1px solid color-mix(in oklab, var(--warn) 35%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0ms !important;
+  }
+}

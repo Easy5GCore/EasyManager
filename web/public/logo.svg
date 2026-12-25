@@ -1,0 +1,20 @@
+<!-- EasyManager logo: the EasyRMM ring badge (as in EasyIMS, EasyOpen5GS and EasyDNS) carrying a manager hub over its cluster: the hub in the centre, linked to four nodes, one per pair. viewBox cropped to the artwork (original canvas: 0 0 512 512). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="62 62 388 388">
+  <defs>
+    <linearGradient id="aqua" gradientUnits="userSpaceOnUse" x1="172" y1="172" x2="340" y2="340">
+      <stop offset="0" stop-color="#35f2ed"/>
+      <stop offset="1" stop-color="#00a9d6"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="256" y1="284" x2="256" y2="228">
+      <stop offset="0" stop-color="#00c985"/>
+      <stop offset="1" stop-color="#b4ff43"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="185" fill="#102b39" stroke="#1c5667" stroke-width="18"/>
+  <path d="M188 188 L232 232 M324 188 L280 232 M188 324 L232 280 M324 324 L280 280" fill="none" stroke="url(#aqua)" stroke-width="16" stroke-linecap="round"/>
+  <rect x="148" y="148" width="48" height="48" rx="12" fill="#0c2230" stroke="url(#aqua)" stroke-width="14"/>
+  <rect x="316" y="148" width="48" height="48" rx="12" fill="#0c2230" stroke="url(#aqua)" stroke-width="14"/>
+  <rect x="148" y="316" width="48" height="48" rx="12" fill="#0c2230" stroke="url(#aqua)" stroke-width="14"/>
+  <rect x="316" y="316" width="48" height="48" rx="12" fill="#0c2230" stroke="url(#aqua)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="30" fill="url(#green)"/>
+</svg>
