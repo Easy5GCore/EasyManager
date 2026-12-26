@@ -1595,6 +1595,13 @@
             "description": "The address its web UI and API listen on",
             "type": "string"
           },
+          "nodes": {
+            "description": "The two nodes of an EasyManager pair, a then b, with their live roles and health from the pair's controller; absent on a single node",
+            "items": {
+              "$ref": "#/components/schemas/FleetManagerNode"
+            },
+            "type": "array"
+          },
           "transit": {
             "description": "Its address on the OSPF transit network, as it tells the products (owner.transit, else the L3 network's transit address); empty in management-only mode",
             "type": "string"
@@ -1615,6 +1622,69 @@
           "uptime_seconds",
           "db_ok",
           "last_poll_ok"
+        ],
+        "type": "object"
+      },
+      "FleetManagerNode": {
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "description": "ok: the node is heard; failing: lost; unknown: not known",
+            "enum": [
+              "ok",
+              "failing",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The node's letter: a or b",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "last_heard": {
+            "description": "When the pair controller last heard this node",
+            "format": "date-time",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's own loopback /32",
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's management address",
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's host name",
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role in the pair now (unknown: not heard)",
+            "enum": [
+              "active",
+              "standby",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "transit": {
+            "description": "The node's address on the transit network",
+            "type": "string"
+          },
+          "url": {
+            "description": "The node's web UI and API",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "health"
         ],
         "type": "object"
       },

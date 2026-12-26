@@ -25,6 +25,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
 
@@ -160,14 +161,94 @@ func runStandby(parent context.Context, cfg appconfig.Config, log *slog.Logger, 
 // nodeFile is the node identity (tests change it).
 var nodeFile = hanode.Path
 
+// pairReader is the HA controller's status (hactl.Control; tests give a fake).
+type pairReader interface {
+	ReadStatus() (ha.Status, bool, error)
+}
+
+// pairNodes are the two nodes of this pair, a then b, as the products'
+// diagrams draw them: role, addresses and health from the node identity and
+// the controller's live status (what /api/v1/ha/status reports). A node that
+// is not heard has role "unknown": this node's own role is the controller's
+// when its status is fresh; the peer's is what this node last heard, "unknown"
+// when the peer is lost. Health: ok while heard, failing when the peer is lost
+// or its heartbeats do not authenticate, unknown when not known. nil: this node
+// is not in a pair.
+func pairNodes(cfg appconfig.Config, n *hanode.Node, rd pairReader) []fleet.ManagerNode {
+	if n == nil {
+		return nil
+	}
+	port := portOf(cfg.HTTP.Listen)
+	scheme := "https"
+	if cfg.HTTP.Insecure {
+		scheme = "http"
+	}
+	url := func(a netip.Addr) string { return scheme + "://" + net.JoinHostPort(a.String(), port) }
+	role := func(r string) string {
+		if r == string(ha.RoleActive) || r == string(ha.RoleStandby) {
+			return r
+		}
+		return "unknown"
+	}
+	self := fleet.ManagerNode{ID: string(n.ID), Name: nonEmpty(n.Hostname, "node-"+string(n.ID)), Role: "unknown", Health: "unknown",
+		Management: n.Management.String(), Transit: n.Transit.String(), Loopback: n.Loopback.String(), URL: url(n.Management)}
+	peer := fleet.ManagerNode{ID: string(n.Peer.ID), Name: nonEmpty(n.Peer.Hostname, "node-"+string(n.Peer.ID)), Role: "unknown", Health: "unknown",
+		Management: n.Peer.Management.String(), Transit: n.Peer.Transit.String(), Loopback: n.Peer.Loopback.String(), URL: url(n.Peer.Management)}
+	if rd != nil {
+		if st, fresh, err := rd.ReadStatus(); err == nil && fresh {
+			self.Role, self.Health = role(string(st.Role)), "ok"
+			if !st.Updated.IsZero() {
+				t := st.Updated
+				self.LastHeard = &t
+			}
+			switch {
+			case st.Peer.Lost:
+				peer.Health = "failing"
+			case st.Peer.BadMAC:
+				peer.Health = "failing"
+			case st.Peer.Role != "":
+				peer.Role, peer.Health = role(string(st.Peer.Role)), "ok"
+			}
+			if seen := latestHeard(st.Peer); !seen.IsZero() {
+				peer.LastHeard = &seen
+			}
+		}
+	}
+	if n.ID == hanode.A {
+		return []fleet.ManagerNode{self, peer}
+	}
+	return []fleet.ManagerNode{peer, self}
+}
+
+func latestHeard(p ha.PeerView) time.Time {
+	if p.SeenMgmt.After(p.SeenLink) {
+		return p.SeenMgmt
+	}
+	return p.SeenLink
+}
+
+// pairView is what GET /cluster shows as manager.nodes: the pair's nodes
+// with their live roles, read at every call; none on a single node.
+func pairView(cfg appconfig.Config, rd pairReader) func() []fleet.ManagerNode {
+	return func() []fleet.ManagerNode {
+		n, err := hanode.LoadOrNil(nodeFile)
+		if err != nil || n == nil {
+			return nil
+		}
+		return pairNodes(cfg, n, rd)
+	}
+}
+
 // withPair adds the pair to what EasyManager tells the products. On a paired
 // node the owner token must work from both nodes, so the callers are both
 // nodes' management and transit addresses, their loopbacks (OSPF-learned
 // routes leave from them) and the service /32 (it floats); the record lists
-// both API nodes with their pins, and its address is the floating /32. The
+// both API nodes with their pins, roles, addresses and health (the products'
+// diagrams draw the pair from it), and its address is the floating /32. The
 // identity is built at every call, so after a switchover the new active node
-// sends the record. A single node's identity is unchanged.
-func withPair(base func() fleet.Identity, cfg appconfig.Config, ctl hactl.Control) func() fleet.Identity {
+// sends the record, and a role or health change reaches the products within
+// seconds (fleet.Service.WatchRecord). A single node's identity is unchanged.
+func withPair(base func() fleet.Identity, cfg appconfig.Config, rd pairReader) func() fleet.Identity {
 	pins := &peerPins{cfg: cfg}
 	return func() fleet.Identity {
 		id := base()
@@ -183,22 +264,28 @@ func withPair(base func() fleet.Identity, cfg appconfig.Config, ctl hactl.Contro
 		if id.Address != "" && !slices.Contains(id.Callers, id.Address) {
 			id.Callers = append(id.Callers, id.Address)
 		}
-		port := portOf(cfg.HTTP.Listen)
-		scheme := "https"
-		if cfg.HTTP.Insecure {
-			scheme = "http"
-		}
-		url := func(a netip.Addr) string { return scheme + "://" + net.JoinHostPort(a.String(), port) }
-		self := fleet.IdentityNode{Name: nonEmpty(n.Hostname, "node-"+string(n.ID)), URL: url(n.Management), Pin: id.Pin}
-		peer := fleet.IdentityNode{Name: nonEmpty(n.Peer.Hostname, "node-"+string(n.Peer.ID)), URL: url(n.Peer.Management), Pin: pins.get(n)}
-		if n.ID == hanode.A {
-			id.Nodes = []fleet.IdentityNode{self, peer}
-		} else {
-			id.Nodes = []fleet.IdentityNode{peer, self}
+		id.Nodes = nil
+		for _, m := range pairNodes(cfg, n, rd) {
+			x := fleet.IdentityNode{Name: m.Name, URL: m.URL, Management: m.Management, Transit: m.Transit, Loopback: m.Loopback}
+			if m.Role != "unknown" {
+				x.Role = m.Role
+			}
+			if m.Health != "unknown" {
+				x.Health = m.Health
+			}
+			if m.ID == string(n.ID) {
+				x.Pin = id.Pin
+			} else {
+				x.Pin = pins.get(n)
+			}
+			id.Nodes = append(id.Nodes, x)
 		}
 		id.Management, id.Transit = n.Management.String(), n.Transit.String()
-		id.WebURL, id.APIURL = url(n.Management), url(n.Management)
-		_ = ctl
+		for _, x := range id.Nodes {
+			if x.Management == n.Management.String() {
+				id.WebURL, id.APIURL = x.URL, x.URL
+			}
+		}
 		return id
 	}
 }

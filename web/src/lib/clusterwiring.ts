@@ -24,6 +24,29 @@ export function switchCall(post: (body: { pair: ClusterKind; node: "a" | "b" }) 
   return (pair, node) => post({ pair, node });
 }
 
+/** managerCaps is Make Active on the EasyManager pair's own cards: only the user's permission (the pair's controller decides the rest). */
+export function managerCaps(canControl: boolean): ClusterSwitch {
+  return { denied: canControl ? null : NEEDS_CONTROL, block: null };
+}
+
+/**
+ * managerSwitchCall is Make Active on a node of the EasyManager pair: post is
+ * POST /ha/switchover (this pair's own controller: the standby takes over; it
+ * throws the server's error, a refusal comes back as an HTTP 409 that post
+ * turns into accepted false). The call takes no node: only the standby has the
+ * button, so the one switchover always makes the clicked node active; a click
+ * on the node that is active already is answered without a call.
+ */
+export function managerSwitchCall(
+  post: () => Promise<ClusterSwitchResult>,
+  roleOf: (node: "a" | "b") => string | undefined,
+): NonNullable<ClusterActions["onMakeActiveManager"]> {
+  return async (node) => {
+    if (roleOf(node) === "active") return { accepted: false, reason: "That EasyManager node is the active one already." };
+    return post();
+  };
+}
+
 /** FOLLOW_MS is how long the page reads the cluster fast after an accepted switchover. */
 export const FOLLOW_MS = 100_000;
 /** FAST_POLL_MS and SLOW_POLL_MS are the page's refresh intervals while following a switchover and otherwise. */

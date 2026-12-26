@@ -128,6 +128,22 @@ type Manager struct {
 	DBOK          bool       `json:"db_ok" doc:"EasyManager's database answers"`
 	LastPollOK    bool       `json:"last_poll_ok" doc:"The last read of the core succeeded (false also before the first one or without a cluster)"`
 	LastPollAt    *time.Time `json:"last_poll_at,omitempty" required:"false" doc:"When the core was last read"`
+	// Nodes are the two nodes of an EasyManager pair, a then b, with the live roles (empty on a single node).
+	Nodes []ManagerNode `json:"nodes,omitempty" required:"false" doc:"The two nodes of an EasyManager pair, a then b, with their live roles and health from the pair's controller; absent on a single node"`
+}
+
+// ManagerNode is one node of an EasyManager pair as the cluster diagrams draw
+// it (the shape of the cluster model's manager.nodes).
+type ManagerNode struct {
+	ID         string     `json:"id" enum:"a,b" doc:"The node's letter: a or b"`
+	Name       string     `json:"name" doc:"The node's host name"`
+	Role       string     `json:"role" enum:"active,standby,unknown" doc:"The node's role in the pair now (unknown: not heard)"`
+	Management string     `json:"management,omitempty" required:"false" doc:"The node's management address"`
+	Transit    string     `json:"transit,omitempty" required:"false" doc:"The node's address on the transit network"`
+	Loopback   string     `json:"loopback,omitempty" required:"false" doc:"The node's own loopback /32"`
+	Health     string     `json:"health" enum:"ok,failing,unknown" doc:"ok: the node is heard; failing: lost; unknown: not known"`
+	URL        string     `json:"url,omitempty" required:"false" doc:"The node's web UI and API"`
+	LastHeard  *time.Time `json:"last_heard,omitempty" required:"false" doc:"When the pair controller last heard this node"`
 }
 
 // Certificate is the core's TLS certificate as EasyManager saw it.
