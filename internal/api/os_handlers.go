@@ -527,12 +527,34 @@ func opJobAction(s *Server, id, action, summary string, perm auth.Permission) {
 					return nil, err
 				}
 			}
+			if action == "confirm" && j.Request.Kind == oshost.KindMgmt {
+				s.dropOldCallers(svc, j) // the new address works: the old one leaves the callers
+			}
 			if err := svc.Submitter.Act(in.ID, action, s.hostjobActor(p, "api")); err != nil {
 				return nil, hostjobErr(err)
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "system.hostjob_" + action, TargetType: "system", TargetID: in.ID, Result: audit.ResultSuccess, Details: map[string]any{"kind": j.Request.Kind, "by": p.Username}})
 			return &struct{ Body HostJobView }{Body: s.hostjobView(*j)}, nil
 		})
+}
+
+// dropOldCallers is the last step of re-addressing: after the confirm the removed addresses are no longer callers.
+func (s *Server) dropOldCallers(svc *oshost.Service, j *hostjob.Job) {
+	a, err := hostjob.DecodeArgs[oshost.MgmtArgs, *oshost.MgmtArgs](j.Request.Args)
+	if err != nil {
+		return
+	}
+	ch, err := oscfg.PlanChange(a.Old, a.New)
+	if err != nil || !ch.Readdressed() {
+		return
+	}
+	c := oshost.LoadCallers(svc.Env.StateDir)
+	for _, x := range ch.Removed {
+		c.Remove = append(c.Remove, x.String())
+	}
+	if err := oshost.SaveCallers(svc.Env.StateDir, c); err != nil {
+		s.d.Log.Warn("os: saving the callers after a management change", "err", err)
+	}
 }
 
 // checkMgmtConfirm accepts a management confirm only on the new address (oscfg.Window).

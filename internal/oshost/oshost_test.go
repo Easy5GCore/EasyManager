@@ -452,3 +452,25 @@ func TestReplaceListenIsLocal(t *testing.T) {
 		t.Errorf("n=%d\n%s", n, out)
 	}
 }
+
+func TestCallersKeepANewAddressDuringTheChange(t *testing.T) {
+	dir := t.TempDir()
+	if err := SaveCallers(dir, Callers{Add: []string{"192.0.2.60"}}); err != nil {
+		t.Fatal(err)
+	}
+	c := LoadCallers(dir)
+	if got := c.Apply([]string{"192.0.2.10"}); len(got) != 2 || got[1] != "192.0.2.60" {
+		t.Errorf("the new address (not on a NIC yet) must be a caller during the change: %v", got)
+	}
+	c.Remove = []string{"192.0.2.10"}
+	if got := c.Apply([]string{"192.0.2.10", "198.51.100.5"}); len(got) != 2 || got[0] != "198.51.100.5" {
+		t.Errorf("a removed address must leave: %v", got)
+	}
+	// an old change that no NIC holds is forgotten
+	if err := SaveCallers(dir, Callers{Add: []string{"192.0.2.61"}, Since: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadCallers(dir).Add; len(got) != 0 {
+		t.Errorf("a stale address stayed: %v", got)
+	}
+}

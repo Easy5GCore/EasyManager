@@ -204,6 +204,9 @@ func TestManagementReaddressOrderAndConfirmAddress(t *testing.T) {
 	if code, b := r.do("POST", "/system/hostjobs/"+ref.JobID+"/confirm", nil); code != http.StatusAccepted {
 		t.Errorf("a confirm on the new address: %d %s", code, b)
 	}
+	if c := oshost.LoadCallers(r.state); len(c.Remove) != 1 || c.Remove[0] != "192.0.2.10" {
+		t.Errorf("the old address must leave the callers after the confirm: %+v", c)
+	}
 	// and after the deadline it is refused
 	r.clock.Advance(3 * time.Minute)
 	if code, _ := r.do("POST", "/system/hostjobs/"+ref.JobID+"/confirm", nil); code != http.StatusConflict {

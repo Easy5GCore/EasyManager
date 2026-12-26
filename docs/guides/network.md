@@ -52,6 +52,11 @@ network:
     - 203.0.113.0/24
   ospf:
     area: 0.0.0.0                # the default
+    # optional, on the transit interface: MD5 authentication (key id 1), timers in seconds, cost
+    # auth_key: s3cret-key       # 1-16 letters, digits, . - _ ; the API shows it as ********
+    # hello: 10
+    # dead: 40                   # larger than hello
+    # cost: 10
 ```
 
 Rules: the service address is an IPv4 /32 outside the management and transit networks; the gateway is inside the
