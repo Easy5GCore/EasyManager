@@ -28,6 +28,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/ha"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 
 	"github.com/Easy5GCore/EasyManager/internal/api"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
@@ -35,7 +36,9 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/db"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/hapair"
+	"github.com/Easy5GCore/EasyManager/internal/oshost"
 	"github.com/Easy5GCore/EasyManager/internal/secrets"
+	"github.com/Easy5GCore/EasyManager/internal/selfupgrade"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 )
 
@@ -67,6 +70,21 @@ func listeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) ([]net.L
 		return nil, err
 	}
 	out := []net.Listener{ln}
+	// A management change in progress: the old and the new address both answer until the confirm (listen.json).
+	if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil {
+		for _, a := range oshost.ListenExtra(cfg.StateDir) {
+			if a == host {
+				continue
+			}
+			l, err := freebind(net.JoinHostPort(a, port))
+			if err != nil {
+				log.Error("management change: listening on an extra address failed", "addr", a, "err", err)
+				continue
+			}
+			log.Info("management change: also listening on", "addr", a)
+			out = append(out, l)
+		}
+	}
 	link := mode.Node.Link
 	if !mode.Paired || !link.IsValid() {
 		return out, nil
@@ -78,6 +96,19 @@ func listeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) ([]net.L
 	if a, err := netip.ParseAddr(host); host == "" || (err == nil && (a.IsUnspecified() || a.Unmap() == link)) {
 		return out, nil
 	}
+	addr := net.JoinHostPort(link.String(), port)
+	l2, err := freebind(addr)
+	if err != nil {
+		log.Error("high availability: listening on the pair link address failed", "addr", addr, "err", err)
+		return out, nil
+	}
+	log.Info("high availability: also listening on the pair link", "addr", addr)
+	return append(out, l2), nil
+}
+
+// freebind listens on an address this host may not hold yet (IP_FREEBIND): the new management address is bound before
+// the NIC has it.
+func freebind(addr string) (net.Listener, error) {
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
 		if err := c.Control(func(fd uintptr) {
@@ -87,14 +118,7 @@ func listeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) ([]net.L
 		}
 		return serr
 	}}
-	addr := net.JoinHostPort(link.String(), port)
-	l2, err := lc.Listen(context.Background(), "tcp", addr)
-	if err != nil {
-		log.Error("high availability: listening on the pair link address failed", "addr", addr, "err", err)
-		return out, nil
-	}
-	log.Info("high availability: also listening on the pair link", "addr", addr)
-	return append(out, l2), nil
+	return lc.Listen(context.Background(), "tcp", addr)
 }
 
 // serve serves srv on every listener (TLS unless http.insecure); the first
@@ -135,7 +159,10 @@ func runStandby(parent context.Context, cfg appconfig.Config, log *slog.Logger, 
 	if err != nil {
 		return err
 	}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: haDeps(cfg, ctl, tlsStore), StandbyAuth: &standbyAuth{cfg: cfg}})
+	osEnv := oshost.ProductionEnv(cfg.StateDir, configFile(""), cfg.HTTP.Listen, nodeFile)
+	reg := (&selfupgrade.Env{Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) }}).Registry()
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: haDeps(cfg, ctl, tlsStore), StandbyAuth: &standbyAuth{cfg: cfg},
+		OS: oshost.NewService(osEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), reg)})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),

@@ -2199,6 +2199,35 @@
         ],
         "type": "object"
       },
+      "FirewallView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FirewallView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base": {
+            "description": "This node's own ports, always open; scoped mode limits the ones marked management to management_from",
+            "items": {
+              "$ref": "#/components/schemas/OsBaseRule"
+            },
+            "type": "array"
+          },
+          "firewall": {
+            "$ref": "#/components/schemas/OsFirewall"
+          }
+        },
+        "required": [
+          "firewall",
+          "base"
+        ],
+        "type": "object"
+      },
       "FleetAlert": {
         "additionalProperties": false,
         "properties": {
@@ -4618,6 +4647,40 @@
         ],
         "type": "object"
       },
+      "HostBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/OsHostEntry"
+            },
+            "type": "array"
+          },
+          "timezone": {
+            "description": "IANA zone, for example Europe/Berlin (empty keeps the current one)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname"
+        ],
+        "type": "object"
+      },
       "HostDisk": {
         "additionalProperties": false,
         "properties": {
@@ -4749,6 +4812,173 @@
           "loopback",
           "mtu",
           "addresses"
+        ],
+        "type": "object"
+      },
+      "HostJobRef": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostJobRef.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm_on": {
+            "description": "The addresses the confirm must arrive on (a re-addressing: the NEW management address)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "confirm_required": {
+            "type": "boolean"
+          },
+          "confirm_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "job_id": {
+            "description": "Read it with GET /system/hostjobs/{id}",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "state",
+          "confirm_required"
+        ],
+        "type": "object"
+      },
+      "HostJobView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostJobView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "confirm_deadline": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "confirm_on": {
+            "description": "A re-addressing: the confirm must arrive on one of these addresses",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "log_tail": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "progress": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "result": {},
+          "seconds_left": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "awaiting_confirm",
+              "succeeded",
+              "failed",
+              "reverted",
+              "canceled"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "progress",
+          "actor",
+          "created"
+        ],
+        "type": "object"
+      },
+      "HostView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HostView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fqdn": {
+            "type": "string"
+          },
+          "host": {
+            "$ref": "#/components/schemas/OsHost",
+            "description": "The saved host settings (domain and extra /etc/hosts lines)"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "fqdn",
+          "timezone",
+          "host"
         ],
         "type": "object"
       },
@@ -4987,6 +5217,31 @@
         ],
         "type": "object"
       },
+      "LogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "time": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "unit",
+          "priority",
+          "message"
+        ],
+        "type": "object"
+      },
       "LoginBody": {
         "additionalProperties": false,
         "properties": {
@@ -5197,6 +5452,74 @@
         ],
         "type": "object"
       },
+      "MgmtPut": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MgmtPut.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "management": {
+            "$ref": "#/components/schemas/OsManagement"
+          },
+          "resolvers": {
+            "$ref": "#/components/schemas/OsResolvers",
+            "description": "Omit to keep the host's resolvers"
+          }
+        },
+        "required": [
+          "management"
+        ],
+        "type": "object"
+      },
+      "MgmtView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MgmtView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adopted": {
+            "description": "The NIC is managed by this API (systemd-networkd file written); false: still netplan's (the first change adopts it)",
+            "type": "boolean"
+          },
+          "listen": {
+            "description": "http.listen",
+            "type": "string"
+          },
+          "management": {
+            "$ref": "#/components/schemas/OsManagement",
+            "description": "The NIC the web UI and API are served on, as the host has it now"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/HostJobView",
+            "description": "A change waiting for its confirm"
+          },
+          "resolvers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "management",
+          "resolvers",
+          "listen",
+          "adopted"
+        ],
+        "type": "object"
+      },
       "Neighbor": {
         "additionalProperties": false,
         "properties": {
@@ -5325,6 +5648,21 @@
         "properties": {
           "area": {
             "type": "string"
+          },
+          "auth_key": {
+            "type": "string"
+          },
+          "cost": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dead": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hello": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -5544,6 +5882,493 @@
           "product",
           "node",
           "note"
+        ],
+        "type": "object"
+      },
+      "OsAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsAccess.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ssh": {
+            "$ref": "#/components/schemas/OsSSH"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/OsUser"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ssh",
+          "users"
+        ],
+        "type": "object"
+      },
+      "OsBaseRule": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "iface": {
+            "type": "string"
+          },
+          "management": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proto": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "proto"
+        ],
+        "type": "object"
+      },
+      "OsFirewall": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsFirewall.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "management_from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "open": {
+            "items": {
+              "$ref": "#/components/schemas/OsRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "OsGrow": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsGrow.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "disk": {
+            "type": "string"
+          },
+          "fstype": {
+            "type": "string"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "part": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "disk",
+          "part",
+          "device",
+          "fstype"
+        ],
+        "type": "object"
+      },
+      "OsHost": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/OsHostEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hostname"
+        ],
+        "type": "object"
+      },
+      "OsHostEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "address",
+          "names"
+        ],
+        "type": "object"
+      },
+      "OsLogDestination": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proto": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "host",
+          "port",
+          "proto"
+        ],
+        "type": "object"
+      },
+      "OsLogShip": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsLogShip.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/OsLogDestination"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "destinations"
+        ],
+        "type": "object"
+      },
+      "OsManagement": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dhcp": {
+            "type": "boolean"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "gateway_on_link": {
+            "type": "boolean"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "mtu": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OsResolvers": {
+        "additionalProperties": false,
+        "properties": {
+          "fallback": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "search": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "servers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "servers"
+        ],
+        "type": "object"
+      },
+      "OsRule": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proto": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "proto"
+        ],
+        "type": "object"
+      },
+      "OsSSH": {
+        "additionalProperties": false,
+        "properties": {
+          "password_auth": {
+            "type": "boolean"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "root_login": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "password_auth",
+          "root_login"
+        ],
+        "type": "object"
+      },
+      "OsSwap": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsSwap.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "size_mb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "swappiness": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "OsSysctl": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsSysctl.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "type": "object"
+      },
+      "OsTime": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsTime.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "local_stratum": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/OsTimeServer"
+            },
+            "type": "array"
+          },
+          "ubuntu_pools": {
+            "type": "boolean"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ubuntu_pools",
+          "servers"
+        ],
+        "type": "object"
+      },
+      "OsTimeServer": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "nts": {
+            "type": "boolean"
+          },
+          "pool": {
+            "type": "boolean"
+          },
+          "prefer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
+      "OsUpdates": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OsUpdates.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "security_auto": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "security_auto"
+        ],
+        "type": "object"
+      },
+      "OsUser": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sudo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "sudo",
+          "keys"
         ],
         "type": "object"
       },
@@ -5944,6 +6769,29 @@
           "require_2fa",
           "passkey_signin"
         ],
+        "type": "object"
+      },
+      "PowerInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PowerInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "force": {
+            "description": "Act on an active node without handing over (a service gap)",
+            "type": "boolean"
+          },
+          "switch_first": {
+            "description": "The active node of a pair hands over first and waits until its peer is active",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Preseed": {
@@ -7075,6 +7923,45 @@
         },
         "type": "object"
       },
+      "ServiceState": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "description": "What an operator may do to the unit through POST /services/{name}/{action}",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "active": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "active",
+          "sub",
+          "enabled",
+          "actions"
+        ],
+        "type": "object"
+      },
       "ServiceTokenInput": {
         "additionalProperties": false,
         "properties": {
@@ -7151,6 +8038,109 @@
         },
         "required": [
           "password"
+        ],
+        "type": "object"
+      },
+      "SetTime": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SetTime.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "time": {
+            "description": "RFC 3339; the NTP client is switched off for a moment and on again",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "type": "object"
+      },
+      "SettingsArgs": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SettingsArgs.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fleet_service_interval_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "log_json": {
+            "type": "boolean"
+          },
+          "log_level": {
+            "type": "string"
+          },
+          "owner_caller_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "owner_web_url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SettingsView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SettingsView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fleet_service_interval_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "listen": {
+            "description": "http.listen; read only here",
+            "type": "string"
+          },
+          "log_json": {
+            "type": "boolean"
+          },
+          "log_level": {
+            "type": "string"
+          },
+          "owner_caller_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "owner_web_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_web_url",
+          "owner_caller_addresses",
+          "log_level",
+          "log_json",
+          "fleet_service_interval_seconds",
+          "listen"
         ],
         "type": "object"
       },
@@ -7607,6 +8597,90 @@
         ],
         "type": "object"
       },
+      "StorageDisk": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "free_mb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "total_mb": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "total_mb",
+          "free_mb"
+        ],
+        "type": "object"
+      },
+      "StorageView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/StorageView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/StorageDisk"
+            },
+            "type": "array"
+          },
+          "grow": {
+            "$ref": "#/components/schemas/OsGrow"
+          }
+        },
+        "required": [
+          "disks"
+        ],
+        "type": "object"
+      },
+      "SwapView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SwapView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "live_mb": {
+            "description": "The swap in use by the kernel now (all swap areas)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/OsSwap"
+          },
+          "used_mb": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "settings",
+          "live_mb",
+          "used_mb"
+        ],
+        "type": "object"
+      },
       "SwitchoverRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7676,6 +8750,30 @@
           "accepted",
           "reason",
           "via"
+        ],
+        "type": "object"
+      },
+      "SysctlView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SysctlView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
         ],
         "type": "object"
       },
@@ -7897,6 +8995,52 @@
         ],
         "type": "object"
       },
+      "TimeView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/TimeView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "now": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ntp_service": {
+            "type": "boolean"
+          },
+          "offset_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/OsTime",
+            "description": "The saved chrony sources (ubuntu pools, servers, networks served)"
+          },
+          "source": {
+            "type": "string"
+          },
+          "synchronized": {
+            "type": "boolean"
+          },
+          "zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "now",
+          "zone",
+          "synchronized",
+          "ntp_service",
+          "settings"
+        ],
+        "type": "object"
+      },
       "TotpConfirmInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8012,6 +9156,52 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "UpdatesView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/UpdatesView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "held": {
+            "description": "The product's pinned packages: an update never touches them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/OsUpdates"
+          },
+          "reboot_required": {
+            "type": "boolean"
+          },
+          "upgradable": {
+            "description": "Packages with a newer version in the configured sources (as of the last apt update)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "upgradable",
+          "packages",
+          "held",
+          "reboot_required",
+          "policy"
+        ],
         "type": "object"
       },
       "Upgrade": {
@@ -11485,6 +12675,164 @@
         "x-permission": "jobs.read"
       }
     },
+    "/logs": {
+      "get": {
+        "operationId": "getLogs",
+        "parameters": [
+          {
+            "description": "A managed unit (empty: all)",
+            "explode": false,
+            "in": "query",
+            "name": "unit",
+            "schema": {
+              "description": "A managed unit (empty: all)",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "lines",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The worst level to include: 3 errors, 4 warnings, 6 info, 7 debug",
+            "explode": false,
+            "in": "query",
+            "name": "priority",
+            "schema": {
+              "default": 7,
+              "description": "The worst level to include: 3 errors, 4 warnings, 6 info, 7 debug",
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "journalctl --since, for example '1 hour ago'",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "journalctl --since, for example '1 hour ago'",
+              "maxLength": 40,
+              "pattern": "^[0-9A-Za-z :.+-]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LogLine"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The journal of the managed units",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/logs/destinations": {
+      "get": {
+        "operationId": "getLogDestinations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OsLogShip"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Where the logs are shipped (syslog)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "rsyslog forwards everything to each destination.",
+        "operationId": "putLogDestinations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsLogShip"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Ship the logs to syslog servers",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/overview/service": {
       "get": {
         "description": "Read-only, worked out from what the products report: the packet core's GET /api/v1/core/status and /api/v1/core/ran (NF units, eNodeBs and gNodeBs, UEs, sessions) and EasyIMS's GET /api/v1/ims/overview and /api/v1/ims/health (registrations per access, CSCF and SMSC state), each from the pair's active node, plus the ePDG pair's state from the cluster view. Cached for a few seconds. Each feature has a state (ok, degraded, down, unknown) and a number only when the product reported one: a product EasyManager cannot reach, does not own (EasyIMS) or whose token lacks the read permission gives unknown with the reason in the note and in sources.",
@@ -12233,6 +13581,98 @@
         "x-permission": "users.manage"
       }
     },
+    "/services": {
+      "get": {
+        "operationId": "listServices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceState"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The units this node lets an operator manage",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/services/{name}/{action}": {
+      "post": {
+        "operationId": "serviceAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "start",
+                "stop",
+                "restart",
+                "enable",
+                "disable"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start, stop, restart, enable or disable a managed unit",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/setup/admin": {
       "post": {
         "operationId": "createFirstAdmin",
@@ -12346,6 +13786,434 @@
           "system"
         ],
         "x-permission": "system.read"
+      }
+    },
+    "/system/access": {
+      "get": {
+        "operationId": "getSystemAccess",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OsAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "SSH and the operator accounts",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "Refused when password login is off and no account would hold a key. sshd -t runs before the reload. The change waits for POST /system/hostjobs/{id}/confirm for 120 s and reverts on its own when nobody confirms (also after a crash or a reboot).",
+        "operationId": "putSystemAccess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set SSH (password login, root login, port) and the accounts with their keys",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/firewall": {
+      "get": {
+        "operationId": "getSystemFirewall",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirewallView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The firewall",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "One nftables table (easycore_fw); nothing else on the host is touched. The change waits for POST /system/hostjobs/{id}/confirm for 120 s and reverts on its own when nobody confirms (also after a crash or a reboot).",
+        "operationId": "putSystemFirewall",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsFirewall"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the firewall: off, appliance (this node's own ports) or scoped (management ports only from the given networks)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/host": {
+      "get": {
+        "operationId": "getSystemHost",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Host name, domain and time zone",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "operationId": "putSystemHost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HostBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the host name, the domain, the extra /etc/hosts lines and the time zone",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/hostjobs": {
+      "get": {
+        "operationId": "listHostJobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HostJobView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's OS-settings jobs (newest first)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/hostjobs/{id}": {
+      "get": {
+        "operationId": "getHostJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Za-z]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One OS-settings job",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/hostjobs/{id}/cancel": {
+      "post": {
+        "description": "A re-addressing of the management NIC is confirmed only by a request that arrives on the NEW address: it proves the new path works.",
+        "operationId": "cancelHostJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Za-z]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobView"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Cancel a job that has not started",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/hostjobs/{id}/confirm": {
+      "post": {
+        "description": "A re-addressing of the management NIC is confirmed only by a request that arrives on the NEW address: it proves the new path works.",
+        "operationId": "confirmHostJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Za-z]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobView"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Keep the change (cancels the automatic revert)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/hostjobs/{id}/revert": {
+      "post": {
+        "description": "A re-addressing of the management NIC is confirmed only by a request that arrives on the NEW address: it proves the new path works.",
+        "operationId": "revertHostJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9A-Za-z]{26}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobView"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undo the change now",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
       }
     },
     "/system/network": {
@@ -12488,6 +14356,79 @@
         "x-permission": "system.write"
       }
     },
+    "/system/network/management": {
+      "get": {
+        "operationId": "getSystemNetworkManagement",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MgmtView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The management NIC: address, gateway and resolvers",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "Re-addressing: every owned product is told the new address first (a product that does not accept it stops the change); the API then listens on the old and the new address, and the change is kept only when POST /system/hostjobs/{id}/confirm arrives on the NEW address within 120 s. Otherwise the old settings come back on their own. A pair's other node keeps reaching this one over the pair link, which does not change.",
+        "operationId": "putSystemNetworkManagement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MgmtPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change the management NIC (address, gateway, MTU, resolvers) with a 120 s confirm",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/system/network/revert": {
       "post": {
         "description": "Queues the revert for the root helper; it restores the files the last apply changed.",
@@ -12515,6 +14456,737 @@
           }
         },
         "summary": "Restore the network as it was before the last apply",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/os-updates": {
+      "get": {
+        "operationId": "getSystemOSUpdates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What apt would upgrade, the held packages and the policy",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/os-updates/apply": {
+      "post": {
+        "operationId": "applySystemOSUpdates",
+        "parameters": [
+          {
+            "description": "A retried request with the same key returns the first job",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried request with the same key returns the first job",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Install the OS updates (apt-get upgrade, non-interactive; the product's pinned packages are held; never reboots)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/os-updates/policy": {
+      "get": {
+        "operationId": "getSystemOSUpdatePolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OsUpdates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The OS update policy",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "A reboot is never automatic.",
+        "operationId": "putSystemOSUpdatePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsUpdates"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the OS update policy",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/os-updates/restart": {
+      "post": {
+        "operationId": "restartSystemOSUpdateServices",
+        "parameters": [
+          {
+            "description": "A retried request with the same key returns the first job",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried request with the same key returns the first job",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restart the services that run outdated libraries (needrestart)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/reboot": {
+      "post": {
+        "description": "A single or standby node acts at once. The active node of a pair needs switch_first (hand over, wait for the peer) or force.",
+        "operationId": "rebootSystem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reboot this node",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power"
+      }
+    },
+    "/system/settings": {
+      "get": {
+        "operationId": "getSystemSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The operator keys of easymanager.yaml",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "Only the keys you send change; the API restarts to read them. The listen address is changed through /system/network/management, not here.",
+        "operationId": "putSystemSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change operator keys of easymanager.yaml (owner.web_url, owner.caller_addresses, log, fleet)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/shutdown": {
+      "post": {
+        "description": "A single or standby node acts at once. The active node of a pair needs switch_first (hand over, wait for the peer) or force.",
+        "operationId": "shutdownSystem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PowerInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Shut this node down (only its hypervisor can start it again)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.power"
+      }
+    },
+    "/system/storage": {
+      "get": {
+        "operationId": "getSystemStorage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Disks and file systems",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/system/storage/grow": {
+      "post": {
+        "description": "growpart, then resize2fs (ext4) or xfs_growfs.",
+        "operationId": "growSystemStorage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsGrow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Grow the root file system into the free space of its disk",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/swap": {
+      "get": {
+        "operationId": "getSystemSwap",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwapView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The swap file",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "operationId": "putSystemSwap",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsSwap"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Create, resize or remove the swap file",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/sysctl": {
+      "get": {
+        "operationId": "getSystemSysctl",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SysctlView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The operator's kernel parameters",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "Only net., vm., fs. and kernel. keys; the ones that run a program (kernel.core_pattern, ...) are refused.",
+        "operationId": "putSystemSysctl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsSysctl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the operator's kernel parameters",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/time": {
+      "get": {
+        "operationId": "getSystemTime",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The clock, its source and the saved chrony settings",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "Writes chrony's source file and restarts chrony.",
+        "operationId": "putSystemTime",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsTime"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the time zone and the chrony sources",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/time/set": {
+      "post": {
+        "operationId": "setSystemTime",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTime"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the clock by hand",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/time/sync": {
+      "post": {
+        "operationId": "syncSystemTime",
+        "parameters": [
+          {
+            "description": "A retried request with the same key returns the first job",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "A retried request with the same key returns the first job",
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostJobRef"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Step the clock to the NTP sources now",
         "tags": [
           "system"
         ],

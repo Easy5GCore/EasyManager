@@ -85,7 +85,12 @@ func (s *Server) networkView(ctx context.Context) (*NetworkView, error) {
 	}
 	st, _ := s.d.Network.State()
 	now := s.netNow()
-	v := &NetworkView{Settings: n, Applied: st.AppliedSettings, Live: netcfg.Collect(ctx, s.netExec(), n, now),
+	var applied *appconfig.Network
+	if st.AppliedSettings != nil {
+		m := st.AppliedSettings.WithMaskedKey()
+		applied = &m
+	}
+	v := &NetworkView{Settings: n.WithMaskedKey(), Applied: applied, Live: netcfg.Collect(ctx, s.netExec(), n, now),
 		Last: st.Last, Pending: st.Pending, Waiting: s.d.Network.Waiting(), ConfirmSeconds: int(netcfg.DefaultRevert.Seconds()),
 		Interfaces: []NetworkInterface{}, Management: []string{}}
 	switch {
@@ -160,6 +165,9 @@ func (s *Server) registerNetwork() {
 				return nil, problem(http.StatusServiceUnavailable, "network.unavailable", "the network store is not configured")
 			}
 			n := in.Body.Normalized()
+			if cur, cerr := s.d.Network.Effective(s.d.Config); cerr == nil {
+				n = n.KeepKey(cur)
+			}
 			if verr := n.Validate(s.mgmtPrefixes(ctx, n.Transit.Interface)); verr != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "network.save", TargetType: "network", Result: audit.ResultFailure, Error: verr.Error()})
 				return nil, problem(http.StatusUnprocessableEntity, "network.invalid", verr.Error())

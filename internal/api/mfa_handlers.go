@@ -34,6 +34,8 @@ type requestInfo struct {
 	host string // Host header as sent
 	tls  bool
 	ua   string
+	// local is the address the request arrived on (the server side of the connection)
+	local net.Addr
 }
 
 func userAgent(ctx context.Context) string {
