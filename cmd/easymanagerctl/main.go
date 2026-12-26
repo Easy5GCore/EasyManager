@@ -43,6 +43,8 @@ Commands:
   kek generate                    print a new random key-encryption key (hex)
   ha run|process|join-code|status|switchover|maintenance|leave
                                   EasyManager as a pair (see "ha" for its options)
+  hostjob run|process|reconcile ...  the root side of the release-push upgrade (easymanager-upgrade.path starts "process")
+  release manifest|sign ...       a release tree's release.json and its signature (make dist)
   network render|apply|status|confirm|revert|process
                                   EasyManager's own L3 network (root helper; see "network" for its options)
 `
@@ -81,6 +83,10 @@ func run(cfgPath string, args []string) error {
 		return haCmd(cfgPath, args[1:])
 	case "network":
 		return networkCmd(cfgPath, args[1:])
+	case "hostjob":
+		return hostjobCmd(cfgPath, args[1:])
+	case "release":
+		return releaseCmd(args[1:])
 	}
 
 	cfg, err := appconfig.Load(cfgPath)

@@ -56,6 +56,9 @@ type HA struct {
 	Preflight func(ctx context.Context, in hapair.PairInput) []hapair.Check
 	// Defaults supplies this node's own addresses for the Add Second Node form.
 	Defaults func(ctx context.Context) HADefaults
+	// Peer is the other node's API base URL and the pin of its certificate ("" when not known): the release-push
+	// upgrade reaches the other node of the pair with it.
+	Peer func() (base, pin string)
 }
 
 // HADefaults are the form's suggestions, read from this node.

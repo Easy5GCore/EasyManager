@@ -9,6 +9,7 @@ package fleet
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/Easy5GCore/EasyManager/internal/cluster"
+	"github.com/Easy5GCore/EasyManager/internal/relstore"
 )
 
 // ErrEpdgNodeNotOwned: an ePDG call names a node EasyManager has not claimed.
@@ -112,6 +114,9 @@ func EpdgPathAllowed(method, path string) bool {
 		return true
 	case method == http.MethodPost || method == http.MethodPut:
 		return true
+	case method == http.MethodDelete:
+		// a staged release bundle is deleted (the node refuses its installed and previous ones)
+		return strings.HasPrefix(rest, "releases/")
 	}
 	return false
 }
@@ -162,6 +167,11 @@ func (e *EpdgError) Error() string {
 // EpdgStream sends a request to an ePDG node and returns the raw response (a backup is streamed, an upload is
 // forwarded). The caller closes the body. The status is returned as it is: it is the node's answer.
 func (s *Service) EpdgStream(ctx context.Context, letter, method, path, rawQuery, contentType string, body io.Reader) (*http.Response, error) {
+	return s.epdgStreamH(ctx, letter, method, path, rawQuery, contentType, -1, body, nil)
+}
+
+// epdgStreamH is EpdgStream with a known length and extra request headers (a release upload carries its sha256).
+func (s *Service) epdgStreamH(ctx context.Context, letter, method, path, rawQuery, contentType string, length int64, body io.Reader, hdr http.Header) (*http.Response, error) {
 	st, err := s.epdgNode(letter)
 	if err != nil {
 		return nil, err
@@ -179,6 +189,12 @@ func (s *Service) EpdgStream(ctx context.Context, letter, method, path, rawQuery
 	if err != nil {
 		return nil, err
 	}
+	if body != nil && length >= 0 {
+		req.ContentLength = length
+	}
+	for k, v := range hdr {
+		req.Header[k] = v
+	}
 	req.Header.Set("Authorization", "Bearer "+cl.Token)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -188,6 +204,35 @@ func (s *Service) EpdgStream(ctx context.Context, letter, method, path, rawQuery
 		return nil, epdgError(scrubURLError(err))
 	}
 	return resp, nil
+}
+
+// epdgPush uploads a release bundle from the store to an ePDG node (POST /api/v1/releases): the node checks the
+// sha256 (and a signature, when the bundle has one) before it stages it. A bundle staged by an earlier run is fine.
+func (s *Service) epdgPush(ctx context.Context, node string, rel *relstore.Release, store *relstore.Store) error {
+	f, _, err := store.Open(rel.ID)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	hdr := http.Header{}
+	hdr.Set("X-Release-SHA256", rel.SHA256)
+	resp, err := s.epdgStreamH(ctx, node, http.MethodPost, "/api/v1/releases", "", "application/gzip", rel.Size, f, hdr)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode/100 == 2 {
+		return nil
+	}
+	var pd struct {
+		Detail string `json:"detail"`
+	}
+	_ = json.Unmarshal(raw, &pd)
+	if resp.StatusCode == http.StatusConflict && strings.Contains(strings.ToLower(pd.Detail), "already") {
+		return nil
+	}
+	return &EpdgError{Status: resp.StatusCode, Detail: truncate(pd.Detail, 300)}
 }
 
 type epdgRole struct {

@@ -47,7 +47,7 @@ test("the job's outcome is worded", () => {
 
 test("the Upgrade page starts the pair upgrade with the latest commit pinned, after a confirm, and follows the job", () => {
   const src = readFileSync(new URL("../components/console/EpdgUpgrade.tsx", import.meta.url), "utf8");
-  assert.match(src, /api\.POST\("\/epdg\/upgrade", \{ body: \{ ref: v!\.latest, expected_commit: v!\.latest, confirm: true \} \}\)/);
+  assert.match(src, /api\.POST\("\/epdg\/upgrade", \{ body: chosen \? \{ release: chosen\.id, confirm: true \} : \{ ref: v!\.latest, expected_commit: v!\.latest, confirm: true \} \}\)/);
   assert.match(src, /confirmDisabled=\{!understood\}/);
   assert.match(src, /useJob\(id\)/);
   const page = readFileSync(new URL("../components/console/EpdgOwned.tsx", import.meta.url), "utf8");

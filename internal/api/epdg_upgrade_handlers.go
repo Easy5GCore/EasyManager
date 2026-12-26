@@ -18,8 +18,9 @@ import (
 
 // EpdgUpgradeBody asks for the pair upgrade.
 type EpdgUpgradeBody struct {
-	Ref            string `json:"ref" minLength:"1" maxLength:"128" doc:"The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository)"`
-	ExpectedCommit string `json:"expected_commit" pattern:"^[0-9a-f]{40}$" doc:"The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main"`
+	Ref            string `json:"ref,omitempty" required:"false" maxLength:"128" doc:"The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository). Give ref with expected_commit, or release"`
+	ExpectedCommit string `json:"expected_commit,omitempty" required:"false" pattern:"^([0-9a-f]{40})?$" doc:"The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main"`
+	Release        string `json:"release,omitempty" required:"false" maxLength:"100" example:"epdg-1.5.0+easycore.0123456789ab" doc:"Instead of ref: the id of an ePDG release bundle in the release store (POST /releases): the kit, its images and binaries are pushed to the nodes, which need no internet. The bundle's controller (easycore-ha) is restarted on the old active node at the end, when the bundle carries a new one"`
 	Confirm        bool   `json:"confirm" doc:"Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect (a single node: Wi-Fi Calling is down during the upgrade)"`
 }
 
@@ -67,7 +68,24 @@ func (s *Server) registerEpdgUpgrade() {
 			if !in.Body.Confirm {
 				return nil, problem(http.StatusUnprocessableEntity, "cluster.epdg_upgrade_confirm", "confirm must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect")
 			}
-			id, err := s.d.Fleet.StartEpdgUpgrade(ctx, fleet.EpdgUpgradeRequest{Ref: in.Body.Ref, Commit: in.Body.ExpectedCommit, By: p.UserID})
+			req := fleet.EpdgUpgradeRequest{Ref: in.Body.Ref, Commit: in.Body.ExpectedCommit, By: p.UserID}
+			if in.Body.Release != "" {
+				if in.Body.Ref != "" || in.Body.ExpectedCommit != "" {
+					return nil, problem(http.StatusUnprocessableEntity, "cluster.invalid", "give a release, or a ref with expected_commit, not both")
+				}
+				if s.d.Releases == nil {
+					return nil, huma.Error503ServiceUnavailable("the release store is not running")
+				}
+				rel, err := s.d.Releases.Get(in.Body.Release)
+				if err != nil {
+					return nil, s.releaseErr(err)
+				}
+				req.Release, req.Store = rel, s.d.Releases
+				details["release"] = rel.ID
+			} else if in.Body.Ref == "" || in.Body.ExpectedCommit == "" {
+				return nil, problem(http.StatusUnprocessableEntity, "cluster.invalid", "give a release, or a ref together with expected_commit")
+			}
+			id, err := s.d.Fleet.StartEpdgUpgrade(ctx, req)
 			if err != nil {
 				s.auditWrite(ctx, audit.Entry{Action: "epdg.upgrade", TargetType: "epdg-pair", TargetID: "epdg", Result: audit.ResultFailure, Error: err.Error(), Details: details})
 				if errors.Is(err, fleet.ErrUpgradeRunning) {

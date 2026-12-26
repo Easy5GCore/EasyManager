@@ -10,7 +10,8 @@ import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { kitCommitShort } from "@/lib/epdg";
 import { normPairUpgrade, type PairUpgradeView } from "@/lib/epdgnorm";
 import { KIT_REPO_URL, singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "@/lib/epdgupgrade";
-import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Spinner, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Select, Spinner, Table, Td, Th } from "@/components/ui";
+import { Link } from "@tanstack/react-router";
 import { JobSteps, JobSummary, useJob } from "@/components/config/JobProgress";
 
 const viewKey = ["epdg-upgrade"];
@@ -27,12 +28,18 @@ export function PairUpgrade() {
     refetchInterval: 5000,
     retry: false,
   });
-  const v = q.data;
+  // An offline release bundle (the Upgrades page's release store) can be chosen instead of the latest commit on main.
+  const bundles = useQuery({ queryKey: ["releases", "epdg"], queryFn: () => unwrap(api.GET("/releases", { params: { query: { product: "epdg" } } })), refetchInterval: 15000, retry: false });
+  const [bundle, setBundle] = useState("");
+  const chosen = bundles.data?.releases.find((r) => r.id === bundle);
+  const raw = q.data;
+  const v = raw && chosen ? { ...raw, latest: chosen.manifest.commit ?? "", latest_error: "" } : raw;
   const id = jobId ?? v?.running_job;
   const job = useJob(id);
   const offer = upgradeOffer(v, can);
   const start = useMutation({
-    mutationFn: () => unwrap(api.POST("/epdg/upgrade", { body: { ref: v!.latest, expected_commit: v!.latest, confirm: true } })),
+    mutationFn: () =>
+      unwrap(api.POST("/epdg/upgrade", { body: chosen ? { release: chosen.id, confirm: true } : { ref: v!.latest, expected_commit: v!.latest, confirm: true } })),
     onSuccess: (r) => {
       setAsk(false);
       setUnderstood(false);
@@ -84,7 +91,21 @@ export function PairUpgrade() {
             </Table>
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
               <div>
-                <dt className="text-fg-muted">Latest On Main</dt>
+                <dt className="text-fg-muted">Upgrade From</dt>
+                <dd>
+                  <Select value={bundle} onChange={(e) => setBundle(e.target.value)} aria-label="Upgrade source">
+                    <option value="">Latest On Main (GitHub)</option>
+                    {(bundles.data?.releases ?? []).map((r) => (
+                      <option key={r.id} value={r.id}>Release Bundle {r.version}</option>
+                    ))}
+                  </Select>
+                  <span className="mt-1 block text-xs text-fg-muted">
+                    A release bundle needs no internet on the nodes. Upload one on <Link to="/upgrades" className="text-accent hover:underline">Upgrades</Link>.
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-fg-muted">{chosen ? "Bundle Commit" : "Latest On Main"}</dt>
                 <dd className="mono">
                   {v.latest ? (
                     <a className="text-accent hover:underline" href={`${KIT_REPO_URL}/commit/${v.latest}`} target="_blank" rel="noreferrer">{kitCommitShort(v.latest)}</a>

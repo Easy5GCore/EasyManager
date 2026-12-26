@@ -76,6 +76,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		writeJSON(w, http.StatusOK, out.Body)
 	})
 	s.standbyLeave(routeFunc{r}, writeJSON)
+	s.standbyUpgrade(r)
 	standby := func(w http.ResponseWriter, _ *http.Request) {
 		d := "this node is the standby of a pair: sign in on the active node"
 		if s.d.HA != nil {

@@ -49,6 +49,7 @@ dist: build
 	install -m 0755 packaging/answers.sh $(DIST)/packaging/answers.sh
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
+	$(DIST)/bin/easymanagerctl release manifest --dir $(DIST) --product easymanager --version $(VERSION) --commit "$$(git rev-parse HEAD 2>/dev/null || true)"
 	tar -C dist -czf $(DIST).tar.gz $(notdir $(DIST))
 	rm -rf $(DIST)
 	@echo $(DIST).tar.gz

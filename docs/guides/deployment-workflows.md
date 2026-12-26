@@ -27,7 +27,7 @@ Each such step is marked **Guest agent** below; it is a gap in the product APIs 
 | Step | Why there is no product API today | Path today |
 |---|---|---|
 | Each product's first install (`install.sh`) | No product runs yet | Guest agent: the VM downloads the tarball over HTTPS from a place it can reach (a release asset, or the operator's machine serving its `make dist` output on the management network), checks its SHA-256, runs `install.sh` |
-| Upgrading the core, EasyIMS, EasyDNS or EasyManager (`install.sh` of the new build) | No upgrade API yet; EasyManager's rolling upgrades are a later phase. The ePDG has one (`POST /api/v1/upgrade` on its management API). | Guest agent, as for the first install |
+| Upgrading the core, EasyIMS, EasyDNS, the ePDG or EasyManager | `POST /api/v1/releases` (a verified release or ePDG bundle), then `POST /api/v1/cluster/upgrade {product, release, confirm}`: standby first, Make Active, the other node; EasyManager's own node through the root helper. See [Upgrades](upgrades.md). | None: no node needs internet or a shell |
 | The ePDG kit's first install (`network.sh`, `install.sh`, optionally `--owner-preseed`) | No node runs yet; `easycore-epdg-api` is installed by `install.sh`. The pairing is an API now: `POST /api/v1/cluster/pairs/epdg/bootstrap` | Guest agent for the install only; `install.sh --owner-preseed` makes the node's owner claim at birth, so nothing runs on it afterwards |
 | The ePDG's switchover key for the core | `GET /api/v1/ha/switchover-key` on an ePDG node (owner only, audited); the bootstrap hands it to the core with `PUT /api/v1/ha/cluster/epdg/switchover-key` | None |
 | An ePDG node's owner code (`easycore-epdg-api owner-code --json`) | By design it is made on the node only (as root over the node's root socket, or `POST /api/v1/owner/code` from the node itself); with `install.sh --owner-preseed` there is no code to carry | Guest agent, output to a mode-600 file, or the preseed at install time |
@@ -258,7 +258,7 @@ hand-over works as a call to the forwarder after it, with the product's own path
 | The ePDG's settings, services, logs, backups, certificates, upgrade | `/api/v1/epdg/a/...` and `/api/v1/epdg/b/...` (the node API path) (reads need `cluster.read`, writes `cluster.control`) |
 | EasyManager's own network and pair | `/api/v1/system/network`, `/api/v1/ha/*` |
 | The core's, EasyIMS's and EasyDNS's own pages | The single console: each product's pages inside EasyManager ([The single console](console.md)) |
-| Product upgrades | One node at a time, standby first, then Make Active: rerun the new build's `install.sh` (**Guest agent**); the ePDG pair in one job, `POST /api/v1/epdg/upgrade {ref, expected_commit, confirm: true}` (active node first, Make Active, then the other; a single ePDG is upgraded in place) |
+| Product upgrades | Upload the release (`POST /api/v1/releases`), then `POST /api/v1/cluster/upgrade {product, release, confirm: true}` as one job: standby first, Make Active, then the other node; a single node is upgraded in place. The ePDG takes a bundle (`POST /api/v1/epdg/upgrade {release, confirm: true}`) or a git ref (`{ref, expected_commit, confirm: true}`). See [Upgrades](upgrades.md) |
 | Backups | The unified cluster backup: `POST /api/v1/backups` makes one encrypted file with every product's own full backup (the ePDG per node) and EasyManager's database; restore with `POST /api/v1/backups/{id}/restore`. See [Backup and restore](backup-restore.md). |
 
 ## The single-node managed cluster (L3)
@@ -349,7 +349,7 @@ the claims.
    the transfer), EasyIMS pair, ePDG pair, links, SUCI keys and subscribers, verification.
 5. **The missing APIs this needs**: a token-authenticated forwarder for owned products (like
    `/api/v1/epdg/a/...`, for the core, EasyIMS and EasyDNS), the ePDG pairing through `easycore-epdg-api`, and an
-   upgrade API (rolling upgrades, P5).
+   upgrade API (done: [Upgrades](upgrades.md)).
 6. **Deploy from a backup**: the unified cluster backup as the source of a new cluster (same addresses, a new
    hypervisor side).
 

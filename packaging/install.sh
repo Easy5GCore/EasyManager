@@ -31,6 +31,11 @@
 # High Availability > Add Second Node on the node that is already running
 # (docs/guides/high-availability.md).
 #
+# --upgrade refuses a first install: it is for a host that runs EasyManager already (the release-push upgrade runs it as
+# "install.sh --yes --upgrade --offline --job ID"). --offline never uses apt: the host services must be installed
+# already, and nothing is downloaded. --job ID names the upgrade job in the install log. Both are additive: without
+# them the installer behaves as before.
+#
 # Running it again upgrades EasyManager in place: configuration, the
 # database and the encryption key are kept; only the EasyManager API
 # restarts. The cluster it holds keeps running meanwhile: EasyManager is
@@ -72,6 +77,7 @@ PORT_SET=0
 ANSWERS=""
 KEEP_ANSWERS=0
 JOIN=0
+UPGRADE=0 OFFLINE=0 JOB_ID=""
 L3=0 T_IF="" T_ADDR="" T_GW="" SVC="" T_MTU="" SVC_NETS="" AREA="0.0.0.0"
 
 usage() {
@@ -88,6 +94,9 @@ Usage: sudo ./install.sh [options]
                        Flags win over the file. The file is kept (it holds no secret
                        here: only a hash and the network values).
   --keep-answers       Accepted for the other installers' sake; this one never shreds.
+  --upgrade            Refuse a first install: this host must run EasyManager already.
+  --offline            Use no package source: the host services must be installed.
+  --job ID             The release-push upgrade job this run belongs to (log only).
   --join               Install as the second node of a pair: no L3 options (the
                        active node brings the network), and a one-time join code
                        is printed to enter on the active node.
@@ -117,6 +126,9 @@ while [ $# -gt 0 ]; do
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
 	--join) JOIN=1; shift ;;
+	--upgrade) UPGRADE=1; shift ;;
+	--offline) OFFLINE=1; shift ;;
+	--job) JOB_ID="${2:?--job needs an id}"; shift 2 ;;
 	--l3) L3=1; shift ;;
 	--transit-if) T_IF="${2:?--transit-if needs an interface}"; shift 2 ;;
 	--transit) T_ADDR="${2:?--transit needs an address in CIDR form}"; shift 2 ;;
@@ -154,7 +166,12 @@ run() {
 
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo ./install.sh)"
 : >>"$LOG" && chmod 0600 "$LOG"
-echo "---- $(date -Is) easymanager install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
+echo "---- $(date -Is) easymanager install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)${JOB_ID:+ (upgrade job $JOB_ID)}" >>"$LOG"
+if [ "$UPGRADE" -eq 1 ]; then
+	[ -x /usr/bin/easymanager-api ] && [ -f /etc/easymanager/easymanager.yaml ] ||
+		die "--upgrade is for a host that runs EasyManager already; this is a first install (run it without --upgrade)"
+	[ "$JOIN" -eq 0 ] && [ "$L3" -eq 0 ] || die "--upgrade changes no network or pairing: leave --join and --l3 out"
+fi
 
 for f in bin/easymanager-api bin/easymanagerctl packaging/answers.sh packaging/sql/bootstrap.sql packaging/etc/easymanager.yaml packaging/coredump/setup-coredump.sh; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
@@ -284,9 +301,16 @@ export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr)
 
-step "Installing host services (MariaDB, chrony, FRR)"
-run apt_update
-run "${APT[@]}" install "${HOST_PKGS[@]}"
+if [ "$OFFLINE" -eq 1 ]; then
+	step "Checking the host services (offline: no package source is used)"
+	for pkg in "${HOST_PKGS[@]}"; do
+		dpkg -s "$pkg" >/dev/null 2>&1 || die "--offline needs $pkg installed already"
+	done
+else
+	step "Installing host services (MariaDB, chrony, FRR)"
+	run apt_update
+	run "${APT[@]}" install "${HOST_PKGS[@]}"
+fi
 run systemctl enable --now mariadb.service chrony.service
 
 # FRR carries EasyManager's L3 network (OSPF only: ospfd on, the other daemons
@@ -324,6 +348,12 @@ fi
 # second one is the helper's alone (what it restores from).
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/network
 run install -d -m 0700 -o root -g root /var/lib/easymanager-net
+# The release-push upgrade: the release store (verified uploads), the trusted release keys, the request directory the
+# API and the root helper meet in, and the helper's own state (the previous release, the safety backup).
+run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/releases
+run install -d -m 0770 -o root -g easymanager /var/lib/easymanager/hostjobs
+run install -d -m 0700 -o root -g root /var/lib/easymanager/upgrade
+run install -d -m 0750 -o root -g easymanager /etc/easymanager/release-keys.d
 # High availability: the API and the root helper meet here (request, progress,
 # the join code of a node that is added).
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/ha
@@ -383,8 +413,8 @@ $nets  ospf:
 fi
 
 run systemctl daemon-reload
-run systemctl enable easymanager-api.service easymanager-network.path easymanager-ha-request.path
-run systemctl restart easymanager-network.path easymanager-ha-request.path
+run systemctl enable easymanager-api.service easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path
+run systemctl restart easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path
 run systemctl restart easymanager-api.service
 
 # ------------------------------------------------------------------- finish

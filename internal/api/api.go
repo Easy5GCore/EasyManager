@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Easy5GCore/EasyManager/internal/relstore"
+	"github.com/Easy5GCore/EasyManager/internal/selfupgrade"
 	"log/slog"
 	"net"
 	"net/http"
@@ -77,6 +79,10 @@ type Deps struct {
 	Fleet *fleet.Service
 	// Products is what the API forwarder (/products/...) sends calls through: the Fleet service when nil (a fake in tests).
 	Products ProductForwarder
+	// Releases is the verified release store (nil: the /releases operations answer 503).
+	Releases *relstore.Store
+	// SelfUpgrade is this node's own release-push upgrade (nil: /system/upgrade answers 503).
+	SelfUpgrade *selfupgrade.Service
 	// Backups is the unified cluster backup (nil: the /backups operations answer 503).
 	Backups *clusterbackup.Service
 	// Network is the exchange directory with the root network helper (nil: the
@@ -302,6 +308,8 @@ func (s *Server) handler() http.Handler {
 		s.registerCluster()
 		s.registerClusterOwn()
 		s.registerBackups()
+		s.registerReleases()
+		s.registerSystemUpgrade()
 		s.registerEpdgUpgrade()
 		s.registerEpdgBootstrap()
 	})
