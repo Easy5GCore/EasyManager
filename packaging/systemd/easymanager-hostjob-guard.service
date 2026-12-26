@@ -1,0 +1,18 @@
+[Unit]
+Description=EasyManager boot guard: revert OS changes that nobody confirmed before the reboot
+Documentation=https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/os-settings.md
+# A firewall, SSH access or management NIC change waits 120 s for a confirm and then reverts on its own. The revert timer
+# is a transient unit, which a reboot removes: this oneshot reverts such a change (and settles detached jobs) at boot,
+# before the network and the API come up.
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target network.target easymanager-api.service systemd-networkd.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/easymanagerctl hostjob guard
+
+[Install]
+WantedBy=multi-user.target

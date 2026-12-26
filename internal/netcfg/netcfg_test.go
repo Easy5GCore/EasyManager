@@ -619,3 +619,57 @@ func TestRenderHARules(t *testing.T) {
 		t.Errorf("single node: %d files", got)
 	}
 }
+
+// OSPF authentication and timers on the transit interface: the golden file is the reference, a plain network renders
+// none of it (the other golden files do not change).
+func TestRenderOSPFAuthAndTimersGolden(t *testing.T) {
+	n := sample()
+	n.OSPF.AuthKey, n.OSPF.Hello, n.OSPF.Dead, n.OSPF.Cost = "s3cret-key", 2, 8, 20
+	var frr string
+	for _, f := range Render(n, "manager") {
+		if f.Path == FRRConf {
+			frr = f.Content
+		}
+	}
+	g := filepath.Join("testdata", "ospf_auth_timers__etc__frr__frr.conf")
+	if *update {
+		if err := os.WriteFile(g, []byte(frr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(g)
+	if err != nil {
+		t.Fatalf("%v (go test ./internal/netcfg -update)", err)
+	}
+	if string(want) != frr {
+		t.Errorf("differs from %s:\n%s", g, frr)
+	}
+	if n2 := sample(); n2.OSPF.AuthKey != "" || strings.Contains(frr, "message-digest") == false {
+		t.Error("the sample must have no key and the golden must carry it")
+	}
+}
+
+func TestOSPFOptionsValidateAndMask(t *testing.T) {
+	n := sample()
+	n.OSPF.AuthKey = "k"
+	if m := n.WithMaskedKey(); m.OSPF.AuthKey != appconfig.OSPFKeyMask || n.OSPF.AuthKey != "k" {
+		t.Errorf("mask %q, original %q", m.OSPF.AuthKey, n.OSPF.AuthKey)
+	}
+	masked := sample()
+	masked.OSPF.AuthKey = appconfig.OSPFKeyMask
+	if k := masked.KeepKey(n); k.OSPF.AuthKey != "k" {
+		t.Errorf("the mask must keep the saved key, got %q", k.OSPF.AuthKey)
+	}
+	for name, mod := range map[string]func(*appconfig.Network){
+		"key with a space": func(n *appconfig.Network) { n.OSPF.AuthKey = "a b" },
+		"key too long":     func(n *appconfig.Network) { n.OSPF.AuthKey = "12345678901234567" },
+		"dead below hello": func(n *appconfig.Network) { n.OSPF.Hello, n.OSPF.Dead = 10, 5 },
+		"cost too big":     func(n *appconfig.Network) { n.OSPF.Cost = 70000 },
+	} {
+		x := sample()
+		mod(&x)
+		if x.Validate(nil) == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
