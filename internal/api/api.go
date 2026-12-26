@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -97,6 +98,9 @@ type Server struct {
 	api huma.API
 	// onAudit sees every audit entry before it is written (tests).
 	onAudit func(audit.Entry)
+	// the ePDG live reader (epdg_handlers.go): one for the REST view and the sockets
+	epdgOnce sync.Once
+	epdgRd   *fleet.EpdgReader
 }
 
 func init() {
@@ -192,6 +196,7 @@ func New(d Deps) http.Handler { return NewServer(d).Handler() }
 func NewServer(d Deps) *Server {
 	s := &Server{d: d}
 	s.wireHA()
+	s.StartEpdgLive()
 	return s
 }
 
@@ -224,6 +229,7 @@ func (s *Server) handler() http.Handler {
 		ar.Get("/ws", s.serveWS)
 		// The ePDG nodes' management APIs (internal/fleet/epdg.go), forwarded with the node's owner token.
 		ar.HandleFunc("/epdg/{node}/*", s.epdgProxy)
+		ar.Get("/epdg-live/{what}", s.epdgLive)
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline EasyManager can't reach; the web UI has the API reference.
 		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {

@@ -92,7 +92,7 @@ interface NodeStatus {
 }
 
 export function OwnedOverview({ node }: { node: EpdgNode }) {
-  const q = useNodeQuery<NodeStatus>(node, "/api/v1/status", 10000);
+  const q = useNodeQuery<NodeStatus>(node, "/api/v1/status", 5000);
   if (q.isLoading) return <Spinner className="m-4" />;
   if (q.error) return <ErrorBox error={q.error} />;
   const s = q.data!;

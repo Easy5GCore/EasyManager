@@ -23,7 +23,7 @@ export function validateClusterSearch(s: Record<string, unknown>): { node?: stri
 }
 
 /** validateEpdgSearch reads the ePDG page's ?tab= (the overview is the default and has none). */
-export const EPDG_SEARCH_TABS = ["settings", "services", "logs", "backups", "ha", "certs", "upgrade", "pair", "wifi"] as const;
+export const EPDG_SEARCH_TABS = ["subscribers", "sessions", "dataplane", "config", "settings", "services", "logs", "backups", "ha", "certs", "upgrade", "pair", "wifi"] as const;
 export type EpdgSearchTab = (typeof EPDG_SEARCH_TABS)[number];
 export function validateEpdgSearch(s: Record<string, unknown>): { tab?: EpdgSearchTab } {
   // "host" is the old Host Settings tab: it is Settings now
