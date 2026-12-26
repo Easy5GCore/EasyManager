@@ -2345,13 +2345,13 @@ export interface components {
              */
             state: "ok" | "degraded" | "down" | "unknown";
             /**
-             * @description What the number counts: UEs, Sessions or Registrations; empty without a number
+             * @description What the number counts: UEs, Sessions, Registrations or Registered; empty without a number
              * @example UEs
              */
             unit: string;
             /**
              * Format: int64
-             * @description The big number: UEs attached or registered, sessions, or registrations. Absent when it is not known: never a made-up number
+             * @description The big number: UEs attached or registered, sessions, registrations, or the SMS subscribers registered. Absent when it is not known: never a made-up number
              */
             value?: number;
         };

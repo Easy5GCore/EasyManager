@@ -252,3 +252,48 @@ func TestReadIMSFrom(t *testing.T) {
 		t.Error("closed server answered")
 	}
 }
+
+func TestBuildServiceImsCounters(t *testing.T) {
+	// Absent (an older EasyIMS) and null: no calls hint, no SMS number.
+	for _, js := range []string{imsAccessJSON, `{"access":{"available":true,"lte":5,"nr":2,"wifi":1},"calls":null,"sms":null}`} {
+		in := goodInputs(t)
+		in.IMSAccess = jsonOf[imsAccessRead](t, js)
+		fs := buildService(in)
+		if h := byKey(fs, FeatVoLTE).Hints; len(h) != 2 || h[0].Label != "P-CSCF" {
+			t.Errorf("hints without calls: %v", h)
+		}
+		if f := byKey(fs, FeatSMS); f.Value != nil || f.State != FeatureOK {
+			t.Errorf("sms: %+v", f)
+		}
+	}
+	// Present.
+	in := goodInputs(t)
+	in.IMSAccess = jsonOf[imsAccessRead](t, `{"access":{"available":true,"lte":5,"nr":2,"wifi":1},
+	 "calls":{"available":true,"value":3},"sms":{"available":true,"registered":4,"queued":2,"delivered":9,"failed":1}}`)
+	fs := buildService(in)
+	for _, k := range []string{FeatVoLTE, FeatVoNR, FeatVoWiFi} {
+		var got string
+		for _, h := range byKey(fs, k).Hints {
+			if h.Label == "Calls (All Accesses)" {
+				got = h.Value
+			}
+		}
+		if got != "3" {
+			t.Errorf("%s calls: %q", k, got)
+		}
+	}
+	m := byKey(fs, FeatSMS)
+	if m.Value == nil || *m.Value != 4 || m.Unit != "Registered" || m.State != FeatureOK || len(m.Hints) != 3 || m.Hints[1].Value != "2" {
+		t.Errorf("sms: %+v", m)
+	}
+	// Counters unavailable (SMSC not answering): the state stays, no numbers.
+	in.IMSAccess = jsonOf[imsAccessRead](t, `{"access":{"available":true,"lte":5,"nr":2,"wifi":1},
+	 "calls":{"available":false,"reason":"P-CSCF isn't answering"},"sms":{"available":false,"reason":"x"}}`)
+	fs = buildService(in)
+	if f := byKey(fs, FeatSMS); f.Value != nil || f.State != FeatureOK {
+		t.Errorf("sms unavailable: %+v", f)
+	}
+	if h := byKey(fs, FeatVoLTE).Hints; len(h) != 2 {
+		t.Errorf("calls unavailable: %v", h)
+	}
+}

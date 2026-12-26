@@ -66,8 +66,8 @@ type ServiceFeature struct {
 	Key    string        `json:"key" enum:"4g,5g,data,volte,vonr,vowifi,sms" doc:"4g: LTE radio and attach; 5g: NR radio and registration; data: user-plane sessions; volte, vonr, vowifi: IMS registrations over LTE, NR and Wi-Fi; sms: the SMS over IMS service"`
 	Label  string        `json:"label" example:"VoLTE"`
 	State  string        `json:"state" enum:"ok,degraded,down,unknown" doc:"ok (green), degraded (amber), down (red), unknown (grey: the product is unreachable or does not report it)"`
-	Value  *int64        `json:"value,omitempty" required:"false" doc:"The big number: UEs attached or registered, sessions, or registrations. Absent when it is not known: never a made-up number"`
-	Unit   string        `json:"unit" example:"UEs" doc:"What the number counts: UEs, Sessions or Registrations; empty without a number"`
+	Value  *int64        `json:"value,omitempty" required:"false" doc:"The big number: UEs attached or registered, sessions, registrations, or the SMS subscribers registered. Absent when it is not known: never a made-up number"`
+	Unit   string        `json:"unit" example:"UEs" doc:"What the number counts: UEs, Sessions, Registrations or Registered; empty without a number"`
 	Hints  []ServiceHint `json:"hints" doc:"Short facts under the number, such as eNBs: 2 or AMF: Up"`
 	Note   string        `json:"note" doc:"Why the state is not ok or unknown, in words; empty when ok"`
 	Radios []string      `json:"radios" doc:"Names of the connected radios (4g: eNodeBs, 5g: gNodeBs); empty for the other features"`
@@ -138,6 +138,23 @@ type imsAccessRead struct {
 		NR        int64  `json:"nr"`
 		WiFi      int64  `json:"wifi"`
 	} `json:"access"`
+	// Calls is the P-CSCF's calls in progress (all accesses together); nil
+	// from an EasyIMS that does not report it.
+	Calls *struct {
+		Available bool   `json:"available"`
+		Reason    string `json:"reason"`
+		Value     int64  `json:"value"`
+	} `json:"calls"`
+	// SMS is the built-in SMSC's counters; absent or null from an older
+	// EasyIMS, or while the built-in SMSC is off.
+	SMS *struct {
+		Available  bool   `json:"available"`
+		Reason     string `json:"reason"`
+		Registered int64  `json:"registered"`
+		Queued     int64  `json:"queued"`
+		Delivered  int64  `json:"delivered"`
+		Failed     int64  `json:"failed"`
+	} `json:"sms"`
 }
 
 type imsHealthRead struct {
@@ -363,6 +380,11 @@ func voiceFeature(in serviceInputs, key, label string, count func(*imsAccessRead
 	}
 	f := ServiceFeature{Key: key, Label: label, Unit: "Registrations", Value: num(count(in.IMSAccess)), Radios: []string{}}
 	f.Hints = []ServiceHint{nfHint("P-CSCF", pcscfUp)}
+	// The call count is the P-CSCF's, over every access: a hint, and only
+	// when EasyIMS reports one (an older one, or a stopped P-CSCF, does not).
+	if c := in.IMSAccess.Calls; c != nil && c.Available {
+		f.Hints = append(f.Hints, hint("Calls (All Accesses)", strconv.FormatInt(c.Value, 10), "neutral"))
+	}
 	f.State, f.Note = state, note
 	// The access must work for registrations to come: the radio side of the
 	// core (or the ePDG for Wi-Fi) down takes the voice service down with it.
@@ -420,7 +442,7 @@ func epdgDep(in serviceInputs) (ServiceHint, string, string) {
 }
 
 // smsFeature is the SMS over IMS tile: the SMSC's function state in the
-// IMS health (no count: the IMS overview does not report one).
+// IMS health, with the SMSC's counts when the IMS overview reports them.
 func smsFeature(in serviceInputs) ServiceFeature {
 	const key, label = FeatSMS, "SMS"
 	if in.IMSHealth == nil {
@@ -440,6 +462,15 @@ func smsFeature(in serviceInputs) ServiceFeature {
 			f.State, f.Note, f.Hints = FeatureDown, "The SMSC is down", []ServiceHint{nfHint("SMSC", false)}
 		default:
 			return unknown(key, label, "The SMSC is switched off")
+		}
+		// The counts, when EasyIMS reports them and the SMSC answered.
+		if in.IMSAccess != nil && in.IMSAccess.SMS != nil && in.IMSAccess.SMS.Available {
+			c := in.IMSAccess.SMS
+			f.Value, f.Unit = num(c.Registered), "Registered"
+			f.Hints = append(f.Hints, hint("Queued", strconv.FormatInt(c.Queued, 10), "neutral"))
+			if c.Failed > 0 {
+				f.Hints = append(f.Hints, hint("Failed", strconv.FormatInt(c.Failed, 10), "warn"))
+			}
 		}
 		return f
 	}

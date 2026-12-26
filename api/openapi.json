@@ -2020,14 +2020,14 @@
             "type": "string"
           },
           "unit": {
-            "description": "What the number counts: UEs, Sessions or Registrations; empty without a number",
+            "description": "What the number counts: UEs, Sessions, Registrations or Registered; empty without a number",
             "examples": [
               "UEs"
             ],
             "type": "string"
           },
           "value": {
-            "description": "The big number: UEs attached or registered, sessions, or registrations. Absent when it is not known: never a made-up number",
+            "description": "The big number: UEs attached or registered, sessions, registrations, or the SMS subscribers registered. Absent when it is not known: never a made-up number",
             "format": "int64",
             "type": "integer"
           }
