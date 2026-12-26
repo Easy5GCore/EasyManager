@@ -122,6 +122,21 @@ func (s *Service) ConsoleTarget(ctx context.Context, seg string) (*ConsoleTarget
 		}
 	}
 	t := &ConsoleTarget{Product: product, Node: letter}
+	s.fillTarget(t, pair, st)
+	if !t.Known && product != cluster.KindDNS {
+		// A node EasyManager does not know yet: the owned product names both
+		// of its pair's nodes (GET /owner/nodes).
+		if err := s.refreshPeers(ctx, st); err != nil {
+			return nil, err
+		}
+		s.fillTarget(t, pair, st)
+	}
+	return t, nil
+}
+
+// fillTarget sets the node's base and pin from what is known.
+func (s *Service) fillTarget(t *ConsoleTarget, pair *Pair, st *ownState) {
+	product, letter := t.Product, t.Node
 	s.mu.Lock()
 	l, ok := s.learned[product+"-"+letter]
 	s.mu.Unlock()
@@ -137,7 +152,6 @@ func (s *Service) ConsoleTarget(ctx context.Context, seg string) (*ConsoleTarget
 			t.Base, t.Pin, t.Known = st.nodeURL, st.nodePin, true
 		}
 	}
-	return t, nil
 }
 
 // ConsoleForget drops what was learned about a node (its certificate
@@ -148,8 +162,8 @@ func (s *Service) ConsoleForget(t *ConsoleTarget) {
 	s.mu.Unlock()
 }
 
-// ssoRelay is the answer of an owner SSO: the ticket URL and, when the
-// product vouches for the node that will redeem it, that node.
+// ssoRelay is the answer of an owner SSO: the ticket URL and, for EasyDNS
+// only, the node the core vouches for.
 type ssoRelay struct {
 	URL  string `json:"url"`
 	Node *struct {
@@ -159,14 +173,206 @@ type ssoRelay struct {
 	} `json:"node"`
 }
 
-// issuerCall runs an owner call on the product that issues the ticket: the
-// claimed IMS node, or the core's nodes (the active one first) for the core
-// and for EasyDNS.
+// PathOwnerNodes lists both nodes of a pair with their certificate pins.
+const PathOwnerNodes = "/api/v1/owner/nodes"
+
+type peerNodes struct {
+	Nodes []struct {
+		Letter      string `json:"letter"`
+		Name        string `json:"name"`
+		URL         string `json:"url"`
+		Fingerprint string `json:"fingerprint"`
+	} `json:"nodes"`
+}
+
+// refreshPeers asks the claimed node, over its pinned connection with the
+// owner token, for both nodes of its pair, and learns each node's address
+// and certificate pin from the answer. For the core the other node's pin is
+// also stored as its second core node (core_alt_pin), so failover needs no
+// manual confirmation; a pin the user already confirmed is never replaced
+// (a different one is reported on the Cluster page instead).
+func (s *Service) refreshPeers(ctx context.Context, st *ownState) error {
+	var r peerNodes
+	s.mu.Lock()
+	cl, err := st.client(s.o.Timeout)
+	s.mu.Unlock()
+	if err != nil {
+		return &InputError{err.Error()}
+	}
+	cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
+	defer cancel()
+	if err := cl.do(cctx, http.MethodGet, PathOwnerNodes, nil, &r, 1<<20, "the owner token"); err != nil {
+		return ownerCallError(productName(st.product), err)
+	}
+	cu, _ := url.Parse(st.nodeURL)
+	for _, n := range r.Nodes {
+		if n.Letter != "a" && n.Letter != "b" {
+			continue
+		}
+		base, err := s.vouchedBase(ctx, st.product, st, n.URL)
+		if err != nil {
+			s.o.Log.Warn("cluster: a node the product listed was refused", "product", st.product, "err", err)
+			continue
+		}
+		fp, err := NormFingerprint(n.Fingerprint)
+		if err != nil {
+			continue
+		}
+		bu, _ := url.Parse(base)
+		if cu != nil && bu.Host == cu.Host {
+			// The claimed node: its pin is the one in the owner code.
+			if fp != st.nodePin {
+				s.notePeer(st.product, n.Letter, "The node's certificate differs from the one in the owner code: the product lists "+fp+".")
+			}
+			continue
+		}
+		s.mu.Lock()
+		s.learned[st.product+"-"+n.Letter] = learnedNode{base, fp}
+		s.mu.Unlock()
+		if st.product == cluster.KindCore {
+			s.pinCoreAlt(ctx, base, fp, n.Letter)
+		}
+	}
+	return nil
+}
+
+// notePeer records a pin mismatch for the Cluster page (empty text clears it).
+func (s *Service) notePeer(product, letter, text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if text == "" {
+		delete(s.peerNotes, product+"-"+letter)
+		return
+	}
+	s.peerNotes[product+"-"+letter] = text
+}
+
+// pinCoreAlt stores the pin of the core's second node when none is confirmed;
+// a confirmed pin that differs is kept and reported.
+func (s *Service) pinCoreAlt(ctx context.Context, base, fp, letter string) {
+	s.mu.Lock()
+	a := s.cur
+	if a == nil {
+		s.mu.Unlock()
+		return
+	}
+	au, _ := url.Parse(a.coreURL)
+	bu, _ := url.Parse(base)
+	switch {
+	case au != nil && bu != nil && au.Host == bu.Host:
+		s.mu.Unlock()
+		return
+	case a.altURL != "" && !sameHost(bu.Hostname(), hostOf(a.altURL)):
+		s.mu.Unlock()
+		s.notePeer(cluster.KindCore, letter, "The core lists its second node at "+bu.Hostname()+", not at "+hostOf(a.altURL)+" as EasyManager has it.")
+		return
+	case a.altPin == fp:
+		s.mu.Unlock()
+		s.notePeer(cluster.KindCore, letter, "")
+		return
+	case a.altPin != "":
+		confirmed := a.altPin
+		s.mu.Unlock()
+		s.notePeer(cluster.KindCore, letter, "The core lists "+fp+" for this node, but EasyManager keeps the confirmed pin "+confirmed+". Check the node's certificate; EasyManager did not replace the pin.")
+		return
+	}
+	id, altURL := a.clusterID, a.altURL
+	if altURL == "" {
+		altURL = base
+	}
+	s.mu.Unlock()
+	if _, err := s.o.DB.ExecContext(ctx, `UPDATE clusters SET core_alt_url = ?, core_alt_pin = ? WHERE id = ?`, altURL, fp, id); err != nil {
+		s.o.Log.Error("cluster: storing the second core node's pin", "err", err)
+		return
+	}
+	s.mu.Lock()
+	if s.cur == a {
+		a.altURL, a.altPin = altURL, fp
+		s.clients = map[string]*Core{}
+	}
+	s.mu.Unlock()
+	s.notePeer(cluster.KindCore, letter, "")
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// ConsoleSignIn signs the user in to the target node: its own owner SSO,
+// called directly on the node over its pinned certificate (EasyDNS: the
+// core's relay, which also names the DNS node and its fingerprint).
+func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u ConsoleUser, returnTo string) (*ConsoleTicket, error) {
+	rt, err := SafeReturnTo(returnTo)
+	if err != nil {
+		return nil, err
+	}
+	if u.Name == "" {
+		return nil, &InputError{"the signed-in user is required"}
+	}
+	needs := t.Product
+	if t.Product == cluster.KindDNS {
+		needs = cluster.KindCore
+	}
+	s.mu.Lock()
+	st := s.owners[needs]
+	s.mu.Unlock()
+	if st == nil {
+		return nil, &NotOwnedError{Product: t.Product, Needs: needs}
+	}
+	body := map[string]string{"user": u.Name, "display_name": u.DisplayName, "role": ProductRole(u.Roles), "return_to": rt}
+	var r ssoRelay
+	base, pin := t.Base, t.Pin
+	if t.Product == cluster.KindDNS {
+		body["node"] = t.Node
+		if err := s.issuerCall(ctx, st, PathDNSSSO, body, &r); err != nil {
+			return nil, err
+		}
+		if r.Node == nil || r.Node.URL == "" || r.Node.Fingerprint == "" {
+			return nil, &ReachError{errors.New("the core did not name the EasyDNS node (and its certificate) that signs you in")}
+		}
+		nb, err := s.vouchedBase(ctx, t.Product, st, r.Node.URL)
+		if err != nil {
+			return nil, err
+		}
+		fp, err := NormFingerprint(r.Node.Fingerprint)
+		if err != nil {
+			return nil, &ReachError{fmt.Errorf("the core vouched for a node with an unusable fingerprint: %w", err)}
+		}
+		base, pin = nb, fp
+		s.mu.Lock()
+		s.learned[t.Product+"-"+t.Node] = learnedNode{base, pin}
+		s.mu.Unlock()
+	} else {
+		if base == "" || pin == "" {
+			return nil, &ReachError{fmt.Errorf("%s did not list this node: its address and certificate are not known", productName(t.Product))}
+		}
+		cl, err := NewCore(base, pin, st.token, s.o.Timeout)
+		if err != nil {
+			return nil, &InputError{err.Error()}
+		}
+		cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
+		defer cancel()
+		if err := cl.do(cctx, http.MethodPost, PathOwnerSSO, body, &r, 1<<20, "the owner token"); err != nil {
+			return nil, ownerCallError(productName(t.Product), err)
+		}
+	}
+	tp, err := ticketPath(r.URL, base)
+	if err != nil {
+		return nil, err
+	}
+	return &ConsoleTicket{Base: base, Pin: pin, Path: tp}, nil
+}
+
+// issuerCall runs the core's DNS relay on the core's nodes, the active one first.
 func (s *Service) issuerCall(ctx context.Context, st *ownState, path string, body, out any) error {
 	s.mu.Lock()
 	tok := st.token
 	var eps []endpoint
-	if st.product == cluster.KindCore && s.cur != nil {
+	if s.cur != nil {
 		for _, ep := range s.cur.endpoints() {
 			if ep.pin == "" {
 				continue
@@ -177,11 +383,9 @@ func (s *Service) issuerCall(ctx context.Context, st *ownState, path string, bod
 				eps = append(eps, ep)
 			}
 		}
-	} else {
-		eps = []endpoint{{st.nodeURL, st.nodePin}}
 	}
 	s.mu.Unlock()
-	var last error
+	var last error = errors.New("no core node with a pinned certificate")
 	for _, ep := range eps {
 		cl, err := NewCore(ep.url, ep.pin, tok, s.o.Timeout)
 		if err != nil {
@@ -200,58 +404,6 @@ func (s *Service) issuerCall(ctx context.Context, st *ownState, path string, bod
 		}
 	}
 	return ownerCallError(productName(st.product), last)
-}
-
-// ConsoleSignIn asks the product (EasyDNS: the core) for a one-time sign-in
-// of the user on the target node, learns the node's pin from the answer
-// when the product vouches for it, and returns the ticket to redeem.
-func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u ConsoleUser, returnTo string) (*ConsoleTicket, error) {
-	rt, err := SafeReturnTo(returnTo)
-	if err != nil {
-		return nil, err
-	}
-	if u.Name == "" {
-		return nil, &InputError{"the signed-in user is required"}
-	}
-	needs := t.Product
-	path := PathOwnerSSO
-	if t.Product == cluster.KindDNS {
-		needs, path = cluster.KindCore, PathDNSSSO
-	}
-	s.mu.Lock()
-	st := s.owners[needs]
-	s.mu.Unlock()
-	if st == nil {
-		return nil, &NotOwnedError{Product: t.Product, Needs: needs}
-	}
-	body := map[string]string{"user": u.Name, "display_name": u.DisplayName, "role": ProductRole(u.Roles), "return_to": rt, "node": t.Node}
-	var r ssoRelay
-	if err := s.issuerCall(ctx, st, path, body, &r); err != nil {
-		return nil, err
-	}
-	base, pin := t.Base, t.Pin
-	if r.Node != nil && r.Node.URL != "" && r.Node.Fingerprint != "" {
-		nb, err := s.vouchedBase(ctx, t.Product, st, r.Node.URL)
-		if err != nil {
-			return nil, err
-		}
-		fp, err := NormFingerprint(r.Node.Fingerprint)
-		if err != nil {
-			return nil, &ReachError{fmt.Errorf("%s vouched for a node with an unusable fingerprint: %w", productName(t.Product), err)}
-		}
-		base, pin = nb, fp
-		s.mu.Lock()
-		s.learned[t.Product+"-"+t.Node] = learnedNode{base, pin}
-		s.mu.Unlock()
-	}
-	if base == "" || pin == "" {
-		return nil, &ReachError{fmt.Errorf("%s did not say which node (and certificate) signs you in, and EasyManager has not pinned this node", productName(t.Product))}
-	}
-	tp, err := ticketPath(r.URL, base)
-	if err != nil {
-		return nil, err
-	}
-	return &ConsoleTicket{Base: base, Pin: pin, Path: tp}, nil
 }
 
 // vouchedBase accepts a node URL the product named only when its host is one

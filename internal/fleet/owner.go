@@ -82,6 +82,7 @@ type Ownership struct {
 	RecordOK    bool       `json:"record_ok" doc:"The product accepted EasyManager's owner record (name, version, URL, nodes with pins, caller addresses) as it is now"`
 	RecordAt    *time.Time `json:"record_at,omitempty" required:"false" doc:"When the product last accepted the record"`
 	RecordError string     `json:"record_error,omitempty" required:"false" doc:"Why the last attempt to send the record failed; EasyManager retries at every poll"`
+	PeerNote    string     `json:"peer_note,omitempty" required:"false" doc:"A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept"`
 }
 
 // Identity is what EasyManager tells a product about itself.
@@ -231,6 +232,7 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 				c := st.claimed
 				o.State, o.Label, o.Since, o.TokenPrefix, o.Node = OwnerStateOwned, "Owned", &c, st.prefix, st.nodeURL
 				o.RecordOK, o.RecordAt, o.RecordError = st.recordErr == "" && st.recordHash != "", st.recordAt, st.recordErr
+				o.PeerNote = strings.TrimSpace(s.peerNotes[k+"-a"] + " " + s.peerNotes[k+"-b"])
 			} else {
 				o.State, o.Label = OwnerStateNotOwned, "Not Owned"
 			}
@@ -336,6 +338,14 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 					return nil
 				}
 				sc.Detail("Record: Accepted (name, version, URL, node and pin, caller addresses)")
+				return nil
+			}},
+			{Name: "Learn the pair's other node", Do: func(sc *jobs.StepContext) error {
+				if err := s.refreshPeers(sc, st); err != nil {
+					sc.Detail("The product's node list is not available yet; EasyManager asks again when it opens a node it does not know: " + err.Error())
+					return nil
+				}
+				sc.Detail("Both nodes of the pair and their certificate pins are known")
 				return nil
 			}},
 			{Name: "Use the owner token from now on", Do: func(sc *jobs.StepContext) error {

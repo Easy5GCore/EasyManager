@@ -1767,6 +1767,8 @@ export interface components {
             label: string;
             /** @description The node's API URL the owner code named (owned) */
             node?: string;
+            /** @description A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept */
+            peer_note?: string;
             /**
              * @description The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)
              * @enum {string}

@@ -63,6 +63,7 @@ export interface OwnershipLike {
   record_ok: boolean;
   record_at?: string | null;
   record_error?: string;
+  peer_note?: string;
 }
 
 /** FleetCoreEndpoint is one core node's API as EasyManager uses it (GET /cluster core.nodes[]). */

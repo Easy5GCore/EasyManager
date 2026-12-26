@@ -78,6 +78,13 @@ export function OwnershipCard({ v }: { v: FleetViewLike }) {
               <OwnerChip v={v} kind={k} />
               {o?.token_prefix && <span className="mono text-[12px] text-fg-muted">Token: {o.token_prefix}_...</span>}
               <span className="flex-1" />
+              {o?.peer_note && (
+                <Tip content={o.peer_note}>
+                  <span>
+                    <Badge tone="warn">Second Node: Pin Mismatch</Badge>
+                  </span>
+                </Tip>
+              )}
               {o?.state !== "absent" && <OpenButton v={v} kind={k} label="Open" />}
             </li>
           );

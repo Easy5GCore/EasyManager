@@ -24,10 +24,14 @@ pair's active node answers; `-a` and `-b` name a node (System, Logs and Services
 - The product's `Set-Cookie` never reaches the browser: the session is kept on the server per
   (EasyManager session, product, node) and dropped when the EasyManager session ends or idles 45 minutes.
 - A missing or expired product session (or a 401) is made with the owner SSO: `POST /api/v1/owner/sso
-  {user, display_name, role, return_to, node}` returns a relative `/sso?ticket=...`, which EasyManager
-  redeems itself and retries once. EasyDNS goes through the core's `POST /api/v1/owner/dns/sso`, which
-  also names the DNS node and its fingerprint (the pin). A product may name a node only at an address of
-  its own pair.
+  {user, display_name, role, return_to}` on the node itself returns a relative `/sso?ticket=...`, which
+  EasyManager redeems itself and retries once. The other node of a pair is learned from the owned
+  product's `GET /api/v1/owner/nodes` (both nodes with their certificate fingerprints), read over the
+  pinned connection to the claimed node after the claim and whenever a node is unknown; for the core the
+  pin is also stored as the second core node's, unless the user confirmed another one (that pin is kept
+  and the mismatch shown on the Cluster page). EasyDNS goes through the core's
+  `POST /api/v1/owner/dns/sso {..., node}`, which names the DNS node and its fingerprint. A node is
+  accepted only at an address of its own pair.
 - Redirects stay on the proxy and never leave for another host; framing is limited to EasyManager
   (`frame-ancestors 'self'`); bodies are limited to 64 MiB and a node must start answering within 30 s.
 

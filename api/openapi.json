@@ -1531,6 +1531,10 @@
             "description": "The node's API URL the owner code named (owned)",
             "type": "string"
           },
+          "peer_note": {
+            "description": "A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept",
+            "type": "string"
+          },
           "product": {
             "description": "The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)",
             "enum": [

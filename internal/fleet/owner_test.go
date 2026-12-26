@@ -44,6 +44,9 @@ type ownedNode struct {
 	// vouch: the node the SSO answers name (owner/sso and owner/dns/sso).
 	vouch   *struct{ Name, URL, Fingerprint string }
 	dnsBody []map[string]string
+	// peers: GET /owner/nodes (both nodes of the pair).
+	peers      []map[string]string
+	nodesCalls int
 }
 
 const ownerTok = "eo5gs_abcd1234_ownertokensecret"
@@ -147,13 +150,21 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 		n.ssoBodies = append(n.ssoBodies, b)
 		u := n.ssoURL
 		n.mu.Unlock()
-		out := map[string]any{"url": u}
-		n.mu.Lock()
-		if n.vouch != nil {
-			out["node"] = map[string]string{"name": n.vouch.Name, "url": n.vouch.URL, "fingerprint": n.vouch.Fingerprint}
+		_ = json.NewEncoder(w).Encode(map[string]any{"url": u})
+	})
+	mux.HandleFunc("GET /api/v1/owner/nodes", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r, false) {
+			return
 		}
+		n.mu.Lock()
+		p := n.peers
+		n.nodesCalls++
 		n.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(out)
+		if p == nil {
+			w.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": p})
 	})
 	mux.HandleFunc("POST /api/v1/owner/dns/sso", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r, false) {
@@ -572,6 +583,23 @@ func TestOwnerTokenIsNotInTheJobLog(t *testing.T) {
 	_ = cluster.KindCore
 }
 
+// peerNode is a second node of a pair: its own TLS server (another certificate) with an owner SSO.
+func peerNode(t *testing.T, tickets *[]map[string]string) *httptest.Server {
+	t.Helper()
+	srv := otherServer(t)
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/api/v1/owner/sso" && r.Header.Get("Authorization") == "Bearer "+ownerTok {
+			var b map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			*tickets = append(*tickets, b)
+			_, _ = io.WriteString(w, `{"url":"/sso?ticket=nodeB"}`)
+			return
+		}
+		w.WriteHeader(401)
+	})
+	return srv
+}
+
 func TestConsoleTargetsAndSignIn(t *testing.T) {
 	ver := "v0.3.0"
 	s := ownService(t, &ver)
@@ -594,43 +622,106 @@ func TestConsoleTargetsAndSignIn(t *testing.T) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
+	// The second node: its own certificate, its own SSO. The core lists both nodes.
+	var tickets []map[string]string
+	nodeB := peerNode(t, &tickets)
+	fpB := Fingerprint(nodeB.Certificate().Raw)
+	core.mu.Lock()
+	core.peers = []map[string]string{
+		{"letter": "a", "name": "core-a", "url": core.srv.URL, "fingerprint": Fingerprint(core.srv.Certificate().Raw)},
+		{"letter": "b", "name": "core-b", "url": nodeB.URL, "fingerprint": strings.ToLower(fpB)},
+	}
+	core.mu.Unlock()
+	for _, q := range []string{`UPDATE nodes SET mgmt_address = '127.0.0.1' WHERE pair_id = (SELECT id FROM pairs WHERE kind = 'core')`,
+		`UPDATE clusters SET core_alt_url = '` + nodeB.URL + `'`} {
+		if _, err := s.o.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.cur.altURL = nodeB.URL
 	if _, err := s.Own(ctx, OwnRequest{Product: "core", Code: core.code()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.o.DB.ExecContext(ctx, `UPDATE nodes SET mgmt_address = '127.0.0.1' WHERE pair_id = (SELECT id FROM pairs WHERE kind = 'core') AND letter = 'a'`); err != nil {
-		t.Fatal(err)
+	// The claim learned the other node, and stored its pin as the second core node.
+	if core.nodesCalls == 0 {
+		t.Fatal("the node list was not read after the claim")
 	}
-	// The core's adopted node is known; its active node is the one a path without a letter means.
+	var altPin string
+	if err := s.o.DB.QueryRowContext(ctx, `SELECT core_alt_pin FROM clusters`).Scan(&altPin); err != nil || altPin != fpB {
+		t.Fatalf("core_alt_pin %q %v", altPin, err)
+	}
+	if v := mustView(t, s); !v.Core.Nodes[1].Pinned || v.Core.Waiting {
+		t.Errorf("the second core node is not pinned: %+v", v.Core)
+	}
+	// The adopted node is known; the active node is the one a path without a letter means.
 	tg, err := s.ConsoleTarget(ctx, "core")
-	if err != nil || tg.Product != "core" || tg.Node != "a" || !tg.Known || tg.Base != core.srv.URL || tg.Pin != Fingerprint(core.srv.Certificate().Raw) {
+	if err != nil || tg.Node != "a" || !tg.Known || tg.Base != core.srv.URL || tg.Pin != Fingerprint(core.srv.Certificate().Raw) {
 		t.Fatalf("core target %+v %v", tg, err)
 	}
 	tk, err := s.ConsoleSignIn(ctx, tg, ConsoleUser{Name: "ana", DisplayName: "Ana", Roles: []string{"admin"}}, "")
 	if err != nil || tk.Path != "/sso?ticket=t1" || tk.Base != core.srv.URL {
 		t.Fatalf("ticket %+v %v", tk, err)
 	}
-	if b := core.ssoBodies[0]; b["user"] != "ana" || b["role"] != "admin" || b["node"] != "a" || b["return_to"] != "/" {
-		t.Errorf("sso body %+v", b)
+	if b := core.ssoBodies[0]; b["user"] != "ana" || b["role"] != "admin" || b["return_to"] != "/" || b["node"] != "" {
+		t.Errorf("sso body %+v (the node call takes no node)", b)
 	}
-	// The other core node's certificate is not pinned: unknown until the core vouches for it.
-	tb, _ := s.ConsoleTarget(ctx, "core-b")
-	if tb.Known {
-		t.Fatalf("core-b is known: %+v", tb)
+	// Node B: pinned from the list, and its own /owner/sso is called directly.
+	tb, err := s.ConsoleTarget(ctx, "core-b")
+	if err != nil || !tb.Known || tb.Base != nodeB.URL || tb.Pin != fpB {
+		t.Fatalf("core-b %+v %v", tb, err)
 	}
-	if _, err := s.ConsoleSignIn(ctx, tb, ConsoleUser{Name: "ana"}, ""); err == nil {
-		t.Error("signed in to an unpinned node that nobody vouched for")
+	tk, err = s.ConsoleSignIn(ctx, tb, ConsoleUser{Name: "ana", Roles: []string{"operator"}}, "")
+	if err != nil || tk.Base != nodeB.URL || tk.Pin != fpB || tk.Path != "/sso?ticket=nodeB" || len(tickets) != 1 || tickets[0]["role"] != "operator" {
+		t.Fatalf("node b ticket %+v %v %v", tk, err, tickets)
 	}
-	other := otherServer(t) // distinct certificate; the pair's second node
-	fp := Fingerprint(other.Certificate().Raw)
+	if len(core.ssoBodies) != 1 {
+		t.Error("node B's ticket was asked of node A")
+	}
+	// A node outside the pair's addresses in the list is refused.
 	core.mu.Lock()
-	core.vouch = &struct{ Name, URL, Fingerprint string }{"core-b", "https://127.0.0.1:1", fp}
+	core.peers[1]["url"] = "https://198.51.100.99:8443"
 	core.mu.Unlock()
-	// A node outside the pair's addresses is refused, whatever the product says.
+	s.ConsoleForget(tb)
+	s.mu.Lock()
+	delete(s.learned, "core-b")
+	s.mu.Unlock()
+	if tb, _ = s.ConsoleTarget(ctx, "core-b"); tb.Base == "https://198.51.100.99:8443" {
+		t.Error("a node outside the pair was accepted")
+	}
+}
+
+// A pin the user confirmed is never replaced by what the product lists.
+func TestConfirmedPeerPinIsKept(t *testing.T) {
+	ver := "v0.3.0"
+	s := ownService(t, &ver)
+	ctx := context.Background()
+	core := newOwnedNode(t, ownerclaim.EasyOpen5GS, true)
+	adoptNode(t, s, core)
+	var tickets []map[string]string
+	nodeB := peerNode(t, &tickets)
+	other := otherServer(t)
+	confirmed := Fingerprint(other.Certificate().Raw)
+	listed := Fingerprint(nodeB.Certificate().Raw)
+	for _, q := range []string{`UPDATE nodes SET mgmt_address = '127.0.0.1' WHERE pair_id = (SELECT id FROM pairs WHERE kind = 'core')`,
+		`UPDATE clusters SET core_alt_url = '` + nodeB.URL + `', core_alt_pin = '` + confirmed + `'`} {
+		if _, err := s.o.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.cur.altURL, s.cur.altPin = nodeB.URL, confirmed
 	core.mu.Lock()
-	core.vouch.URL = "https://198.51.100.99:8443"
+	core.peers = []map[string]string{{"letter": "b", "name": "core-b", "url": nodeB.URL, "fingerprint": listed}}
 	core.mu.Unlock()
-	if _, err := s.ConsoleSignIn(ctx, tb, ConsoleUser{Name: "ana"}, ""); err == nil || !strings.Contains(err.Error(), "not one of the pair's addresses") {
-		t.Errorf("a node outside the pair: %v", err)
+	if _, err := s.Own(ctx, OwnRequest{Product: "core", Code: core.code()}); err != nil {
+		t.Fatal(err)
+	}
+	var pin string
+	_ = s.o.DB.QueryRowContext(ctx, `SELECT core_alt_pin FROM clusters`).Scan(&pin)
+	if pin != confirmed {
+		t.Fatalf("the confirmed pin was replaced: %q", pin)
+	}
+	if n := stateOf(t, s, "core").PeerNote; !strings.Contains(n, "keeps the confirmed pin") || !strings.Contains(n, listed) {
+		t.Errorf("mismatch not reported: %q", n)
 	}
 }
 
