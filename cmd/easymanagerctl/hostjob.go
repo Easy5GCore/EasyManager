@@ -23,7 +23,10 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
+
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/oshost"
 	"github.com/Easy5GCore/EasyManager/internal/selfupgrade"
 )
 
@@ -37,7 +40,9 @@ func hostjobEnv(cfg appconfig.Config) *selfupgrade.Env {
 		c.Stdin = stdin
 		return c.CombinedOutput()
 	}
+	osEnv := oshost.ProductionEnv(cfg.StateDir, hostjobConfigPath(), cfg.HTTP.Listen, hanode.Path)
 	return &selfupgrade.Env{StateDir: cfg.StateDir + "/upgrade", Releases: cfg.StateDir + "/releases", Database: cfg.Database.Name, Exec: exe,
+		Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) },
 		Health: func(ctx context.Context) error {
 			host, port, err := net.SplitHostPort(cfg.HTTP.Listen)
 			if err != nil {
@@ -100,4 +105,12 @@ func hostjobCmd(cfgPath string, args []string) error {
 		return fmt.Errorf("hostjob exited %d", code)
 	}
 	return nil
+}
+
+// hostjobConfigPath is the configuration file the helper edits for cfg.settings and the management change.
+func hostjobConfigPath() string {
+	if p := os.Getenv("EASYMANAGER_CONFIG"); p != "" {
+		return p
+	}
+	return appconfig.DefaultPath
 }

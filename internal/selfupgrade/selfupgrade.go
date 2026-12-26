@@ -87,6 +87,8 @@ type Env struct {
 	// HealthTimeout bounds the wait after the install (default 3 minutes); Poll its interval (default 2 s).
 	HealthTimeout, Poll time.Duration
 	Sleep               func(time.Duration)
+	// Extend adds more kinds to the registry (EasyManager's OS settings, internal/oshost): one job directory, one root helper.
+	Extend func(*hostjob.Registry)
 }
 
 func (e *Env) bins() []string {
@@ -141,6 +143,9 @@ func (e *Env) Registry() *hostjob.Registry {
 		Lock: "release.install", Timeout: 40 * time.Minute, Detach: true})
 	r.MustRegister(hostjob.Kind{Name: KindRollback, Validate: hostjob.Typed[RollbackArgs, *RollbackArgs](), Run: e.runRollback, Settle: e.settleRollback,
 		Lock: "release.install", Timeout: 20 * time.Minute, Detach: true})
+	if e.Extend != nil {
+		e.Extend(r)
+	}
 	return r
 }
 

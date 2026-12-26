@@ -1,0 +1,4 @@
+apt-mark hold mariadb-server
+apt-mark hold frr
+apt-get update
+apt-get -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade

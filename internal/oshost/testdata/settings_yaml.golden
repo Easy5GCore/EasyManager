@@ -1,0 +1,5 @@
+http:
+  listen: 192.0.2.10:8443
+  tls_cert: /x
+log:
+  level: debug
