@@ -15,6 +15,16 @@ test("certificate changes are worded", () => {
   assert.deepEqual(describeSystemChange({ action: "other", target_id: "7" }), { what: "other", detail: "7" });
 });
 
-test("the groups cover the certificate", () => {
-  assert.deepEqual(systemHistoryGroups.map((g) => g.key), ["tls"]);
+test("the groups cover the network and the certificate", () => {
+  assert.deepEqual(systemHistoryGroups.map((g) => g.key), ["network", "tls"]);
+});
+
+test("network changes are worded", () => {
+  assert.deepEqual(
+    describeSystemChange({ action: "network.save", details: { mode: "l3", transit_interface: "ens19", transit_address: "198.51.100.2/24", service_address: "203.0.113.30/32" } }),
+    { what: "Saved the network settings", detail: "l3, ens19, 198.51.100.2/24, 203.0.113.30/32" },
+  );
+  assert.equal(describeSystemChange({ action: "network.apply", target_id: "ab12" }).what, "Applied the network (with an automatic revert)");
+  assert.equal(describeSystemChange({ action: "network.confirm" }).what, "Kept the applied network");
+  assert.equal(describeSystemChange({ action: "network.revert" }).what, "Reverted the network");
 });

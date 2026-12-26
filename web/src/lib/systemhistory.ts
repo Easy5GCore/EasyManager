@@ -9,7 +9,10 @@ export interface AuditGroup {
   actions: string[];
 }
 
-export const systemHistoryGroups: AuditGroup[] = [{ key: "tls", label: "Certificate", actions: ["tls."] }];
+export const systemHistoryGroups: AuditGroup[] = [
+  { key: "network", label: "Network", actions: ["network."] },
+  { key: "tls", label: "Certificate", actions: ["tls."] },
+];
 
 /** The audit record fields the history reads. */
 export interface AuditEntry {
@@ -34,6 +37,17 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
       };
     case "tls.upload":
       return { what: "Installed an uploaded certificate", detail: str(d.subject) };
+    case "network.save":
+      return {
+        what: "Saved the network settings",
+        detail: [str(d.mode), str(d.transit_interface), str(d.transit_address), str(d.service_address)].filter(Boolean).join(", "),
+      };
+    case "network.apply":
+      return { what: "Applied the network (with an automatic revert)", detail: str(r.target_id) };
+    case "network.confirm":
+      return { what: "Kept the applied network", detail: str(r.target_id) };
+    case "network.revert":
+      return { what: "Reverted the network", detail: str(r.target_id) };
     default:
       return { what: r.action, detail: str(r.target_id) };
   }
