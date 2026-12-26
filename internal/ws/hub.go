@@ -43,6 +43,8 @@ type Hub struct {
 	clients map[*client]struct{}
 	streams map[string]*stream // topic -> running on-demand stream
 	starter StreamStarter
+	// byPrefix are the starters of topic families ("status:epdg-"), tried before the general starter.
+	byPrefix map[string]StreamStarter
 }
 
 type stream struct {
@@ -64,6 +66,17 @@ func NewHub(log *slog.Logger) *Hub {
 
 // SetStreamStarter installs the on-demand stream factory.
 func (h *Hub) SetStreamStarter(s StreamStarter) { h.starter = s }
+
+// HandleTopics installs the on-demand stream factory of the topics that start with prefix. Each family is
+// independent: installing one never replaces another's (or the general starter).
+func (h *Hub) HandleTopics(prefix string, s StreamStarter) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.byPrefix == nil {
+		h.byPrefix = map[string]StreamStarter{}
+	}
+	h.byPrefix[prefix] = s
+}
 
 // Subscribers is how many clients are subscribed to topic now.
 func (h *Hub) Subscribers(topic string) int {
@@ -200,6 +213,11 @@ func (h *Hub) subscribe(c *client, topic string) {
 	}
 	c.topics[topic] = true
 	starter := h.starter
+	for p, s := range h.byPrefix {
+		if strings.HasPrefix(topic, p) {
+			starter = s
+		}
+	}
 	st, running := h.streams[topic]
 	if running {
 		st.refs++

@@ -20,11 +20,16 @@ import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, Pag
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 import { ownedLetters, type EpdgNode } from "@/lib/epdg";
 import { BackupsTab, CertsTab, HATab, LogsTab, NodePicker, OwnedOverview, ServicesTab, SettingsTab, UpgradeTab } from "@/components/console/EpdgOwned";
+import { ConfigTab, HealthTiles, DataPlaneTab, SessionsTab, SubscribersTab } from "@/components/console/EpdgViews";
 import { roleBadgeTone } from "@/components/cluster/NodeCards";
 
-export type EpdgTab = "overview" | "settings" | "services" | "logs" | "backups" | "ha" | "certs" | "upgrade" | "pair" | "wifi";
+export type EpdgTab = "overview" | "subscribers" | "sessions" | "dataplane" | "config" | "settings" | "services" | "logs" | "backups" | "ha" | "certs" | "upgrade" | "pair" | "wifi";
 export const EPDG_TABS: { value: EpdgTab; label: string; owned?: boolean }[] = [
   { value: "overview", label: "Overview" },
+  { value: "subscribers", label: "Subscribers", owned: true },
+  { value: "sessions", label: "Sessions", owned: true },
+  { value: "dataplane", label: "Data Plane", owned: true },
+  { value: "config", label: "Configuration", owned: true },
   { value: "settings", label: "Settings", owned: true },
   { value: "services", label: "Services", owned: true },
   { value: "logs", label: "Logs", owned: true },
@@ -78,6 +83,7 @@ export function EpdgPage() {
       {v?.adopted && tab === "overview" && <Overview v={v} />}
       {tab === "overview" && nodes.length > 0 && (
         <div className="mt-4 space-y-4">
+          <HealthTiles />
           {nodes.map((n) => (
             <OwnedOverview key={n} node={n} />
           ))}
@@ -92,8 +98,12 @@ export function EpdgPage() {
           <NeedOwner what="an ePDG node" />
         ) : (
           <>
-            <NodePicker nodes={nodes} value={node} onChange={setPick} />
+            {!["subscribers", "sessions", "dataplane", "config"].includes(tab) && <NodePicker nodes={nodes} value={node} onChange={setPick} />}
             {own?.state === "partly_owned" && <Callout tone="warn" className="mb-3" title="Partly Owned">EasyManager owns node {nodes[0].toUpperCase()} only. Claim the other node on Adopt and Own to manage the whole pair.</Callout>}
+            {tab === "subscribers" && <SubscribersTab />}
+            {tab === "sessions" && <SessionsTab />}
+            {tab === "dataplane" && <DataPlaneTab />}
+            {tab === "config" && <ConfigTab nodes={nodes} />}
             {tab === "settings" && <SettingsTab node={node} />}
             {tab === "services" && <ServicesTab node={node} />}
             {tab === "logs" && <LogsTab node={node} />}
