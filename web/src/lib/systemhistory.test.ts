@@ -15,8 +15,8 @@ test("certificate changes are worded", () => {
   assert.deepEqual(describeSystemChange({ action: "other", target_id: "7" }), { what: "other", detail: "7" });
 });
 
-test("the groups cover the network and the certificate", () => {
-  assert.deepEqual(systemHistoryGroups.map((g) => g.key), ["network", "tls"]);
+test("the groups cover the network, the pair and the certificate", () => {
+  assert.deepEqual(systemHistoryGroups.map((g) => g.key), ["network", "ha", "tls"]);
 });
 
 test("network changes are worded", () => {
@@ -27,4 +27,11 @@ test("network changes are worded", () => {
   assert.equal(describeSystemChange({ action: "network.apply", target_id: "ab12" }).what, "Applied the network (with an automatic revert)");
   assert.equal(describeSystemChange({ action: "network.confirm" }).what, "Kept the applied network");
   assert.equal(describeSystemChange({ action: "network.revert" }).what, "Reverted the network");
+});
+
+test("the pair's changes are worded", () => {
+  assert.equal(describeSystemChange({ action: "ha.switchover", details: { accepted: true, reason: "handing over" } }).what, "Switched over: the standby takes over");
+  assert.equal(describeSystemChange({ action: "ha.switchover", details: { accepted: false, reason: "not caught up" } }).detail, "not caught up");
+  assert.equal(describeSystemChange({ action: "ha.maintenance", details: { on: true } }).what, "Turned maintenance mode on");
+  assert.equal(describeSystemChange({ action: "ha.pair", details: { peer: "192.0.2.21", peer_transit: "198.51.100.3" } }).detail, "192.0.2.21, 198.51.100.3");
 });

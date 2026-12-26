@@ -5,8 +5,8 @@
 
 /* ---------- System ---------- */
 
-export type SystemTab = 'host' | 'network' | 'tls' | 'about'
-export const SYSTEM_TABS: SystemTab[] = ['host', 'network', 'tls', 'about']
+export type SystemTab = 'host' | 'network' | 'ha' | 'tls' | 'about'
+export const SYSTEM_TABS: SystemTab[] = ['host', 'network', 'ha', 'tls', 'about']
 
 /** validateSystemSearch keeps a known tab (/system?tab=tls), so docs and other pages can link to it. */
 export function validateSystemSearch(s: Record<string, unknown>): {

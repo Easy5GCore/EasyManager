@@ -62,6 +62,7 @@ type HADefaults struct {
 	Hostname   string `json:"hostname"`
 	Management string `json:"management,omitempty" required:"false"`
 	Transit    string `json:"transit,omitempty" required:"false"`
+	TransitNet string `json:"transit_network,omitempty" required:"false" doc:"The transit network (both nodes sit on it), like 198.51.100.0/24"`
 	Service    string `json:"service,omitempty" required:"false" doc:"The service /32 that floats"`
 	Link       string `json:"link" doc:"This node's suggested pair-link address"`
 	PeerLink   string `json:"peer_link" doc:"The new node's suggested pair-link address"`
@@ -308,7 +309,7 @@ func mergeDefaults(base, over HADefaults) HADefaults {
 	if over.Hostname != "" {
 		base.Hostname = over.Hostname
 	}
-	base.Management, base.Transit, base.Service, base.Upstream, base.L3 = over.Management, over.Transit, over.Service, over.Upstream, over.L3
+	base.Management, base.Transit, base.TransitNet, base.Service, base.Upstream, base.L3 = over.Management, over.Transit, over.TransitNet, over.Service, over.Upstream, over.L3
 	if over.WebPort != 0 {
 		base.WebPort = over.WebPort
 	}
@@ -344,6 +345,7 @@ func (s *Server) haDefaults(ctx context.Context) HADefaults {
 	d.L3 = true
 	if p, err := netip.ParsePrefix(n.Transit.Address); err == nil {
 		d.Transit = p.Addr().String()
+		d.TransitNet = p.Masked().String()
 	}
 	if p, err := netip.ParsePrefix(n.ServiceAddress); err == nil {
 		d.Service = p.Addr().String()

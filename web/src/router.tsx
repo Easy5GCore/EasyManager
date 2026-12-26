@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createRootRoute,
   createRoute,
@@ -12,6 +13,7 @@ import { Spinner } from "@/components/ui";
 import { fetchMe, meKey } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { LoginPage } from "@/routes/login";
+import { StandbyPage, useRole } from "@/routes/standby";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { validateClusterSearch, validateEpdgSearch, validateSystemSearch } from "@/lib/routesearch";
@@ -51,8 +53,27 @@ const ApiOperationPage = lazy(() =>
   import("@/routes/api-docs").then((m) => ({ default: m.ApiOperationPage })),
 );
 
+/**
+ * RootGate shows the standby page on the standby node of a pair (its API
+ * answers only the pair's status) and the app everywhere else. When the role
+ * changes, everything fetched under the old one is fetched again.
+ */
+function RootGate() {
+  const qc = useQueryClient();
+  const role = useRole();
+  const standby = role.data?.paired === true && role.data.role !== "active" && role.data.role !== "single";
+  const was = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const r = role.data?.role;
+    if (was.current !== undefined && r !== was.current) void qc.invalidateQueries();
+    was.current = r;
+  }, [role.data?.role, qc]);
+  if (standby && role.data) return <StandbyPage role={role.data.role} peer={role.data.peer_management} />;
+  return <Outlet />;
+}
+
 export function makeRouter(qc: QueryClient) {
-  const root = createRootRoute({ component: () => <Outlet /> });
+  const root = createRootRoute({ component: RootGate });
 
   const login = createRoute({
     getParentRoute: () => root,

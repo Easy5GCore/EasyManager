@@ -11,6 +11,7 @@ export interface AuditGroup {
 
 export const systemHistoryGroups: AuditGroup[] = [
   { key: "network", label: "Network", actions: ["network."] },
+  { key: "ha", label: "High Availability", actions: ["ha."] },
   { key: "tls", label: "Certificate", actions: ["tls."] },
 ];
 
@@ -37,6 +38,20 @@ export function describeSystemChange(r: AuditEntry): { what: string; detail: str
       };
     case "tls.upload":
       return { what: "Installed an uploaded certificate", detail: str(d.subject) };
+    case "ha.pair":
+      return { what: "Started adding the second node", detail: [str(d.peer), str(d.peer_transit)].filter(Boolean).join(", ") };
+    case "ha.join":
+      return { what: "Joined this node to a pair as the second node", detail: str(d.peer) };
+    case "ha.join_code":
+      return { what: "Made a join code", detail: "" };
+    case "ha.join_code_revoke":
+      return { what: "Revoked the join code", detail: "" };
+    case "ha.switchover":
+      return { what: d.accepted === true ? "Switched over: the standby takes over" : "Switchover refused", detail: str(d.reason) };
+    case "ha.maintenance":
+      return { what: d.on === true ? "Turned maintenance mode on" : "Turned maintenance mode off", detail: "" };
+    case "ha.leave":
+      return { what: "Left the pair", detail: d.force === true ? "forced" : "" };
     case "network.save":
       return {
         what: "Saved the network settings",
