@@ -15,6 +15,7 @@
 
 [Install](docs/guides/installation.md) ·
 [Adopt a cluster](docs/guides/adopt-a-cluster.md) ·
+[L3 network](docs/guides/network.md) ·
 [Built-in docs](web/src/docs/README.md)
 
 </div>

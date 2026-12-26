@@ -41,6 +41,8 @@ Commands:
   user disable-mfa USER           remove two-factor sign-in (authenticator app and passkeys)
   audit verify                    verify the audit log hash chain
   kek generate                    print a new random key-encryption key (hex)
+  network render|apply|status|confirm|revert|process
+                                  EasyManager's own L3 network (root helper; see "network" for its options)
 `
 
 func main() {
@@ -73,6 +75,8 @@ func run(cfgPath string, args []string) error {
 		}
 		fmt.Println(k)
 		return nil
+	case "network":
+		return networkCmd(cfgPath, args[1:])
 	}
 
 	cfg, err := appconfig.Load(cfgPath)

@@ -27,6 +27,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/console"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
+	"github.com/Easy5GCore/EasyManager/internal/netcfg"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 	"github.com/Easy5GCore/EasyManager/internal/version"
@@ -72,6 +73,12 @@ type Deps struct {
 	// Fleet is the cluster EasyManager holds: adoption, the stored model
 	// and the live view (nil: the /cluster operations answer 503).
 	Fleet *fleet.Service
+	// Network is the exchange directory with the root network helper (nil: the
+	// /system/network operations answer 503); NetExec reads the live state
+	// (nil: the real ip and vtysh); Now is the clock (nil: the wall clock).
+	Network *netcfg.Store
+	NetExec netcfg.Exec
+	Now     func() time.Time
 	// Console proxies the products' own web UIs under /p/ (nil: not mounted).
 	Console *console.Proxy
 	Log     *slog.Logger
@@ -258,6 +265,7 @@ func (s *Server) handler() http.Handler {
 		s.registerUsers()
 		s.registerSystem()
 		s.registerTLS()
+		s.registerNetwork()
 		s.registerJobs()
 		s.registerHistory()
 		s.registerServiceAccounts()

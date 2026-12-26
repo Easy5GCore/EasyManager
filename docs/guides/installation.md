@@ -57,13 +57,14 @@ sudo ./install.sh
 | `--port PORT` | The GUI's port (default 8443). |
 | `--yes` | Don't ask for confirmation. |
 | `--force-os` | Install on another Ubuntu release (unsupported). |
+| `--l3 --transit-if IF --transit CIDR --gateway IP --service IP/32` | Also give EasyManager its own routed (L3) network: see [network.md](network.md). Optional: `--mtu N`, `--service-networks LIST` (default: the /24 of the service address), `--ospf-area AREA`. Applied without the confirm window. Without `--l3` an existing host's network is not touched. |
 
 The installer:
 
 1. checks the host and picks the GUI's address;
 2. sets the OS update policy: security updates install by themselves, but needrestart only lists
    the services to restart and unattended-upgrades never reboots;
-3. installs MariaDB and chrony from the Ubuntu archive, and makes `systemd-coredump` record crashes
+3. installs MariaDB, chrony and FRR (OSPF only; it has no configuration until the L3 network is applied) from the Ubuntu archive, and makes `systemd-coredump` record crashes
    within size caps;
 4. creates the `easymanager` system user, installs `/usr/bin/easymanager-api` and
    `/usr/bin/easymanagerctl`, writes `/etc/easymanager/easymanager.yaml`, and seals a new

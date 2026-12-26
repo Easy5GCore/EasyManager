@@ -6,6 +6,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { NetworkTab } from "@/components/system/NetworkTab";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { describeSystemChange, systemHistoryGroups } from "@/lib/systemhistory";
@@ -367,11 +368,11 @@ export function SystemPage() {
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
         title="System"
-        description="The EasyManager host: its facts, the GUI's certificate and the software versions."
+        description="The EasyManager host: its facts, its network, the GUI's certificate and the software versions."
         actions={
           <AuditHistoryButton
             title="System History"
-            description="Every change made on this page, newest first, from the audit log: who issued or uploaded the GUI's certificate. These settings keep no earlier versions, so there is nothing to roll back to here; change them again on their tab."
+            description="Every change made on this page, newest first, from the audit log: who saved, applied, kept or reverted the network, and who issued or uploaded the GUI's certificate. These settings keep no earlier versions, so there is nothing to roll back to here; change them again on their tab."
             groups={systemHistoryGroups}
             initial={tab}
             describe={describeSystemChange}
@@ -384,12 +385,14 @@ export function SystemPage() {
           onChange={setTab}
           options={[
             { value: "host", label: "Host" },
+            { value: "network", label: "Network" },
             { value: "tls", label: "Certificate" },
             { value: "about", label: "About" },
           ]}
         />
       </div>
       {tab === "host" && <HostTab />}
+      {tab === "network" && <NetworkTab write={write} />}
       {tab === "tls" && <TLSTab write={write} />}
       {tab === "about" && <AboutTab />}
     </Page>

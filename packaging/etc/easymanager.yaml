@@ -23,3 +23,14 @@ secrets:
 log:
   level: info
   json: true
+
+network:
+  # management-only: EasyManager reaches the cluster over its management
+  # network. l3: it also has its own routed network (a transit NIC in OSPF and a
+  # service /32). Set up with "install.sh --l3 ..." or in System > Network.
+  mode: management-only
+  # Only for l3:
+  #   transit: {interface: ens19, address: 198.51.100.2/24, gateway: 198.51.100.1, mtu: 0}
+  #   service_address: 203.0.113.30/32
+  #   service_networks: [203.0.113.0/24]
+  #   ospf: {area: 0.0.0.0}

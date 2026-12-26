@@ -2600,6 +2600,261 @@
         ],
         "type": "object"
       },
+      "Neighbor": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "198.51.100.1"
+            ],
+            "type": "string"
+          },
+          "full": {
+            "description": "The adjacency is Full (or 2-Way with a router that is not a DR or BDR)",
+            "type": "boolean"
+          },
+          "interface": {
+            "examples": [
+              "ens19"
+            ],
+            "type": "string"
+          },
+          "role": {
+            "examples": [
+              "DR"
+            ],
+            "type": "string"
+          },
+          "router_id": {
+            "examples": [
+              "192.0.2.1"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "The adjacency state (Full, 2-Way, Init ...); the role (DR, Backup, DROther) is dropped",
+            "examples": [
+              "Full"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "router_id",
+          "address",
+          "interface",
+          "state",
+          "full"
+        ],
+        "type": "object"
+      },
+      "Network": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Network.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "ospf": {
+            "$ref": "#/components/schemas/NetworkOSPF"
+          },
+          "service_address": {
+            "type": "string"
+          },
+          "service_networks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transit": {
+            "$ref": "#/components/schemas/NetworkTransit"
+          }
+        },
+        "required": [
+          "mode",
+          "transit",
+          "service_address",
+          "service_networks",
+          "ospf"
+        ],
+        "type": "object"
+      },
+      "NetworkInterface": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "description": "IPv4 and IPv6 addresses in CIDR form",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "management": {
+            "description": "The web UI is served on this interface: it cannot be the transit",
+            "type": "boolean"
+          },
+          "name": {
+            "examples": [
+              "ens19"
+            ],
+            "type": "string"
+          },
+          "up": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "up",
+          "addresses",
+          "management"
+        ],
+        "type": "object"
+      },
+      "NetworkOSPF": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "area"
+        ],
+        "type": "object"
+      },
+      "NetworkRequestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkRequestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The request id: the result carries it in last.id once the helper has run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "NetworkTransit": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string"
+          },
+          "mtu": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "interface",
+          "address",
+          "gateway",
+          "mtu"
+        ],
+        "type": "object"
+      },
+      "NetworkView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/NetworkView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "applied": {
+            "$ref": "#/components/schemas/Network",
+            "description": "The settings in effect on the host; absent until a network was applied"
+          },
+          "confirm_seconds": {
+            "description": "How long an applied change waits for Confirm",
+            "format": "int64",
+            "type": "integer"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkInterface"
+            },
+            "type": "array"
+          },
+          "last": {
+            "$ref": "#/components/schemas/Result",
+            "description": "The helper's last action and its outcome"
+          },
+          "live": {
+            "$ref": "#/components/schemas/Status",
+            "description": "The live state read now: the transit interface, svc0 and OSPF"
+          },
+          "management": {
+            "description": "The management prefixes: the service address and networks must stay outside them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/Pending",
+            "description": "An applied change waiting for Confirm; at the deadline the previous network is restored on its own"
+          },
+          "seconds_left": {
+            "description": "Seconds until the automatic revert (0: none waits)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Network",
+            "description": "The settings as saved (what Apply uses)"
+          },
+          "unapplied": {
+            "description": "The saved settings differ from the applied ones: press Apply",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "A request is queued for the helper and it has not started yet (is the helper's path unit installed?)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "settings",
+          "unapplied",
+          "live",
+          "seconds_left",
+          "waiting",
+          "confirm_seconds",
+          "interfaces",
+          "management"
+        ],
+        "type": "object"
+      },
       "OpenRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2931,6 +3186,23 @@
         ],
         "type": "object"
       },
+      "Pending": {
+        "additionalProperties": false,
+        "properties": {
+          "deadline": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "deadline"
+        ],
+        "type": "object"
+      },
       "PermOut": {
         "additionalProperties": false,
         "properties": {
@@ -3190,6 +3462,55 @@
         ],
         "type": "object"
       },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kept": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "at",
+          "ok",
+          "status",
+          "changed",
+          "kept"
+        ],
+        "type": "object"
+      },
       "Role": {
         "additionalProperties": false,
         "properties": {
@@ -3337,6 +3658,37 @@
           "id",
           "token",
           "prefix"
+        ],
+        "type": "object"
+      },
+      "Route": {
+        "additionalProperties": false,
+        "properties": {
+          "installed": {
+            "type": "boolean"
+          },
+          "interface": {
+            "examples": [
+              "ens19"
+            ],
+            "type": "string"
+          },
+          "nexthop": {
+            "examples": [
+              "198.51.100.1"
+            ],
+            "type": "string"
+          },
+          "prefix": {
+            "examples": [
+              "203.0.113.31/32"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "prefix",
+          "installed"
         ],
         "type": "object"
       },
@@ -3810,6 +4162,75 @@
           "files_unchanged",
           "databases",
           "warnings",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "Status": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "neighbors": {
+            "items": {
+              "$ref": "#/components/schemas/Neighbor"
+            },
+            "type": "array"
+          },
+          "ospf_running": {
+            "type": "boolean"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/Route"
+            },
+            "type": "array"
+          },
+          "service_announced": {
+            "type": "boolean"
+          },
+          "service_on_host": {
+            "type": "boolean"
+          },
+          "transit_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transit_mtu": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "transit_present": {
+            "type": "boolean"
+          },
+          "transit_up": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "mode",
+          "transit_present",
+          "transit_up",
+          "transit_addresses",
+          "service_on_host",
+          "service_announced",
+          "ospf_running",
+          "neighbors",
+          "routes",
           "errors"
         ],
         "type": "object"
@@ -6718,6 +7139,179 @@
           "system"
         ],
         "x-permission": "system.read"
+      }
+    },
+    "/system/network": {
+      "get": {
+        "description": "EasyManager is on its management network only, or on the cluster's routed (L3) transit network: a transit address, a service /32 announced into OSPF and policy routing. The live state is read now (ip, vtysh): the transit interface, the OSPF neighbours (Full is good), whether the service /32 is announced and the routes learned.",
+        "operationId": "getNetwork",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "EasyManager's network: the settings, the live state and the last apply",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "Saves the settings after checking them against this host: the service address and the service networks must stay outside the management and transit networks, the gateway inside the transit network, and the transit interface must exist.",
+        "operationId": "putNetwork",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Network"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Validate and save the network settings (nothing changes on the host until Apply)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/network/apply": {
+      "post": {
+        "description": "Queues the apply for the root helper: it writes the systemd-networkd and FRR files, restarts only what changed and arms an automatic revert. Unless Confirm comes within the confirm window (120 s) the previous files are restored. A change to the transit can cut off the browser: then nothing confirms and the host returns to its previous network on its own.",
+        "operationId": "applyNetwork",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRequestResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Apply the saved settings on the host (the root helper), with an automatic revert",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/network/confirm": {
+      "post": {
+        "description": "Queues the confirm for the root helper.",
+        "operationId": "confirmNetwork",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRequestResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Keep the applied change (cancels the automatic revert)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/network/revert": {
+      "post": {
+        "description": "Queues the revert for the root helper; it restores the files the last apply changed.",
+        "operationId": "revertNetwork",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkRequestResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore the network as it was before the last apply",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
       }
     },
     "/system/tls": {

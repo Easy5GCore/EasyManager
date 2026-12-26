@@ -39,8 +39,8 @@ func TestInstallEnd(t *testing.T) {
 	if !strings.Contains(string(out), "SECRET-TOKEN-VALUE") {
 		t.Errorf("the token is not printed:\n%s", out)
 	}
-	// Nothing of the other products' installers is left.
-	for _, gone := range []string{"bind", "frr", "observability", "HA_NODE", "easydns"} {
+	// Nothing of the other products' installers is left (FRR is EasyManager's own: it carries the L3 network).
+	for _, gone := range []string{"bind", "observability", "HA_NODE", "easydns"} {
 		if bytes.Contains(bytes.ToLower(b), []byte(strings.ToLower(gone))) {
 			t.Errorf("install.sh mentions %s", gone)
 		}

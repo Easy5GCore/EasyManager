@@ -32,6 +32,9 @@ type Config struct {
 	Auth Auth `yaml:"auth"`
 	// Owner configures how EasyManager presents itself to the products it owns.
 	Owner Owner `yaml:"owner"`
+	// Network is EasyManager's own routed (L3) network: the transit interface,
+	// the service /32 and OSPF. Applied by the root helper (easymanagerctl network).
+	Network Network `yaml:"network"`
 	// StateDir holds runtime state (snapshots, drafts cache).
 	StateDir string `yaml:"state_dir"`
 	// WebDir, if set, serves the UI from disk instead of the embedded build.
@@ -52,6 +55,45 @@ type Owner struct {
 	// EasyManager has its own routed network.
 	Transit string `yaml:"transit"`
 	Address string `yaml:"address"`
+}
+
+// Network modes.
+const (
+	// NetworkL3 puts EasyManager on the cluster's routed transit network: a
+	// transit address, a service /32 announced into OSPF, policy routing.
+	NetworkL3 = "l3"
+	// NetworkManagementOnly leaves EasyManager on its management network only.
+	NetworkManagementOnly = "management-only"
+)
+
+// Network is EasyManager's network: management-only, or L3 on the transit.
+type Network struct {
+	// Mode is l3 or management-only (the default).
+	Mode string `yaml:"mode" json:"mode"`
+	// Transit is the OSPF transit NIC.
+	Transit NetworkTransit `yaml:"transit" json:"transit"`
+	// ServiceAddress is EasyManager's service /32 (IPv4, on the svc0 dummy).
+	ServiceAddress string `yaml:"service_address" json:"service_address"`
+	// ServiceNetworks are the networks whose /32s are imported from OSPF.
+	ServiceNetworks []string `yaml:"service_networks" json:"service_networks"`
+	// OSPF settings.
+	OSPF NetworkOSPF `yaml:"ospf" json:"ospf"`
+}
+
+// NetworkTransit is the transit interface.
+type NetworkTransit struct {
+	Interface string `yaml:"interface" json:"interface"`
+	// Address is the transit address in CIDR form (198.51.100.2/24).
+	Address string `yaml:"address" json:"address"`
+	// Gateway is the transit network's router, the default route of table 200.
+	Gateway string `yaml:"gateway" json:"gateway"`
+	// MTU is the interface MTU; 0 leaves it as it is.
+	MTU int `yaml:"mtu" json:"mtu"`
+}
+
+// NetworkOSPF is the OSPF area (default 0.0.0.0).
+type NetworkOSPF struct {
+	Area string `yaml:"area" json:"area"`
 }
 
 // HTTP listener settings. Listen must be an explicit address: EasyManager never
@@ -112,6 +154,7 @@ func Defaults() Config {
 			LockoutFor:      15 * time.Minute,
 			CookieSecure:    true,
 		},
+		Network:  Network{Mode: NetworkManagementOnly, OSPF: NetworkOSPF{Area: "0.0.0.0"}},
 		StateDir: "/var/lib/easymanager",
 	}
 }
@@ -184,6 +227,9 @@ func (c Config) Validate() error {
 	}
 	if c.Database.Socket == "" && c.Database.Address == "" {
 		errs = append(errs, errors.New("database.socket or database.address is required"))
+	}
+	if err := c.Network.Validate(nil); err != nil {
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
