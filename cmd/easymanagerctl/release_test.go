@@ -18,7 +18,7 @@ import (
 
 // make dist writes release.json, a key signs it, and the release store accepts exactly that tarball.
 func TestManifestAndSignatureAreWhatTheStoreAccepts(t *testing.T) {
-	dir := t.TempDir()
+	dir := relTempDir(t)
 	tree := filepath.Join(dir, "tree")
 	for n, c := range map[string]string{"install.sh": "#!/bin/sh\n", "VERSION": "0.9.0\n", "bin/easymanager-api": "x"} {
 		p := filepath.Join(tree, n)

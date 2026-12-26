@@ -21,7 +21,7 @@ import (
 
 func relServer(t *testing.T) (http.Handler, *Server, *[]audit.Entry) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := relTempDir(t)
 	st := &relstore.Store{Root: dir + "/releases", KeysDir: dir + "/keys"}
 	env := &selfupgrade.Env{StateDir: dir + "/upgrade", Releases: st.Root}
 	svc := selfupgrade.NewService(env, hostjobtest.NewMemFS(), "/hostjobs", "1.0.0")

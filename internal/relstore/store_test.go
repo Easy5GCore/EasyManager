@@ -18,7 +18,7 @@ import (
 func newStore(t *testing.T) (*Store, ed25519.PrivateKey) {
 	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	dir := t.TempDir()
+	dir := relTempDir(t)
 	keys := filepath.Join(dir, "keys")
 	if err := relstoretest.WriteKey(keys, "org", pub); err != nil {
 		t.Fatal(err)
