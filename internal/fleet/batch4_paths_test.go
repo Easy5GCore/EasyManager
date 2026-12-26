@@ -16,8 +16,8 @@ func TestBatch4OSPathsAreForwarded(t *testing.T) {
 		{"GET", "/system/storage"}, {"POST", "/system/storage/grow"}, {"GET", "/system/swap"}, {"PUT", "/system/swap"}, {"GET", "/system/sysctl"}, {"PUT", "/system/sysctl"},
 		{"GET", "/system/access"}, {"PUT", "/system/access"}, {"GET", "/system/firewall"}, {"PUT", "/system/firewall"},
 		{"GET", "/system/network/management"}, {"PUT", "/system/network/management"},
-		{"GET", "/system/hostjobs"}, {"GET", "/system/hostjobs/01ARZ3NDEKTSV4RRFFQ69G5FAV"}, {"POST", "/system/hostjobs/01ARZ3NDEKTSV4RRFFQ69G5FAV/confirm"},
-		{"POST", "/system/hostjobs/01ARZ3NDEKTSV4RRFFQ69G5FAV/revert"}, {"GET", "/logs"}, {"GET", "/logs/destinations"}, {"PUT", "/logs/destinations"},
+		{"GET", "/system/os-jobs"}, {"GET", "/system/os-jobs/01ARZ3NDEKTSV4RRFFQ69G5FAV"}, {"POST", "/system/os-jobs/01ARZ3NDEKTSV4RRFFQ69G5FAV/confirm"},
+		{"POST", "/system/os-jobs/01ARZ3NDEKTSV4RRFFQ69G5FAV/revert"}, {"GET", "/logs"}, {"GET", "/logs/destinations"}, {"PUT", "/logs/destinations"},
 		{"GET", "/services"}, {"POST", "/services/chrony/restart"},
 	}
 	for _, x := range all {
