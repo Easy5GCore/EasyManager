@@ -1,6 +1,7 @@
 // The ePDG's owned pages: calls to the node APIs through EasyManager
 // (/api/v1/epdg/{node}/...) and the pure helpers the pages use (tested in epdg.test.ts).
 import { ApiError, appHeaders } from "./api.ts";
+import { normalizeEpdg } from "./epdgnorm.ts";
 
 export type EpdgNode = "a" | "b";
 
@@ -28,7 +29,10 @@ export async function epdgFetch<T>(node: EpdgNode, path: string, init?: { method
     }
     throw new ApiError(r.status, detail, code);
   }
-  return (init?.text ? await r.text() : await r.json()) as T;
+  if (init?.text) return (await r.text()) as T;
+  const data: unknown = await r.json();
+  // a read passes through its typed normalizer: a list is never null on a page
+  return method === "GET" ? normalizeEpdg<T>(path, data) : (data as T);
 }
 
 /** epdgDownload runs a POST that answers a file and hands it to the browser; it returns the file's name and sha256. */

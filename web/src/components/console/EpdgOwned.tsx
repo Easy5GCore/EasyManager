@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
-import { epdgDownload, epdgFetch, groupFields, GROUP_TITLES, changedValues, kitCommitShort, looksLikeCommit, secondsLeft, touchesNetwork, type EpdgNode, type SettingsField } from "@/lib/epdg";
+import type { CertsView, HAView, JobView, NodeStatus, ServicesView, SettingsView, VersionView } from "@/lib/epdgnorm";
+import { epdgDownload, epdgFetch, groupFields, GROUP_TITLES, changedValues, kitCommitShort, looksLikeCommit, secondsLeft, touchesNetwork, type EpdgNode } from "@/lib/epdg";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Field, Input, PageActionBar, Select, Spinner, Switch, Table, Td, Th } from "@/components/ui";
 
 /** NodePicker chooses among the ePDG nodes EasyManager holds. */
@@ -27,15 +28,6 @@ export function NodePicker({ nodes, value, onChange }: { nodes: EpdgNode[]; valu
       </Select>
     </div>
   );
-}
-
-interface JobView {
-  id: string;
-  title: string;
-  state: "queued" | "running" | "done" | "failed";
-  error?: string;
-  log: string[];
-  result?: Record<string, unknown>;
 }
 
 /** JobTail follows a job on the node until it ends and shows its log tail. */
@@ -78,18 +70,6 @@ function useNodeQuery<T>(node: EpdgNode, path: string, refetchMs?: number) {
 }
 
 // ---------------------------------------------------------------- overview
-
-interface NodeStatus {
-  node: { letter: string; name: string; management: string; installed: boolean };
-  role: string;
-  kit: { commit: string; dirty: boolean; describe: string };
-  api: string;
-  units: { name: string; active: string; sub: string; enabled: string }[];
-  owner: { manager_name: string; manager_url: string; claimed_at: string };
-  stack?: Record<string, unknown>;
-  stack_error?: string;
-  pending?: { seconds_left: number } | null;
-}
 
 export function OwnedOverview({ node }: { node: EpdgNode }) {
   const q = useNodeQuery<NodeStatus>(node, "/api/v1/status", 5000);
@@ -134,17 +114,6 @@ export function OwnedOverview({ node }: { node: EpdgNode }) {
 }
 
 // ---------------------------------------------------------------- settings
-
-interface SettingsView {
-  fields: SettingsField[];
-  values: Record<string, string>;
-  hash: string;
-  hand_edited: string[];
-  validation: string[];
-  kept_new_files: string[];
-  pending_confirm: { seconds_left: number } | null;
-  applied_differs: boolean;
-}
 
 export function SettingsTab({ node }: { node: EpdgNode }) {
   const qc = useQueryClient();
@@ -263,11 +232,6 @@ export function SettingsTab({ node }: { node: EpdgNode }) {
 }
 
 // ---------------------------------------------------------------- services and logs
-
-interface ServicesView {
-  units: { name: string; active: string; sub: string; enabled: string; since?: string }[];
-  containers: { name: string; image: string; state: string; status: string }[];
-}
 
 export function ServicesTab({ node }: { node: EpdgNode }) {
   const can = useCan()(CLUSTER_CONTROL);
@@ -495,15 +459,6 @@ export function BackupsTab({ node }: { node: EpdgNode }) {
 
 // ---------------------------------------------------------------- HA
 
-interface HAView {
-  paired: boolean;
-  node: string;
-  status?: { role?: string; maintenance?: boolean; eligible?: boolean; not_eligible?: string; term?: number; detail?: string };
-  check: { ok: boolean; output: string };
-  link: string;
-  pair_status: string;
-}
-
 export function HATab({ node }: { node: EpdgNode }) {
   const can = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
@@ -542,11 +497,6 @@ export function HATab({ node }: { node: EpdgNode }) {
 }
 
 // ---------------------------------------------------------------- certificates
-
-interface CertsView {
-  fqdn: string;
-  certificates: { file: string; subject: string; issuer: string; not_after: string; days_left: number; expiring: boolean; is_ca: boolean; digital_signature: boolean; sha256: string; dns_names?: string[] }[];
-}
 
 export function CertsTab({ node }: { node: EpdgNode }) {
   const can = useCan()(CLUSTER_CONTROL);
@@ -614,13 +564,6 @@ export function CertsTab({ node }: { node: EpdgNode }) {
 }
 
 // ---------------------------------------------------------------- upgrade
-
-interface VersionView {
-  api: string;
-  kit: { commit: string; dirty: boolean; describe: string };
-  easycore_ha_pinned: string;
-  easycore_ha_installed: string;
-}
 
 export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] }) {
   const can = useCan()(CLUSTER_CONTROL);

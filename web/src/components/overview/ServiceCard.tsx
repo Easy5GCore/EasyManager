@@ -14,9 +14,10 @@ import { cn } from "@/lib/utils";
 import { serviceAge, serviceStale, serviceUpdated, hintLine, hintTone, serviceNumber, servicePath, serviceSummary, serviceTip, serviceTone, serviceWord, type ServiceFeatureLike } from "@/lib/servicecard";
 import { Badge, Dot, Tip } from "@/components/ui";
 import { useNow } from "@/components/cluster/useCluster";
+import { normServiceOverview } from "@/lib/fleetnorm";
 import { Split, SplitCard } from "./parts";
 
-const fetchCard = () => unwrap(api.GET("/overview/service"));
+const fetchCard = async () => normServiceOverview(await unwrap(api.GET("/overview/service")));
 
 const hintClass = { ok: "text-ok", warn: "text-warn", err: "text-err", neutral: "text-fg-muted" } as const;
 

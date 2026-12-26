@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
+import { normAlerts, normFleetView } from "@/lib/fleetnorm";
 import { useCan } from "@/lib/auth";
 import { FOLLOW_MS, pollInterval } from "@/lib/clusterwiring";
 import { CLUSTER_READ } from "@/lib/permissions";
@@ -35,7 +36,7 @@ export function useCluster() {
   const up = useSocketUp();
   return useQuery({
     queryKey: clusterKey,
-    queryFn: () => unwrap(api.GET("/cluster")),
+    queryFn: async () => normFleetView(await unwrap(api.GET("/cluster"))),
     enabled,
     refetchInterval: () => pollInterval(followUntil, Date.now(), up),
   });
@@ -53,7 +54,7 @@ export function useAlerts() {
   }, [enabled, qc]);
   return useQuery({
     queryKey: alertsKey,
-    queryFn: () => unwrap(api.GET("/cluster/alerts")),
+    queryFn: async () => normAlerts(await unwrap(api.GET("/cluster/alerts"))),
     enabled,
     refetchInterval: () => pollInterval(followUntil, Date.now(), up),
   });

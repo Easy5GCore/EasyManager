@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./api.ts";
 import { socket } from "./ws.ts";
 import { useSocketUp } from "./useSocketUp.ts";
+import { normalizeLive } from "./epdgnorm.ts";
 import { HISTORY_LEN, flattenStats, pushSample, sampleTime, type ClientsLive, type CounterSample, type HealthLive, type SessionsLive, type StatsLive } from "./epdgdata.ts";
 
 export type LiveWhat = "clients" | "sessions" | "stats" | "health";
@@ -33,7 +34,7 @@ async function fetchLive<K extends LiveWhat>(what: K): Promise<LiveTypes[K]> {
     }
     throw new ApiError(r.status, detail);
   }
-  return (await r.json()) as LiveTypes[K];
+  return normalizeLive(what, await r.json());
 }
 
 function useTabVisible(): boolean {
@@ -59,7 +60,7 @@ export function useEpdgLive<K extends LiveWhat>(what: K) {
     const off = socket.subscribe(LIVE_TOPIC[what], (e) => {
       if (e.type === "update") {
         setPushed(null);
-        qc.setQueryData(key, e.data);
+        qc.setQueryData(key, normalizeLive(what, e.data));
       } else if (e.type === "error") {
         setPushed(String((e.data as { message?: string } | undefined)?.message ?? e.data ?? "The ePDG cannot be read"));
       }
