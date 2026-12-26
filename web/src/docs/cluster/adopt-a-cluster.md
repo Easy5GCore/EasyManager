@@ -24,9 +24,11 @@ The token is never logged, never in the job's input or log, never in the audit l
 
 ## After adoption
 
-EasyManager polls the core's cluster view every 10 seconds. The [Cluster](/cluster) page and the Overview show it live; when the core does not answer, they show what EasyManager stored at the last good poll, and say so.
+EasyManager polls the core's cluster view every 3 seconds. The [Cluster](/cluster) page and the Overview show it live; when the core does not answer, they show what EasyManager stored at the last good poll, and say so.
 
-Each node's API address is stored too (the products on port 8443, the ePDG controller on 7846), for the control release.
+Each node's API address is stored too (the products on port 8443; the ePDG nodes' controller role port 7846 until their claim names the kit's management API on 8443).
+
+Adoption only reads. To configure and control the cluster, [take ownership](/docs/cluster/ownership) of each pair next. In a new deployment both steps come last, once the cluster is deployed and verified.
 
 ## Errors
 

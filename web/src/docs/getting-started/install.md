@@ -6,7 +6,7 @@ routes: [/]
 tags: [install, install.sh, tarball, release, Ubuntu 26.04, MariaDB, chrony, systemd-creds, KEK, setup token, upgrade]
 ---
 
-EasyManager installs on one fresh Ubuntu 26.04 host (amd64) from a release tarball. One VM is all it needs: it is never paired.
+EasyManager installs on one fresh Ubuntu 26.04 host (amd64) from a release tarball built from `main`. One VM is all it needs; a second VM makes it an active/standby pair ([High availability](/docs/operations/high-availability)).
 
 ## The host
 
@@ -15,7 +15,7 @@ EasyManager installs on one fresh Ubuntu 26.04 host (amd64) from a release tarba
 | OS | Ubuntu 26.04 LTS, amd64 |
 | CPU and memory | 2 vCPUs, 4 GB |
 | Disk | 8 GB free on `/` |
-| Network | A management address that reaches every cluster host's management address (TCP 8443 to the products, 7846 to the ePDG controller) |
+| Network | A management address that reaches every cluster host's management address (TCP 8443 to the products and to the ePDG nodes' management API, 7846 to the ePDG controller's role port) |
 
 ## Installing
 

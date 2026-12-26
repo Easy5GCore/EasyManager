@@ -8,9 +8,10 @@ product's UI can do, EasyManager can do, and a page added to a product appears i
 | Packet Core | the core's own pages, `/p/core/...` |
 | IMS | EasyIMS's own pages, `/p/ims/...` |
 | DNS | EasyDNS's own pages, `/p/dns/...`, opened with its own owner SSO once EasyManager owns it, through the core before |
-| ePDG | no web UI: the pair from the cluster view (Make Active), the core's HA page, IMS's Wi-Fi Calling page |
+| ePDG | the ePDG has no web UI of its own: EasyManager's own ePDG pages over the kit's management API, in the same second-column menu as the other products: Monitoring (Overview with Make Active, Subscribers, Sessions, Data Plane, Logs), Configuration (ePDG Settings, AAA Settings, Site Settings, Certificates), System (Services, Backups, High Availability, Upgrade) |
 
-Requires [ownership](ownership.md) of the product (EasyDNS: of the core).
+Requires [ownership](ownership.md) of the product (EasyDNS: of EasyDNS itself, or of the core while the core owns
+EasyDNS; the ePDG: of the node).
 
 ## The proxy
 

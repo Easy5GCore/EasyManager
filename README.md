@@ -5,16 +5,18 @@
   <img src="docs/images/logo/easymanager-light.svg" alt="EasyManager" width="420">
 </picture>
 
-**The manager of an Easy5GCore cluster: one web GUI and API to see, and in later releases configure, control and deploy, every system of the stack. Think vCenter for the Easy stack.**
+**The manager of an Easy5GCore cluster: one web GUI and API to see, configure and control every system of the stack, and the start point of every deployment. Think vCenter for the Easy stack.**
 
 ![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04%20LTS-E95420?logo=ubuntu&logoColor=white)
-![Single VM](https://img.shields.io/badge/deploy-single%20VM-2D7FC1)
+![Single node or pair](https://img.shields.io/badge/deploy-single%20node%20or%20HA%20pair-2D7FC1)
 ![L3 routed](https://img.shields.io/badge/cluster-L3%20by%20default-2E8B57)
-![Read-only adoption](https://img.shields.io/badge/P1-read--only%20adoption-0B7A75)
+![Owns every pair](https://img.shields.io/badge/owns-core%2C%20IMS%2C%20DNS%2C%20ePDG-0B7A75)
 ![Status](https://img.shields.io/badge/status-active%20development-orange)
 
+[Deployment workflows](docs/guides/deployment-workflows.md) ·
 [Install](docs/guides/installation.md) ·
 [Adopt a cluster](docs/guides/adopt-a-cluster.md) ·
+[Ownership](docs/guides/ownership.md) ·
 [L3 network](docs/guides/network.md) ·
 [Built-in docs](web/src/docs/README.md)
 
@@ -27,57 +29,92 @@ An Easy5GCore cluster is four active/standby pairs on one routed network: the
 [EasyIMS](https://github.com/Easy5GCore/EasyIMS), the ePDG for Wi-Fi calling
 ([EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG)) and
 [EasyDNS](https://github.com/Easy5GCore/EasyDNS). Each product has its own GUI and API; EasyManager is
-the one place above them.
+the one place above them, and the ninth host of the cluster (the tenth with an EasyManager pair).
 
-- **One VM, never paired.** EasyManager is not in the cluster's data path: the cluster keeps running
-  while it is down or being upgraded.
-- **Optional.** You can deploy and run the cluster without it, and adopt the cluster into
-  EasyManager at any time.
+- **The start point.** A deployment begins with EasyManager and ends with EasyManager owning every
+  pair: [Deployment workflows](docs/guides/deployment-workflows.md) gives the order for every setup.
+- **It owns the cluster when it is used.** It adopts a running cluster through the core, then takes
+  ownership of each pair by API: the core and EasyIMS with their owner codes, EasyDNS by a transfer
+  from the core, each ePDG node through the kit's management API. Owned products refuse
+  configuration from anyone else and show **Managed by EasyManager**.
+- **One console.** Every product's own pages open inside EasyManager (the left column is the
+  subsystems, the second column the product's own menu), with live status, Make Active on every pair
+  and Grafana.
+- **One node or a pair.** A single VM is the default; a second node makes it an active/standby pair
+  with the same HA module as the products. It is never in the cluster's data path: the cluster keeps
+  running and failing over while EasyManager is down or being upgraded.
+- **Optional.** Without EasyManager the cluster runs as before, with the packet core as its hub; you
+  can adopt it into EasyManager at any time.
 - **The same look as the family.** The sign-in page, theme, sidebar, page layout and the live HA
   diagram are the ones every Easy product uses.
 
-> **Status (December 2026):** under active development, not yet released. This release adopts an
-> existing cluster, shows it live and controls it: Overview, Cluster (the shared HA diagram with all
-> eight hosts, EasyManager's own card, a card per node and **Make Active** on every pair), Alerts,
-> Adopt, Jobs, and the administration pages. Deploying and configuring come in later releases. See
-> [Control](docs/guides/control.md).
+> **Status (December 2026):** under active development, not yet released. This release adopts a
+> cluster and owns it: the core, EasyIMS, EasyDNS and both ePDG nodes, the single console, Make Active,
+> alerts, its own L3 network and the EasyManager pair. A unified cluster backup is being built.
+> Creating the cluster's VMs from EasyManager (Proxmox, VMware) is not built yet: until then the
+> cluster is deployed through each product's API, as the deployment workflows describe.
 
-## How adoption works
+## How EasyManager takes a cluster
 
-1. Give EasyManager a core node's management address (`https://192.0.2.10:8443`) and an API token of
-   the core that may read the cluster (`ha.read`).
-2. EasyManager connects, shows the core's certificate and sends nothing else. You compare the
-   SHA-256 fingerprint and confirm it; it is pinned for every later call.
-3. EasyManager reads `GET /api/v1/ha/cluster`, stores the cluster with its pairs and nodes, stores the
-   token encrypted, and polls the core every 3 seconds. It only sends `GET` requests.
+1. **Adopt (read-only).** Give EasyManager a core node's management address
+   (`https://192.0.2.10:8443`) and a core API token that may read the cluster (`ha.read`). EasyManager
+   shows the core's certificate; you compare the SHA-256 fingerprint and confirm it, and it is pinned
+   for every later call. EasyManager then reads `GET /api/v1/ha/cluster` every 3 seconds.
+2. **Own.** Paste each product's owner code (`POST /api/v1/cluster/own`): the core (`eo5gs-owner1:...`),
+   EasyIMS (`eims-owner1:...`), and each ePDG node (`eepdg-owner1:...`). EasyDNS is transferred from
+   the core (`POST /api/v1/cluster/own/dns/transfer`). The owner tokens are stored encrypted and never
+   shown.
 
-See [Adopt a cluster](docs/guides/adopt-a-cluster.md). To let EasyManager configure and open the core and EasyIMS too, take ownership with their owner codes: [Ownership](docs/guides/ownership.md).
+See [Adopt a cluster](docs/guides/adopt-a-cluster.md) and [Ownership](docs/guides/ownership.md).
+
+## Architecture
+
+The HA cluster in L3 with EasyManager, the recommended setup (the same diagrams in every Easy5GCore repository):
+
+| Logical | Physical |
+|---|---|
+| ![EasyCore HA L3 logical](docs/images/architecture/ha-l3-logical.png) | ![EasyCore HA L3 physical](docs/images/architecture/ha-l3-physical.png) |
+
+The single-node managed cluster: one host per product, all L3, EasyManager owning all four, no failover:
+
+| Logical | Physical |
+|---|---|
+| ![Single-node managed cluster L3 logical](docs/images/architecture/managed-single-l3-logical.png) | ![Single-node managed cluster L3 physical](docs/images/architecture/managed-single-l3-physical.png) |
+
+The diagrams are drawn from one model in
+[EasyOpen5GS docs/diagrams](https://github.com/Easy5GCore/EasyOpen5GS/tree/main/docs/diagrams).
 
 ## Quick start
 
 On a fresh **Ubuntu 26.04 LTS (amd64)** VM with at least **4 GB of memory** and **8 GB free on `/`**:
 
 ```sh
-# On a build machine (Go 1.27+, Node.js 22+)
+# On a build machine (Go 1.27+, Node.js 22+), from main
 make dist
 scp dist/easymanager-*-linux-amd64.tar.gz admin@manager:
 
 # On the VM
 tar -xzf easymanager-*-linux-amd64.tar.gz && cd easymanager-*-linux-amd64
 sudo ./install.sh                 # --listen ADDRESS, --port PORT, --yes
+# or with its own routed (L3) network, as in the cluster:
+sudo ./install.sh --l3 --transit-if ens19 --transit 198.51.100.2/24 --gateway 198.51.100.1 --service 203.0.113.30/32
 ```
 
 The installer sets up MariaDB, chrony and EasyManager, then prints the web GUI's address and a
-one-time setup token. Open the address, create the first administrator, then **Cluster > Adopt**.
+one-time setup token. Open the address, create the first administrator, then **Adopt and Own**.
 Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 
 ## Guides
 
 | Guide | What it covers |
 |---|---|
+| [Deployment workflows](docs/guides/deployment-workflows.md) | The start point: every supported setup (HA or standalone, L3 or L2, with or without EasyManager), the order of operations, the API calls, the mistakes to avoid, and what the deploy phase will add |
 | [Installation](docs/guides/installation.md) | One VM from a base OS to a signed-in EasyManager: requirements, building, installing, the first administrator, the certificate, upgrades, troubleshooting |
 | [Adopt a cluster](docs/guides/adopt-a-cluster.md) | Reading an existing cluster: the core token, the certificate check, what is stored, the live view, the API calls, forgetting a cluster |
-| [Ownership](docs/guides/ownership.md) | Taking the packet core and EasyIMS with their owner codes: the claim, EasyManager's record, Open (one-time sign-in), rotating and releasing |
+| [Ownership](docs/guides/ownership.md) | Owning the packet core and EasyIMS (owner codes), EasyDNS (transfer from the core) and each ePDG node (the kit's management API): the claim, EasyManager's record, Open (one-time sign-in), rotating and releasing |
+| [Control](docs/guides/control.md) | Make Active on every pair, the core's two nodes, alerts |
+| [The L3 network](docs/guides/network.md) | EasyManager's own transit address, service /32 and OSPF |
+| [High availability](docs/guides/high-availability.md) | EasyManager as an active/standby pair: adding the second node, switchover, upgrades, leaving |
 | [The single console](docs/guides/console.md) | Each product's own pages inside EasyManager: the proxy, the one-time sign-in as yourself, the sidebar trees, the ePDG group |
 | [Built-in documentation](web/src/docs/README.md) | The manual shipped in the GUI |
 
@@ -86,7 +123,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 | Path | Contents |
 |---|---|
 | `cmd/` | The API server (`easymanager-api`) and the local maintenance tool (`easymanagerctl`) |
-| `internal/` | Go packages: the fleet (adoption, certificate pinning, the poller), the shared cluster model, auth, audit, jobs, secrets, TLS |
+| `internal/` | Go packages: the fleet (adoption, ownership, certificate pinning, the poller), the console proxy, the shared cluster model, the host network, the pair (HA), auth, audit, jobs, secrets, TLS |
 | `migrations/` | MariaDB schema |
 | `web/` | The React GUI and the built-in documentation (`web/src/docs`) |
 | `packaging/` | The installer, the systemd unit and the default configuration |
@@ -108,10 +145,12 @@ Go tests that need a database start a private `mariadbd` on a Unix socket (`inte
 
 ## Related projects
 
-- [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS): the packet core, the cluster's hub.
+- [EasyOpen5GS](https://github.com/Easy5GCore/EasyOpen5GS): the packet core (the cluster's hub when there is no EasyManager).
 - [EasyIMS](https://github.com/Easy5GCore/EasyIMS): the IMS.
 - [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG): the ePDG and AAA for Wi-Fi calling.
 - [EasyDNS](https://github.com/Easy5GCore/EasyDNS): the cluster's DNS.
+- [EasyCore-HA](https://github.com/Easy5GCore/EasyCore-HA): the shared HA module EasyManager's pair uses.
+- [Easy5GCore-Skill](https://github.com/Easy5GCore/Easy5GCore-Skill): the Claude Code skill that deploys the cluster by these workflows.
 
 ## Contributing
 

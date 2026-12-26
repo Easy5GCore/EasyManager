@@ -6,13 +6,18 @@ routes: [/alerts]
 tags: [Make Active, switchover, failover, cluster.control, ha.write, 503, standby, core node, certificate, pin, alerts, severity, Telegram, audit]
 ---
 
-EasyManager can switch any pair of the cluster over: the packet core, EasyIMS, the ePDG and EasyDNS. It does it through the packet core, which is the cluster's hub, and watches the result.
+EasyManager switches the cluster's pairs over and watches the result:
+
+- the **packet core** and **EasyIMS** through the packet core;
+- the **ePDG** through the active ePDG node's own management API when EasyManager owns it, otherwise through the packet core, which holds the ePDG's switchover key;
+- **EasyDNS** through the packet core while the core owns it. Once EasyManager owns EasyDNS the core no longer switches it, and EasyManager does not switch EasyDNS itself yet: use EasyDNS's own High Availability page in the [console](/docs/cluster/console);
+- **EasyManager's own pair** with its own controller ([High availability](/docs/operations/high-availability)).
 
 ## Make Active
 
 On the [Cluster](/cluster) page every standby node has a **Make Active** button in the diagram (needs `cluster.control`; the admin and operator roles have it). Pressing it opens a question that names the pair and the node, says what the switchover does to the pair's users, and asks you to confirm. Only then does EasyManager send it:
 
-1. EasyManager calls the core's `POST /api/v1/ha/cluster/switchover` with `{pair, node}`, using the stored token and the pinned certificate. The token needs `ha.write` on the core (its admin role).
+1. EasyManager calls the core's `POST /api/v1/ha/cluster/switchover` with `{pair, node}`, using the stored token and the pinned certificate (for an owned ePDG: the active node's switchover). The token needs `ha.write` on the core: the owner token has it, a read-only adoption token does not.
 2. The pair checks the target: it must be the standby, heard, eligible and caught up. If it refuses, the dialog shows the pair's reason and nothing changed.
 3. When the core accepts, the dialog follows the pair: EasyManager reads the core every 2 seconds and the dialog turns **done** when the node reports active. If it has not after 90 seconds the dialog says so and the diagram keeps showing the truth.
 

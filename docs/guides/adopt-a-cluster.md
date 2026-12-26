@@ -5,6 +5,10 @@ deployed. EasyManager reads it through the packet core, which already knows ever
 EasyIMS, the ePDG and EasyDNS. Nothing on the cluster changes: EasyManager sends only `GET`
 requests to the core.
 
+Adoption is the first of two steps. The second, [taking ownership](ownership.md) of each pair, lets
+EasyManager configure and control the cluster. In a new deployment both come last, once the cluster
+is deployed and verified: see [Deployment workflows](deployment-workflows.md#10-hand-the-cluster-to-easymanager).
+
 The examples use documentation addresses: EasyManager at `192.0.2.5`, the core's Node A at
 `192.0.2.10`.
 
@@ -43,8 +47,9 @@ EasyManager runs the job **Cluster Adoption** (on **Jobs**):
    model `easycore.cluster/v1` with the core pair in it.
 2. **Store the cluster, its pairs and nodes**: one cluster, a pair per kind (`core`, `ims`, `epdg`,
    `dns`), and each node with its letter (`a` or `b`), host name, management, transit, loopback and
-   ha0 link addresses, version, role and the API address EasyManager will use for it later (the
-   products on port 8443, the ePDG's EasyCore-HA controller on 7846). The token is stored encrypted.
+   ha0 link addresses, version, role and an API address (the products on port 8443; for the ePDG nodes
+   the EasyCore-HA controller's role port 7846, until a claim names their management API on 8443).
+   The token is stored encrypted.
 3. **Start the live view**: EasyManager polls the core every 3 seconds.
 
 A full cluster reads as **4 pairs and 8 nodes**. The **Cluster** page then shows the live HA

@@ -12,7 +12,7 @@ Anything a product's own web UI can do, you can do in EasyManager. The sidebar h
 
 - EasyManager shows the page through its own reverse proxy at `/p/<product>/<path>`, over the product's **pinned certificate**. Nothing is rebuilt in EasyManager, so nothing drifts from the product.
 - You are signed in to the product **as yourself**: EasyManager asks the product for a one-time sign-in (the owner SSO) with your name and your role (admin, operator or viewer map to the same roles there), redeems it on the server and keeps the product's session there. The browser never holds a product cookie, and the product's audit log reads "<you> via EasyManager". When your EasyManager session ends, the product sessions end with it.
-- EasyDNS is opened through the packet core, which owns it.
+- EasyDNS is opened with its own owner sign-in once EasyManager owns it (after the transfer from the core), and through the packet core while the core still owns it.
 - **No ownership, no page**: a product EasyManager does not own shows why and links to [Adopt and Own](/adopt).
 
 ## Navigation

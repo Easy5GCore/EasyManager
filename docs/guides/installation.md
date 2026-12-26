@@ -1,8 +1,9 @@
 # Installing EasyManager
 
 This guide takes one VM from a base Ubuntu install to a signed-in EasyManager, ready to
-[adopt a cluster](adopt-a-cluster.md). EasyManager is a single VM: it is never paired and never in
-the cluster's data path.
+[adopt a cluster](adopt-a-cluster.md). EasyManager is never in the cluster's data path. One VM is the
+default; a second VM makes it an active/standby pair ([High availability](high-availability.md)). Where
+EasyManager fits in a whole deployment, and in which order: [Deployment workflows](deployment-workflows.md).
 
 The examples use documentation addresses: EasyManager at `192.0.2.5`, the packet core's nodes at
 `192.0.2.10` and `192.0.2.11`.
@@ -12,19 +13,21 @@ The examples use documentation addresses: EasyManager at `192.0.2.5`, the packet
 | | Minimum |
 |---|---|
 | OS | Ubuntu 26.04 LTS, amd64, freshly installed |
-| CPU and memory | 2 vCPUs, 4 GB |
-| Disk | 8 GB free on `/` |
+| CPU and memory | 2 vCPUs, 4 GB (recommended: 4 vCPUs) |
+| Disk | 8 GB free on `/` (recommended: a 32 GB disk) |
 | Access | `sudo` on the VM |
-| Network | A management address that reaches every cluster host's management address |
+| Network | A management address that reaches every cluster host's management address; for the L3 network, a second NIC on the cluster's transit VLAN |
 
 EasyManager talks to the cluster over its management network only:
 
 | From | To | Port | What |
 |---|---|---|---|
 | Operators' browsers and scripts | EasyManager | TCP 8443 | The GUI and the API |
-| EasyManager | The packet core nodes | TCP 8443 | The cluster view (`GET /api/v1/ha/cluster`) |
-| EasyManager | EasyIMS and EasyDNS nodes | TCP 8443 | Their APIs (stored at adoption, used from the control release) |
-| EasyManager | The ePDG nodes | TCP 7846 | The EasyCore-HA controller (stored at adoption, used from the control release) |
+| EasyManager | The packet core nodes | TCP 8443 | The cluster view (`GET /api/v1/ha/cluster`), the owner calls, the console |
+| EasyManager | EasyIMS and EasyDNS nodes | TCP 8443 | The owner claim, the owner calls, the console |
+| EasyManager | The ePDG nodes | TCP 8443 | `easycore-epdg-api`, the kit's management API (the claim, then every ePDG call) |
+| EasyManager | The ePDG nodes | TCP 7846 | The EasyCore-HA controller's read-only role, stored at adoption |
+| The two EasyManager nodes of a pair | each other | UDP 51844, UDP 7843, TCP 8443 | The pair link (WireGuard), the heartbeat, joining |
 
 ## 2. Build the release
 
@@ -32,7 +35,7 @@ On a build machine with Go 1.27 or newer and Node.js 22 or newer:
 
 ```sh
 git clone https://github.com/Easy5GCore/EasyManager.git
-cd EasyManager
+cd EasyManager      # main: there is no release yet
 make dist
 ls dist/    # easymanager-<version>-linux-amd64.tar.gz
 ```
@@ -57,7 +60,8 @@ sudo ./install.sh
 | `--port PORT` | The GUI's port (default 8443). |
 | `--yes` | Don't ask for confirmation. |
 | `--force-os` | Install on another Ubuntu release (unsupported). |
-| `--l3 --transit-if IF --transit CIDR --gateway IP --service IP/32` | Also give EasyManager its own routed (L3) network: see [network.md](network.md). Optional: `--mtu N`, `--service-networks LIST` (default: the /24 of the service address), `--ospf-area AREA`. Applied without the confirm window. Without `--l3` an existing host's network is not touched. |
+| `--l3 --transit-if IF --transit CIDR --gateway IP --service IP/32` | Also give EasyManager its own routed (L3) network: see [network.md](network.md). Optional: `--mtu N`, `--service-networks LIST` (default: the /24 of the service address), `--ospf-area AREA`. Applied without the confirm window. Without `--l3` an existing host's network is not touched. The recommended setup for a cluster. |
+| `--join` | Install this VM as the second node of an EasyManager pair: no L3 options (the running node brings the network); prints a one-time join code. See [High availability](high-availability.md). |
 
 The installer:
 
@@ -99,15 +103,18 @@ EasyManager starts with a certificate from its own CA. On **System**, **Certific
 - **Issue From the EasyManager CA** for the names and addresses you use; or
 - **Upload Your Own** certificate chain and key.
 
-## 6. Next: adopt a cluster
+## 6. Next
 
-Follow [Adopt a cluster](adopt-a-cluster.md).
+- An API token for scripts and the skill: **Service Accounts**, or `POST /api/v1/tokens` with your session.
+- Optional: the second node ([High availability](high-availability.md)).
+- When the cluster is deployed: [Adopt a cluster](adopt-a-cluster.md), then [Ownership](ownership.md). The order of the
+  whole deployment is in [Deployment workflows](deployment-workflows.md).
 
 ## Upgrading
 
 Build the new release and run its `install.sh` the same way. The configuration, the database and
 the key are kept, the schema is migrated, and only `easymanager-api` restarts. The cluster is not
-touched.
+touched. A pair is upgraded one node at a time, standby first: see [High availability](high-availability.md#upgrading).
 
 ## Troubleshooting
 

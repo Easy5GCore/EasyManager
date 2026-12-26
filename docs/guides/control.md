@@ -1,8 +1,14 @@
 # Control: Make Active, the core's two nodes and alerts
 
-EasyManager switches any pair of the cluster over (the packet core, EasyIMS, the ePDG and EasyDNS)
-**through the packet core**, follows the result, keeps reaching the core when one of its nodes is
-the standby or down, and lists the cluster's alerts.
+EasyManager switches the pairs of the cluster over, follows the result, keeps reaching the core when
+one of its nodes is the standby or down, and lists the cluster's alerts.
+
+| Pair | Make Active goes |
+|---|---|
+| Packet core, EasyIMS | through the packet core (`POST /api/v1/ha/cluster/switchover` on the core) |
+| ePDG | to the active ePDG node's own management API when EasyManager owns that node (it runs `easycore-ha switchover`); otherwise through the core, which holds the ePDG's switchover key |
+| EasyDNS | through the core while the core owns EasyDNS. Once EasyManager owns EasyDNS, the core refuses to switch it (`EasyDNS Managed By EasyManager`) and EasyManager does not switch EasyDNS itself yet: use the High Availability page of EasyDNS in the console |
+| EasyManager's own pair | its own controller (`POST /api/v1/ha/switchover`), see [High availability](high-availability.md) |
 
 ## Make Active
 
@@ -12,7 +18,8 @@ says what the switchover does to its users; it is sent only after you confirm, *
 dialog then follows the pair until the node reports active (it times out after 90 seconds and the
 diagram keeps showing the truth). EasyManager never retries a switchover by itself.
 
-The call EasyManager makes is the core's own:
+For the core, EasyIMS, and an ePDG or EasyDNS not owned by EasyManager, the call EasyManager makes is
+the core's own:
 
 ```sh
 curl -k https://192.0.2.10:8443/api/v1/ha/cluster/switchover \
@@ -21,8 +28,8 @@ curl -k https://192.0.2.10:8443/api/v1/ha/cluster/switchover \
 # {"accepted":true,"reason":"..."}  or  {"accepted":false,"reason":"already active"}
 ```
 
-The core's token must be an admin account's (`ha.write`). A read-only token still shows the cluster;
-Make Active then answers with the core's `403`.
+The core's token must be an admin account's (`ha.write`): the owner token is, a read-only adoption
+token is not (the cluster still shows; Make Active then answers with the core's `403`).
 
 ### API
 

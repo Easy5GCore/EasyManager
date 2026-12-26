@@ -17,9 +17,10 @@ the rules below.
 
 - Pages: `web/src/docs/<section>/<slug>.md`, served at `/docs/<section>/<slug>`.
 - Sections, in order (directory = section id), each with its pages in order:
-  - `getting-started` (order 1): overview, install, first-setup
-  - `cluster` (order 2): adopt-a-cluster, cluster-view, control
-  - `operations` (order 3): jobs, users-roles-and-tokens, audit, security-best-practices
+  - `getting-started` (order 1): overview, install, first-setup, deployment
+  - `cluster` (order 2): adopt-a-cluster, cluster-view, control, ownership, console
+  - `operations` (order 3): jobs, users-roles-and-tokens, audit, security-best-practices, network,
+    high-availability
 - Section metadata: `web/src/docs/<section>/_section.md`, front matter only: `title`, `order`,
   `icon` (a lucide-react icon name from `web/src/lib/docs/icon-names.ts`; add new ones there and in
   `web/src/components/docs/icons.tsx`).
