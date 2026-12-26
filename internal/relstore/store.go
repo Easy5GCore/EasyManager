@@ -145,7 +145,7 @@ func (s *Store) Add(r io.Reader, contentLength int64, pinnedSHA string, sig []by
 		return nil, err
 	}
 	if kind == KindManager {
-		if err := os.Rename(st.Dir, base); err != nil {
+		if err := moveTree(st.Dir, base); err != nil {
 			os.Remove(base + ".tar.gz")
 			return nil, err
 		}
@@ -292,4 +292,18 @@ func removeAll(dir string) {
 		return nil
 	})
 	_ = os.RemoveAll(dir)
+}
+
+// moveTree moves a staged, read-only tree into another directory. Moving a directory to a new parent
+// rewrites its "..", which needs write permission on the directory itself unless the caller is root, and
+// the EasyManager API runs as its own user: open the top directory for the move, then close it again.
+func moveTree(from, to string) error {
+	if err := os.Chmod(from, 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(from, to); err != nil {
+		_ = os.Chmod(from, 0o555)
+		return err
+	}
+	return os.Chmod(to, 0o555)
 }
