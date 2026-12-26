@@ -28,9 +28,9 @@ Each such step is marked **Guest agent** below; it is a gap in the product APIs 
 |---|---|---|
 | Each product's first install (`install.sh`) | No product runs yet | Guest agent: the VM downloads the tarball over HTTPS from a place it can reach (a release asset, or the operator's machine serving its `make dist` output on the management network), checks its SHA-256, runs `install.sh` |
 | Upgrading the core, EasyIMS, EasyDNS or EasyManager (`install.sh` of the new build) | No upgrade API yet; EasyManager's rolling upgrades are a later phase. The ePDG has one (`POST /api/v1/upgrade` on its management API). | Guest agent, as for the first install |
-| The ePDG kit's first install and pairing (`network.sh`, `install.sh`, `pair.sh keys`, `controller`, `render`, `init`) | `easycore-epdg-api` is installed by the kit's `install.sh` and has no pairing call yet | Guest agent; node A's pair key is read with its output saved to a mode-600 file and given to node B as standard input, never shown |
-| The ePDG's switchover key for the core (`easycore-ha switchover-key`) | No API returns it | Guest agent, output to a mode-600 file |
-| An ePDG node's owner code (`easycore-epdg-api owner-code`) | By design it is made on the node only (as root, or `POST /api/v1/owner/code` from the node itself) | Guest agent, output to a mode-600 file |
+| The ePDG kit's first install (`network.sh`, `install.sh`, optionally `--owner-preseed`) | No node runs yet; `easycore-epdg-api` is installed by `install.sh`. The pairing is an API now: `POST /api/v1/cluster/pairs/epdg/bootstrap` | Guest agent for the install only; `install.sh --owner-preseed` makes the node's owner claim at birth, so nothing runs on it afterwards |
+| The ePDG's switchover key for the core | `GET /api/v1/ha/switchover-key` on an ePDG node (owner only, audited); the bootstrap hands it to the core with `PUT /api/v1/ha/cluster/epdg/switchover-key` | None |
+| An ePDG node's owner code (`easycore-epdg-api owner-code --json`) | By design it is made on the node only (as root over the node's root socket, or `POST /api/v1/owner/code` from the node itself); with `install.sh --owner-preseed` there is no code to carry | Guest agent, output to a mode-600 file, or the preseed at install time |
 
 **SSH: unavoidable today** is left for two cases:
 
@@ -183,17 +183,26 @@ on EasyIMS).
 ### 6. The ePDG pair
 
 The deploy kit of [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG/blob/main/deploy/README.md) builds the
-whole host. Its first install and the pairing run through the **Guest agent** (no API yet): on each node `/etc/epdg/site.env`, then
-`deploy/network.sh --ha`, `deploy/install.sh --ha` (which also installs `easycore-epdg-api`), `deploy/pair.sh keys`
-(node B gets node A's pair key as standard input, never shown), `controller`, `render`, `init`, and `systemctl enable --now easycore-ha` on
-A, then B. From here on the node is managed through `easycore-epdg-api`: its settings (the ePDG, the AAA and the
+whole host. Only the first install runs through the **Guest agent**: on each node `/etc/epdg/site.env`, then
+`deploy/network.sh`, `deploy/install.sh --owner-preseed` (it installs `easycore-epdg-api`, which claims the node for
+EasyManager at birth; give both nodes the same single-node stack settings), and claim both nodes in EasyManager
+(`POST /cluster/own`, node `a` and node `b`). The pairing is one EasyManager job:
+`POST /api/v1/cluster/pairs/epdg/bootstrap` (the ePDG High Availability page: Pair the Nodes), with each node's
+loopback, pair link address and upstream router ID. It follows the kit's order through the nodes' management APIs:
+the HA controller is built on both; node B makes a one-use recipient, node A makes the pair key and gives it to B
+age-encrypted (EasyManager carries ciphertext only); each site file gets its pair settings; the single-node stack is
+stopped; apply and confirm; `pair.sh init`; the HA check; `easycore-ha` is started on A, then B; B becomes a standby
+that can take over. The ePDG serves nothing from the stop until the pair starts. The last step gives the core the
+switchover key (see Links). The job stops at the first failed step and says why; running it again picks up where the
+nodes are. Afterwards the node is managed through `easycore-epdg-api`: its settings (the ePDG, the AAA and the
 site file: `PUT /api/v1/settings/{kind}`, then `POST /api/v1/settings/apply` and `/confirm`), services, logs,
-backups, certificates, upgrades and switchover.
+backups, certificates, upgrades and switchover, plus Reseed, Rekey and Leave (`/api/v1/ha/reseed`, `/ha/pair/keys`
+and `/ha/pair/key` with `rotate`, `/ha/rekey`, `/ha/leave`).
 
 ### 7. Links
 
-- Give the core the ePDG's switchover key once (`PUT /api/v1/ha/cluster/epdg/switchover-key`; the key comes from
-  `easycore-ha switchover-key` on an ePDG node, through the **Guest agent**). Keep it even with EasyManager: Make Active for the ePDG from the
+- The core gets the ePDG's switchover key from the bootstrap job (`PUT /api/v1/ha/cluster/epdg/switchover-key`; the key
+  comes from `GET /api/v1/ha/switchover-key` on an ePDG node; `no_core` leaves it out, and a Rekey needs it again). Keep it even with EasyManager: Make Active for the ePDG from the
   core's, EasyIMS's and EasyDNS's diagrams goes through the core.
 - The core's VoWiFi settings (in the core plan): the AAA peers, the ePDG address, the ePDG's DNS names.
 
@@ -225,8 +234,8 @@ All through EasyManager's API (base `https://<EasyManager>:8443/api/v1`) and the
 4. **EasyDNS.** `POST /cluster/own/dns/transfer` (the core asks EasyDNS for a one-use transfer code; it stays inside
    EasyManager) returns the EasyDNS node's fingerprint; check it, then
    `POST /cluster/own {"product":"dns","fingerprint":"..."}`. The core becomes EasyDNS's delegate.
-5. **The ePDG, node by node.** On each node, the owner code (`easycore-epdg-api owner-code` as root: through the
-   **Guest agent**), then
+5. **The ePDG, node by node.** On each node, the owner code (`easycore-epdg-api owner-code --json` as root: through the
+   **Guest agent**; not needed for a node installed with `--owner-preseed`), then
    `POST /cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}` and the same for node B.
 6. **Check** `GET /cluster`: `ownership[]` is `owned` for `core`, `ims`, `dns` and `epdg`, and `live.ok` is true
    (the skill's `verify.sh --manager` checks both).

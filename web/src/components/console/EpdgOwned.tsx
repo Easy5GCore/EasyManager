@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { PairUpgrade } from "@/components/console/EpdgUpgrade";
+import { PairActions, PairBootstrap } from "@/components/console/EpdgHA";
 import type { CertsView, HAView, JobView, NodeStatus, ServicesView, SettingsView, VersionView } from "@/lib/epdgnorm";
 import { epdgDownload, epdgFetch, groupFields, GROUP_TITLES, changedValues, kitCommitShort, looksLikeCommit, secondsLeft, touchesNetwork, type EpdgNode } from "@/lib/epdg";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Field, Input, PageActionBar, Select, Spinner, Switch, Table, Td, Th } from "@/components/ui";
@@ -460,10 +461,12 @@ export function BackupsTab({ node }: { node: EpdgNode }) {
 
 // ---------------------------------------------------------------- HA
 
-export function HATab({ node }: { node: EpdgNode }) {
+export function HATab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] }) {
   const can = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
   const q = useNodeQuery<HAView>(node, "/api/v1/ha", 8000);
+  const peer = nodes.find((n) => n !== node);
+  const pq = useNodeQuery<HAView>(peer ?? node, "/api/v1/ha", 8000);
   const maint = useMutation({
     mutationFn: (on: boolean) => epdgFetch(node, "/api/v1/ha/maintenance", { method: "POST", body: { on } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["epdg", node] }),
@@ -473,6 +476,7 @@ export function HATab({ node }: { node: EpdgNode }) {
   const h = q.data!;
   return (
     <div className="space-y-4">
+      {!h.paired && nodes.length === 2 && <PairBootstrap />}
       <Section title={<span className="flex items-center gap-2">{h.paired ? "HA Pair" : "HA"}, Node {node.toUpperCase()} <Badge tone={h.paired ? "ok" : "neutral"}>{h.paired ? `Role: ${h.status?.role ?? "?"}` : "Single Node"}</Badge></span>} description="The pair's diagram and Make Active are on the Pair (Packet Core) page under Related, the same diagram every EasyCore page shows.">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div><dt className="text-fg-muted">Term</dt><dd className="mono">{h.status?.term ?? "—"}</dd></div>
@@ -486,6 +490,11 @@ export function HATab({ node }: { node: EpdgNode }) {
           </Button>
         </div>
         <ErrorBox error={maint.error ? errorMessage(maint.error) : undefined} className="mt-2" />
+        {h.paired && (
+          <div className="mt-3 border-t border-line pt-3">
+            <PairActions node={node} nodes={nodes} role={h.status?.role ?? ""} peerRoles={peer ? { [peer]: pq.data?.status?.role ?? "" } : {}} />
+          </div>
+        )}
       </Section>
       <Section title={<span className="flex items-center gap-2">easycore-ha check <Badge tone={h.check.ok ? "ok" : "err"}>{h.check.ok ? "Passed" : "Failed"}</Badge></span>}>
         <pre className="mono overflow-auto rounded-md border border-line bg-surface-2 p-3 text-[12px] whitespace-pre-wrap">{h.check.output || "No output."}</pre>

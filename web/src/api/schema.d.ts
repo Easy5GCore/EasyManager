@@ -714,6 +714,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cluster/pairs/epdg/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether two single ePDG nodes can be paired, and what they are
+         * @description Each owned ePDG node's name, management and transit address, loopback and whether it is part of a pair already, and the running bootstrap job if any. can says whether POST can be sent now; why says what is missing.
+         */
+        get: operations["getEpdgBootstrap"];
+        put?: never;
+        /**
+         * Pair two single ePDG nodes through their management APIs, as one job
+         * @description Needs both ePDG nodes owned (each claimed as a single node: A and B) with the same stack settings. The job follows the EasyCore-ePDG kit's documented pairing order: the HA controller is built on both nodes; node A makes the pair key and gives it to node B age-encrypted to a one-use recipient B made (EasyManager carries ciphertext only); each site file gets its pair settings; the single-node stack is stopped; network.sh, install.sh --ha and pair.sh render run (apply, then confirm); pair.sh init; the HA check; easycore-ha is enabled and started on A, then B; B becomes a standby that can take over. Last, the pair's switchover key goes to the core (PUT /ha/cluster/epdg/switchover-key), so the core's diagrams can still Make Active the ePDG (no_core leaves that out). The ePDG serves nothing from the step that stops the single-node stack until the pair starts: confirm must be true. The first failed step stops the job and says why; starting again picks up where the nodes are. One bootstrap runs at a time (409). Audited as epdg.bootstrap.
+         */
+        post: operations["bootstrapEpdgPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cluster/switchover": {
         parameters: {
             query?: never;
@@ -2380,6 +2404,57 @@ export interface components {
             readonly $schema?: string;
             password: string;
         };
+        EpdgBootstrapBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgBootstrapBody.json
+             */
+            readonly $schema?: string;
+            /** @description Node A: the node that becomes the first active node */
+            a: components["schemas"]["EpdgBootstrapNodeBody"];
+            /** @description Node B: the standby */
+            b: components["schemas"]["EpdgBootstrapNodeBody"];
+            /** @description Must be true: the single-node stacks stop on both nodes, and the ePDG serves nothing until the pair starts */
+            confirm: boolean;
+            /** @description Leave the switchover key out of the core (give it later) */
+            no_core?: boolean;
+        };
+        EpdgBootstrapNodeBody: {
+            /**
+             * Format: ipv4
+             * @description The node's address on the pair link ha0, a /32 of its own that is never announced (LINK_IP)
+             */
+            link_ip: string;
+            /**
+             * Format: ipv4
+             * @description The node's own /32, announced into OSPF as the source of the routes it learns (NODE_LOOPBACK)
+             */
+            loopback: string;
+            /**
+             * Format: ipv4
+             * @description The OSPF router ID of the upstream router the controller's OSPF walk must reach (UPSTREAM_RID)
+             */
+            upstream_rid: string;
+            /**
+             * Format: int64
+             * @description The UDP port of the WireGuard pair link (WG_PORT); 0 or left out: the kit's 51820
+             */
+            wg_port?: number;
+        };
+        EpdgBootstrapStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgBootstrapStarted.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job to follow: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
         EpdgUpgradeBody: {
             /**
              * Format: uri
@@ -2636,6 +2711,29 @@ export interface components {
              * @enum {string}
              */
             node: "a" | "b";
+        };
+        FleetEpdgBootstrapNodeView: {
+            error?: string;
+            loopback?: string;
+            management?: string;
+            name?: string;
+            node: string;
+            paired: boolean;
+            role?: string;
+            transit?: string;
+        };
+        FleetEpdgBootstrapView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetEpdgBootstrapView.json
+             */
+            readonly $schema?: string;
+            can: boolean;
+            nodes: components["schemas"]["FleetEpdgBootstrapNodeView"][];
+            /** Format: int64 */
+            running_job?: number;
+            why?: string;
         };
         FleetEpdgNodeVersion: {
             commit?: string;
@@ -5752,6 +5850,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FleetOwnership"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEpdgBootstrap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetEpdgBootstrapView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bootstrapEpdgPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBootstrapBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBootstrapStarted"];
                 };
             };
             /** @description Error */

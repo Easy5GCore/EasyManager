@@ -303,6 +303,7 @@ func (s *Server) handler() http.Handler {
 		s.registerClusterOwn()
 		s.registerBackups()
 		s.registerEpdgUpgrade()
+		s.registerEpdgBootstrap()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

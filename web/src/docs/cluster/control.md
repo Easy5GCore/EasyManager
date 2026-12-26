@@ -52,3 +52,7 @@ Each row has a **severity** (critical, warning, info), the **product**, the **no
 
 - [The cluster view](/docs/cluster/cluster-view)
 - [Users, roles and tokens](/docs/operations/users-roles-and-tokens)
+
+## Pairing the ePDG
+
+With both single ePDG nodes owned (node A and node B, each claimed with its owner code, or at birth with `install.sh --owner-preseed`), the ePDG **High Availability** page offers **Pair the Nodes**. You give each node its loopback, its pair link address and the upstream router's ID; EasyManager then runs one job (`POST /api/v1/cluster/pairs/epdg/bootstrap`, needs `cluster.control`) through the nodes' management APIs, in the kit's order: the HA controller on both nodes, the pair key from A to B encrypted to a one-use recipient (EasyManager carries ciphertext only), the pair settings, apply and confirm, init, the HA check, `easycore-ha` started on A and then B, and last the pair's switchover key given to the core. The ePDG serves nothing from the point the single-node stack stops until the pair starts. The job stops at the first failed step and says why; run it again after fixing the cause. A paired node's page also has **Reseed**, **Rekey** and **Leave the Pair**.

@@ -112,7 +112,7 @@ export function EpdgPage() {
                   {key === "services" && <ServicesTab node={node} />}
                   {key === "logs" && <LogsTab node={node} />}
                   {key === "backups" && <BackupsTab node={node} />}
-                  {key === "ha" && <HATab node={node} />}
+                  {key === "ha" && <HATab node={node} nodes={nodes} />}
                   {key === "certs" && <CertsTab node={node} />}
                   {key === "upgrade" && <UpgradeTab node={node} nodes={nodes} />}
                 </>

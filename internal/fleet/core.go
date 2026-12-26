@@ -157,6 +157,16 @@ func (c *Core) Switchover(ctx context.Context, pair, node string) (*SwitchResult
 	return &r, nil
 }
 
+// PathEpdgSwitchoverKey is where the core keeps the ePDG pair's switchover key, which lets the core's diagrams Make
+// Active the ePDG.
+const PathEpdgSwitchoverKey = "/api/v1/ha/cluster/epdg/switchover-key"
+
+// PutEpdgSwitchoverKey gives the core the ePDG pair's switchover key (PUT /api/v1/ha/cluster/epdg/switchover-key,
+// needs ha.write there): 64 hex characters, the key an ePDG node's GET /api/v1/ha/switchover-key returns.
+func (c *Core) PutEpdgSwitchoverKey(ctx context.Context, key string) error {
+	return c.do(ctx, http.MethodPut, PathEpdgSwitchoverKey, map[string]string{"key": key}, nil, 1<<20, "ha.write: the admin role")
+}
+
 // PathStatus is one core node's HA status.
 const PathStatus = "/api/v1/ha/status"
 

@@ -28,7 +28,7 @@ EasyManager is the start point of a deployment and ends up owning every pair. Ev
 Ownership comes last because an owned product refuses configuration writes from its own administrators and tokens, and EasyManager does not yet forward token calls to the core, IMS or EasyDNS.
 
 > [!NOTE]
-> A few steps have no product API yet and run on the host through the hypervisor's guest agent API (no SSH): each product's first install, product upgrades (except the ePDG's), the ePDG kit's first install and pairing, the ePDG's switchover key and an ePDG node's owner code (by design local to the node). On Proxmox one SSH command at first boot installs the guest agent itself. Creating the cluster's VMs from EasyManager is not built yet.
+> A few steps have no product API yet and run on the host through the hypervisor's guest agent API (no SSH): each product's first install, product upgrades (except the ePDG's), the ePDG kit's first install (its pairing is `POST /cluster/pairs/epdg/bootstrap`, and `install.sh --owner-preseed` claims the node at birth) and an ePDG node's owner code when no preseed was used (by design local to the node). On Proxmox one SSH command at first boot installs the guest agent itself. Creating the cluster's VMs from EasyManager is not built yet.
 
 ## See also
 

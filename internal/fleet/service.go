@@ -107,7 +107,9 @@ type Service struct {
 	startMu    sync.Mutex
 	upgradeMu  sync.Mutex
 	upgradeJob uint64
-	latest     latestCache
+	// the ePDG pair bootstrap (guarded by upgradeMu too)
+	bootstrapJob uint64
+	latest       latestCache
 	// clusterSum is the hash of what the cluster pages show, as last published.
 	clusterSum [32]byte
 }

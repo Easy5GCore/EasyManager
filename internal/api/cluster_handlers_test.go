@@ -42,6 +42,8 @@ func TestClusterOperations(t *testing.T) {
 		{"/cluster/alerts", "get", "listClusterAlerts", "cluster.read"},
 		{"/epdg/upgrade", "get", "getEpdgUpgrade", "cluster.read"},
 		{"/epdg/upgrade", "post", "upgradeEpdgPair", "cluster.control"},
+		{"/cluster/pairs/epdg/bootstrap", "get", "getEpdgBootstrap", "cluster.read"},
+		{"/cluster/pairs/epdg/bootstrap", "post", "bootstrapEpdgPair", "cluster.control"},
 	} {
 		op, ok := spec.Paths[want.path][want.method]
 		if !ok || op.OperationID != want.id {
