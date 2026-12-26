@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { normPairUpgrade } from "./epdgnorm.ts";
-import { switchoverWarning, upgradeOffer, upgradeOutcome } from "./epdgupgrade.ts";
+import { singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "./epdgupgrade.ts";
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
@@ -51,5 +51,19 @@ test("the Upgrade page starts the pair upgrade with the latest commit pinned, af
   assert.match(src, /confirmDisabled=\{!understood\}/);
   assert.match(src, /useJob\(id\)/);
   const page = readFileSync(new URL("../components/console/EpdgOwned.tsx", import.meta.url), "utf8");
-  assert.match(page, /\{nodes\.length === 2 && <PairUpgrade \/>\}/);
+  assert.match(page, /\{nodes\.length >= 1 && <PairUpgrade \/>\}/);
+});
+
+test("a single node is upgraded in place: offered with one node, with the outage warning", () => {
+  const one = (o: Record<string, unknown> = {}) => view({ single: true, nodes: [{ node: "a", role: "single", commit: OLD }], ...o });
+  const o = upgradeOffer(one(), true);
+  assert.equal(o.can, true);
+  assert.match(o.why, /in place/);
+  assert.match(upgradeOffer(one({ nodes: [{ node: "a", role: "single", commit: NEW }] }), true).why, /node runs the latest/);
+  assert.match(upgradeOffer(one({ nodes: [] }), true).why, /own the ePDG node/);
+  assert.equal(upgradeOffer(view({ single: false, nodes: [{ node: "a", role: "single", commit: OLD }] }), true).can, false, "a pair with one claimed node is not a single node");
+  assert.match(singleWarning(12, true), /Single Node: Wi-Fi Calling is down during the upgrade\. 12 clients are connected now/);
+  assert.match(upgradeOutcome("succeeded", undefined, true).text, /The node is upgraded/);
+  const src = readFileSync(new URL("../components/console/EpdgUpgrade.tsx", import.meta.url), "utf8");
+  assert.match(src, /singleWarning\(v\?\.clients \?\? 0/);
 });

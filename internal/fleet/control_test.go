@@ -311,3 +311,44 @@ func TestSeverityOf(t *testing.T) {
 		}
 	}
 }
+
+// A single node is one by design: no alert calls it a pair, and having no standby is not a fault.
+func TestAlertsForASingleNodeClusterNeverSayPair(t *testing.T) {
+	s, _ := newService(t)
+	f := newFakeCore(t)
+	f.letter = "a"
+	m := singleFixture()
+	for i := range m.Pairs {
+		if m.Pairs[i].Kind == "ims" {
+			m.Pairs[i].State, m.Pairs[i].Reason = "degraded", "no standby is configured"
+		}
+		if m.Pairs[i].Kind == "epdg" {
+			m.Pairs[i].State, m.Pairs[i].Reason = "degraded", "the ePDG does not answer on its admin API"
+		}
+		if m.Pairs[i].Kind == "dns" {
+			m.Pairs[i].State = "down"
+		}
+	}
+	f.set(m, 200)
+	adopt(t, s, f)
+	got := map[string]Alert{}
+	for _, a := range s.Alerts().Items {
+		if strings.Contains(strings.ToLower(a.Text), "pair") {
+			t.Errorf("a single node's alert says pair: %q", a.Text)
+		}
+		got[a.Key] = a
+	}
+	if _, ok := got["pair:ims:degraded"]; ok {
+		t.Error("a missing standby is not a degradation of a single node")
+	}
+	if a, ok := got["pair:epdg:degraded"]; !ok || !strings.Contains(a.Text, "node is degraded") {
+		t.Errorf("a real fault still shows, worded for a node: %+v", a)
+	}
+	if a, ok := got["pair:dns:down"]; !ok || !strings.Contains(a.Text, "node is down") {
+		t.Errorf("down: %+v", a)
+	}
+	// the own job's text ("Both nodes ... are known") follows the same rule
+	if !s.pairIsSingle(context.Background(), "ims") {
+		t.Error("a single-node pair is told apart, so the own job words it for one node")
+	}
+}

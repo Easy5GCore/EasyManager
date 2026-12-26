@@ -227,11 +227,13 @@ export interface PairUpgradeView {
   clients: number;
   clients_known: boolean;
   up_to_date: boolean;
+  /** One ePDG node by design: upgraded in place, Wi-Fi Calling is down during it. */
+  single: boolean;
   running_job?: number;
 }
 export function normPairUpgrade(x: unknown): PairUpgradeView {
   const o = rec<Partial<PairUpgradeView>>(x);
-  return { ...o, nodes: list<UpgradeNode>(o.nodes), latest: str(o.latest), repo: str(o.repo), clients: num(o.clients), clients_known: bool(o.clients_known), up_to_date: bool(o.up_to_date) };
+  return { ...o, nodes: list<UpgradeNode>(o.nodes), latest: str(o.latest), repo: str(o.repo), clients: num(o.clients), clients_known: bool(o.clients_known), up_to_date: bool(o.up_to_date), single: bool(o.single) };
 }
 
 // ---------------------------------------------------------------- the live views

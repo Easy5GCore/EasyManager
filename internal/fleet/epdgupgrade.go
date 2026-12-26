@@ -10,6 +10,10 @@ package fleet
 // The kit needs no maintenance mode for this order, so none is set. Every step is checked; the first failure stops
 // the job and says why. Nothing here stops a container: before the switchover the old active keeps serving, and
 // after it the new active is verified before the second node is touched, so both nodes are never down.
+//
+// A single node (a valid managed setup: one ePDG node, no standby) has nothing to switch to, so it is upgraded in place:
+// the node is upgraded, the node API restarts itself and the commit is checked, the health checks run, and the job waits
+// for the clients to reconnect. Wi-Fi Calling is down for the duration; the Upgrade page warns and asks for a confirm.
 
 import (
 	"context"
@@ -68,13 +72,16 @@ type EpdgUpgrade struct {
 	ReconnectTimeout time.Duration // the clients come back to the new active node
 	CheckTimeout     time.Duration // a health check settles
 
-	first, second string // the node upgraded first (the active one), and the other
+	// Single: one node, upgraded in place (no standby, no switchover).
+	Single bool
+
+	first, second string // the node upgraded first (the active one), and the other (empty for a single node)
 	clients       int    // the connected clients before the switchover
 }
 
 // NewEpdgUpgrade has the production timings.
 func NewEpdgUpgrade(api EpdgCaller, ref, commit string) *EpdgUpgrade {
-	return &EpdgUpgrade{API: api, Clock: realClock{}, Ref: ref, Commit: commit,
+	return &EpdgUpgrade{API: api, Clock: realClock{}, Ref: ref, Commit: commit, Single: len(api.EpdgOwnedNodes()) == 1,
 		Poll: 3 * time.Second, JobTimeout: 30 * time.Minute, RestartSettle: 10 * time.Second, SyncTimeout: 15 * time.Minute,
 		SwitchTimeout: 3 * time.Minute, ReconnectTimeout: 5 * time.Minute, CheckTimeout: 2 * time.Minute}
 }
@@ -83,6 +90,14 @@ func NewEpdgUpgrade(api EpdgCaller, ref, commit string) *EpdgUpgrade {
 func (u *EpdgUpgrade) Steps() []jobs.Step {
 	st := func(name string, f func(context.Context, func(string)) error) jobs.Step {
 		return jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error { return f(sc, sc.Detail) }}
+	}
+	if u.Single {
+		return []jobs.Step{
+			st("Check the node and the target commit", u.preflight),
+			st("Upgrade the node in place", func(ctx context.Context, d func(string)) error { return u.upgradeNode(ctx, d, u.first) }),
+			st("Check the upgraded node", u.verifySingle),
+			st("Wait for the clients to reconnect", u.waitClients),
+		}
 	}
 	return []jobs.Step{
 		st("Check both nodes and the target commit", u.preflight),
@@ -206,6 +221,10 @@ func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA
 	if err != nil {
 		return nil, fmt.Errorf("node %s: %w", up(node), err)
 	}
+	if u.Single && !h.Paired {
+		// a single node runs no HA controller pair: the unit states above are its health check
+		return h, nil
+	}
 	if !h.Paired {
 		return nil, fmt.Errorf("node %s: the HA controller does not answer", up(node))
 	}
@@ -220,6 +239,9 @@ func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA
 func (u *EpdgUpgrade) preflight(ctx context.Context, detail func(string)) error {
 	if u.Ref == "" || !fullCommit.MatchString(u.Commit) {
 		return errors.New("the upgrade needs a ref and the full 40-character commit it must resolve to")
+	}
+	if u.Single {
+		return u.preflightSingle(ctx, detail)
 	}
 	roles := map[string]string{}
 	for _, n := range []string{"a", "b"} {
@@ -256,6 +278,55 @@ func (u *EpdgUpgrade) preflight(ctx context.Context, detail func(string)) error 
 	}
 	u.clients = n
 	detail(fmt.Sprintf("Active: Node %s, Standby: Node %s, Target: %s, Connected Clients: %d", up(u.first), up(u.second), u.Commit[:12], n))
+	return nil
+}
+
+func (u *EpdgUpgrade) preflightSingle(ctx context.Context, detail func(string)) error {
+	owned := u.API.EpdgOwnedNodes()
+	if len(owned) != 1 {
+		return errors.New("a single-node upgrade needs exactly one owned ePDG node")
+	}
+	n := owned[0]
+	st, err := u.status(ctx, n)
+	if err != nil {
+		return fmt.Errorf("node %s cannot be read, so it is not upgraded: %w", up(n), err)
+	}
+	if st.Kit.Dirty {
+		return fmt.Errorf("the kit checkout of node %s has local changes: the node refuses to move it", up(n))
+	}
+	h, err := u.nodeHealthy(ctx, n)
+	if err != nil {
+		return err
+	}
+	if h.Status.Maintenance {
+		return fmt.Errorf("node %s is in maintenance: end it first", up(n))
+	}
+	u.first, u.second = n, ""
+	clients, err := u.adminHealth(ctx, n)
+	if err != nil {
+		return err
+	}
+	u.clients = clients
+	if st.Kit.Commit == u.Commit {
+		detail(fmt.Sprintf("Node %s is at the target commit already", up(n)))
+	}
+	detail(fmt.Sprintf("Single Node: Wi-Fi Calling is down during the upgrade. Node %s, Target: %s, Connected Clients: %d", up(n), u.Commit[:12], clients))
+	return nil
+}
+
+// verifySingle checks the upgraded single node: its units run, its admin API answers.
+func (u *EpdgUpgrade) verifySingle(ctx context.Context, detail func(string)) error {
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		if _, err := u.nodeHealthy(ctx, u.first); err != nil {
+			return err
+		}
+		_, err := u.adminHealth(ctx, u.first)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("%w (node %s runs the new kit but is not healthy: check it on the ePDG Overview)", err, up(u.first))
+	}
+	detail(fmt.Sprintf("Node %s: kit %s, units run, the admin API answers", up(u.first), u.Commit[:12]))
 	return nil
 }
 
@@ -459,13 +530,17 @@ func (u *EpdgUpgrade) checkAfter(ctx context.Context, detail func(string)) error
 
 func (u *EpdgUpgrade) waitClients(ctx context.Context, detail func(string)) error {
 	if u.clients == 0 {
-		detail("No clients were connected before the switchover")
+		detail("No clients were connected before the upgrade")
 		return nil
 	}
 	want := u.clients
 	var got int
+	serving := u.second
+	if u.Single {
+		serving = u.first
+	}
 	err := u.until(ctx, u.ReconnectTimeout, func() error {
-		n, err := u.adminHealth(ctx, u.second)
+		n, err := u.adminHealth(ctx, serving)
 		if err != nil {
 			return err
 		}
@@ -477,6 +552,9 @@ func (u *EpdgUpgrade) waitClients(ctx context.Context, detail func(string)) erro
 		return nil
 	})
 	if err != nil {
+		if u.Single {
+			return fmt.Errorf("%w (node %s runs the new kit; the phones reconnect on their own schedule)", err, up(u.first))
+		}
 		return fmt.Errorf("%w (node %s serves; node %s is not upgraded yet)", err, up(u.second), up(u.first))
 	}
 	detail(fmt.Sprintf("%d of %d clients are connected again", got, want))
@@ -534,6 +612,7 @@ type EpdgUpgradeView struct {
 	Clients      int               `json:"clients"`
 	ClientsKnown bool              `json:"clients_known"`
 	UpToDate     bool              `json:"up_to_date"`
+	Single       bool              `json:"single" doc:"One ePDG node by design: the upgrade runs in place and Wi-Fi Calling is down during it"`
 	RunningJob   uint64            `json:"running_job,omitempty"`
 }
 
@@ -605,6 +684,7 @@ func (s *Service) EpdgUpgradeView(ctx context.Context) *EpdgUpgradeView {
 		v.UpToDate = v.UpToDate && n.Commit == latest
 	}
 	v.RunningJob = s.upgradeRunning(ctx)
+	v.Single = s.epdgSingle(ctx)
 	return v
 }
 
@@ -637,7 +717,12 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 	if in.Ref == "" {
 		in.Ref = in.Commit
 	}
-	if len(s.EpdgOwnedNodes()) != 2 {
+	owned := len(s.EpdgOwnedNodes())
+	single := s.epdgSingle(ctx)
+	switch {
+	case single && owned != 1:
+		return 0, &InputError{"EasyManager must own the ePDG node to upgrade it: claim it on Adopt and Own"}
+	case !single && owned != 2:
 		return 0, &InputError{"EasyManager must own both ePDG nodes to upgrade the pair: claim the other node on Adopt and Own, or upgrade the single node on its own"}
 	}
 	s.startMu.Lock()
@@ -646,8 +731,13 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 		return 0, ErrUpgradeRunning
 	}
 	u := NewEpdgUpgrade(s, in.Ref, in.Commit)
+	u.Single = single
+	title := "Upgrade the ePDG pair to " + short(in.Commit)
+	if u.Single {
+		title = "Upgrade the single ePDG node to " + short(in.Commit)
+	}
 	id, err := s.o.Jobs.Start(ctx, jobs.Spec{
-		Kind: "epdg.upgrade", Title: "Upgrade the ePDG pair to " + short(in.Commit), CreatedBy: in.By, Trigger: "ePDG Upgrade page",
+		Kind: "epdg.upgrade", Title: title, CreatedBy: in.By, Trigger: "ePDG Upgrade page",
 		Input: map[string]any{"ref": in.Ref, "commit": in.Commit}, Steps: u.Steps(),
 		Result: func(*jobs.StepContext) any { return map[string]any{"commit": in.Commit} },
 	})
@@ -658,4 +748,13 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 	s.upgradeJob = id
 	s.upgradeMu.Unlock()
 	return id, nil
+}
+
+// epdgSingle: the cluster has one ePDG node by design (one node, not paired).
+func (s *Service) epdgSingle(ctx context.Context) bool {
+	_, pairs, err := loadModel(ctx, s.o.DB)
+	if err != nil {
+		return false
+	}
+	return epdgExpected(pairs) == 1
 }

@@ -165,7 +165,7 @@ function Overview({ v }: { v: FleetViewLike }) {
   if (rows.length === 0) {
     return (
       <Card>
-        <Empty title="No ePDG Pair In This Cluster">The packet core does not report an ePDG pair.</Empty>
+        <Empty title="No ePDG In This Cluster">The packet core does not report an ePDG.</Empty>
       </Card>
     );
   }

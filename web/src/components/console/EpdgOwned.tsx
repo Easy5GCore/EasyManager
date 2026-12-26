@@ -473,7 +473,7 @@ export function HATab({ node }: { node: EpdgNode }) {
   const h = q.data!;
   return (
     <div className="space-y-4">
-      <Section title={<span className="flex items-center gap-2">HA Pair, Node {node.toUpperCase()} <Badge tone={h.paired ? "ok" : "neutral"}>{h.paired ? `Role: ${h.status?.role ?? "?"}` : "Not Paired"}</Badge></span>} description="The pair's diagram and Make Active are on the Pair (Packet Core) page under Related, the same diagram every EasyCore page shows.">
+      <Section title={<span className="flex items-center gap-2">{h.paired ? "HA Pair" : "HA"}, Node {node.toUpperCase()} <Badge tone={h.paired ? "ok" : "neutral"}>{h.paired ? `Role: ${h.status?.role ?? "?"}` : "Single Node"}</Badge></span>} description="The pair's diagram and Make Active are on the Pair (Packet Core) page under Related, the same diagram every EasyCore page shows.">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div><dt className="text-fg-muted">Term</dt><dd className="mono">{h.status?.term ?? "—"}</dd></div>
           <div><dt className="text-fg-muted">Can Take Over</dt><dd>{h.status?.role === "active" ? "Is active" : h.status?.eligible ? "Yes" : h.status?.not_eligible || "—"}</dd></div>
@@ -599,7 +599,7 @@ export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] 
   const d = q.data!;
   return (
     <div className="space-y-4">
-      {nodes.length === 2 && <PairUpgrade />}
+      {nodes.length >= 1 && <PairUpgrade />}
       <Section title={`Kit Version, Node ${node.toUpperCase()}`}>
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div><dt className="text-fg-muted">Kit Commit</dt><dd className="mono">{kitCommitShort(d.kit.commit)}{d.kit.dirty ? " (modified)" : ""} {d.kit.describe}</dd></div>
@@ -624,7 +624,7 @@ export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] 
       </Section>
       {nodes.length === 2 && (
         <Callout tone="info" title="Upgrading One Node Of A Pair">
-          Use Pair Upgrade above to upgrade both nodes in the kit's order in one step. Upgrading a single node by hand follows the same order: the active node first, then Make Active on the standby, then the old active node.
+          Use Pair Upgrade above to upgrade both nodes in the kit's order in one step. Upgrading one node of a pair by hand follows the same order: the active node first, then Make Active on the standby, then the old active node.
         </Callout>
       )}
       <Confirm open={ask !== null} onOpenChange={(o) => !o && setAsk(null)} title={`Upgrade Node ${node.toUpperCase()}?`} confirmLabel="Upgrade" loading={up.isPending} onConfirm={() => up.mutate(false)}>

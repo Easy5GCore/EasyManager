@@ -9,7 +9,7 @@ import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { kitCommitShort } from "@/lib/epdg";
 import { normPairUpgrade, type PairUpgradeView } from "@/lib/epdgnorm";
-import { KIT_REPO_URL, switchoverWarning, upgradeOffer, upgradeOutcome } from "@/lib/epdgupgrade";
+import { KIT_REPO_URL, singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "@/lib/epdgupgrade";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Spinner, Table, Td, Th } from "@/components/ui";
 import { JobSteps, JobSummary, useJob } from "@/components/config/JobProgress";
 
@@ -40,20 +40,20 @@ export function PairUpgrade() {
       void qc.invalidateQueries({ queryKey: viewKey });
     },
   });
-  const out = job.data ? upgradeOutcome(job.data.status, job.data.error) : null;
+  const out = job.data ? upgradeOutcome(job.data.status, job.data.error, v?.single) : null;
   return (
     <Card>
       <CardHeader
         title={
           <span className="flex flex-wrap items-center gap-2">
-            Pair Upgrade
+            {v?.single ? "Single-Node Upgrade" : "Pair Upgrade"}
             {v && <Badge tone={v.up_to_date ? "ok" : offer.can ? "info" : "neutral"}>{v.up_to_date ? "Up To Date" : offer.can ? "Update Available" : "Not Available"}</Badge>}
           </span>
         }
-        description="Upgrades both nodes in the kit's order: the active node first (it builds the image, nothing restarts), then Make Active on the standby, then the other node. The first failed step stops it."
+        description={v?.single ? "Upgrades the node in place: it builds the image and restarts, then the checks run and the job waits for the clients to reconnect. The first failed step stops it." : "Upgrades both nodes in the kit's order: the active node first (it builds the image, nothing restarts), then Make Active on the standby, then the other node. The first failed step stops it."}
         actions={
           <Button variant="primary" disabled={!offer.can} onClick={() => setAsk(true)}>
-            <ArrowUpCircle className="size-4" aria-hidden /> Upgrade Pair
+            <ArrowUpCircle className="size-4" aria-hidden /> {v?.single ? "Upgrade Node" : "Upgrade Pair"}
           </Button>
         }
       />
@@ -99,6 +99,7 @@ export function PairUpgrade() {
                 <dd className="mono">{v.clients_known ? v.clients : "—"}</dd>
               </div>
             </dl>
+            {v.single && <Callout tone="warn" title="Single Node">Wi-Fi Calling is down during the upgrade{v.clients_known ? `: ${v.clients} ${v.clients === 1 ? "client is" : "clients are"} connected now` : ""}.</Callout>}
             {v.latest_error && <Callout tone="warn" title="The Latest Commit Could Not Be Read">{v.latest_error}</Callout>}
             {!offer.can && !v.up_to_date && <p className="text-fg-muted">{offer.why}</p>}
           </>
@@ -120,17 +121,21 @@ export function PairUpgrade() {
           setAsk(o);
           if (!o) setUnderstood(false);
         }}
-        title="Upgrade The ePDG Pair?"
-        confirmLabel="Upgrade Pair"
+        title={v?.single ? "Upgrade The Single ePDG Node?" : "Upgrade The ePDG Pair?"}
+        confirmLabel={v?.single ? "Upgrade Node" : "Upgrade Pair"}
         danger
         loading={start.isPending}
         confirmDisabled={!understood}
         onConfirm={() => start.mutate()}
       >
-        <p>Both nodes move to {kitCommitShort(v?.latest)}, the active node first. The switchover in the middle drops the Wi-Fi Calling tunnels. {switchoverWarning(v?.clients ?? 0, !!v?.clients_known)}</p>
+        {v?.single ? (
+          <p>The node moves to {kitCommitShort(v?.latest)} in place. {singleWarning(v?.clients ?? 0, !!v?.clients_known)}</p>
+        ) : (
+          <p>Both nodes move to {kitCommitShort(v?.latest)}, the active node first. The switchover in the middle drops the Wi-Fi Calling tunnels. {switchoverWarning(v?.clients ?? 0, !!v?.clients_known)}</p>
+        )}
         <label className="mt-3 flex items-start gap-2">
           <input type="checkbox" className="mt-0.5" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
-          <span>I understand the tunnels drop{v?.clients_known ? ` (${v.clients} connected now)` : ""} and reconnect.</span>
+          <span>{v?.single ? "I understand Wi-Fi Calling is down during the upgrade" : "I understand the tunnels drop"}{v?.clients_known ? ` (${v.clients} connected now)` : ""} and {v?.single ? "the phones reconnect afterwards" : "reconnect"}.</span>
         </label>
         <ErrorBox error={start.error ? errorMessage(start.error) : undefined} className="mt-3" />
       </Confirm>

@@ -51,6 +51,7 @@ type fakePair struct {
 	breakNew   bool
 	switched   bool
 	reconnects int // clients on the new active node after the switchover
+	single     bool
 }
 
 func newPair() *fakePair {
@@ -60,7 +61,12 @@ func newPair() *fakePair {
 	}}
 }
 
-func (f *fakePair) EpdgOwnedNodes() []string { return []string{"a", "b"} }
+func (f *fakePair) EpdgOwnedNodes() []string {
+	if f.single {
+		return []string{"a"}
+	}
+	return []string{"a", "b"}
+}
 
 func (f *fakePair) log(s string) { f.calls = append(f.calls, s) }
 
@@ -83,17 +89,24 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 			nd.haReads++
 			nd.eligible = nd.haReads > nd.eligibleAfter
 		}
+		if f.single {
+			// a single node runs no HA pair
+			return put(map[string]any{"paired": false, "status": map[string]any{"role": nd.role}, "check": map[string]any{"ok": false}})
+		}
 		return put(map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": nd.eligible, "not_eligible": "Image Missing"}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}})
 	case "GET /api/v1/epdg/health":
-		if nd.role != "active" {
+		if nd.role == "standby" {
 			return unavailable()
 		}
 		return put(map[string]any{"status": "ok"})
 	case "GET /api/v1/epdg/status":
-		if nd.role != "active" {
+		if nd.role == "standby" {
 			return unavailable()
 		}
 		c := nd.clients
+		if f.single && nd.commit == newCommit {
+			c = f.reconnects
+		}
 		if f.switched {
 			c = f.reconnects
 		}
@@ -323,5 +336,97 @@ func TestUpgradeNewActiveBreaksAfterSwitchover(t *testing.T) {
 	}
 	if idx(f.calls, "upgrade b") >= 0 {
 		t.Fatal("the second node is not touched after a bad switchover")
+	}
+}
+
+func newSingle() *fakePair {
+	return &fakePair{single: true, clk: &fakeClock{t: time.Unix(1000, 0)}, reconnects: 40, n: map[string]*fakeNode{
+		"a": {role: "single", commit: oldCommit, clients: 40},
+	}}
+}
+
+func (f *fakePair) runSingle(t *testing.T) ([]string, error) {
+	t.Helper()
+	u := NewEpdgUpgrade(f, "main", newCommit)
+	if !u.Single {
+		t.Fatal("one owned node is a single-node upgrade")
+	}
+	u.Clock = f.clk
+	var details []string
+	for _, st := range u.Steps() {
+		name := st.Name
+		err := st.Do(&jobs.StepContext{Context: context.Background(), Detail: func(s string) { details = append(details, name+": "+s) }})
+		f.log("step " + name)
+		if err != nil {
+			f.log("FAILED " + name)
+			return details, err
+		}
+	}
+	return details, nil
+}
+
+func TestSingleNodeUpgradesInPlace(t *testing.T) {
+	f := newSingle()
+	details, err := f.runSingle(t)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, f.order())
+	}
+	if idx(f.calls, "switchover") >= 0 {
+		t.Fatalf("a single node has nothing to switch to:\n%s", f.order())
+	}
+	if f.n["a"].commit != newCommit {
+		t.Fatal("the node is upgraded")
+	}
+	all := strings.Join(details, "\n")
+	for _, want := range []string{"Single Node: Wi-Fi Calling is down during the upgrade", "Connected Clients: 40", "40 of 40 clients are connected again"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+	if f.clk.t.Equal(time.Unix(1000, 0)) {
+		t.Fatal("the node API restart settle ran on the fake clock")
+	}
+	if !strings.Contains(f.calls[idx(f.calls, "upgrade a")], "expected_commit") {
+		t.Fatal("the commit is pinned")
+	}
+}
+
+func TestSingleNodeSurvivesTheAPIRestart(t *testing.T) {
+	f := newSingle()
+	f.n["a"].jobLost = true
+	if _, err := f.runSingle(t); err != nil {
+		t.Fatalf("a restarted node API that runs the new commit is a success: %v", err)
+	}
+}
+
+func TestSingleNodeJobFailureStops(t *testing.T) {
+	f := newSingle()
+	f.n["a"].jobFail = true
+	_, err := f.runSingle(t)
+	if err == nil || !strings.Contains(err.Error(), "install.sh failed") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSingleNodeClientsDoNotReconnect(t *testing.T) {
+	f := newSingle()
+	f.reconnects = 5
+	_, err := f.runSingle(t)
+	if err == nil || !strings.Contains(err.Error(), "5 of 40 clients are back") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSingleNodeRefusals(t *testing.T) {
+	f := newSingle()
+	f.n["a"].unhealthy = true // not paired, so the HA check is not used: units decide
+	if _, err := f.runSingle(t); err != nil {
+		t.Fatalf("an unpaired node is not failed for the HA check: %v", err)
+	}
+	g := newSingle()
+	u := NewEpdgUpgrade(g, "main", "main")
+	u.Clock = g.clk
+	if err := u.preflight(context.Background(), func(string) {}); err == nil {
+		t.Fatal("an unpinned ref is refused")
 	}
 }

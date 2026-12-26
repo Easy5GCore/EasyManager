@@ -129,13 +129,22 @@ func (s *Service) buildAlertsLocked(a *adoption, now time.Time, statuses map[str
 				k := key
 				out.Items = append(out.Items, Alert{Key: k, Severity: sev, Product: title, Pair: p.Kind, Node: node, Text: text, Source: "cluster", Since: first(k), URL: pairURL(mgmt)})
 			}
+			// A single node is one by design: it is a node, never a pair, and having no standby is not a fault.
+			single := !p.Paired && len(p.Nodes) == 1
+			unit := "pair"
+			if single {
+				unit = "node"
+			}
 			switch p.State {
 			case "down":
-				add("pair:"+p.Kind+":down", SeverityCritical, "", fmt.Sprintf("The %s pair is down%s", title, reasonOf(p.Reason)), "")
+				add("pair:"+p.Kind+":down", SeverityCritical, "", fmt.Sprintf("The %s %s is down%s", title, unit, reasonOf(p.Reason)), "")
 			case "degraded":
-				add("pair:"+p.Kind+":degraded", SeverityWarning, "", fmt.Sprintf("The %s pair is degraded%s", title, reasonOf(p.Reason)), "")
+				if single && missingPeerReason(p.Reason) {
+					break
+				}
+				add("pair:"+p.Kind+":degraded", SeverityWarning, "", fmt.Sprintf("The %s %s is degraded%s", title, unit, reasonOf(p.Reason)), "")
 			case "unknown":
-				add("pair:"+p.Kind+":unknown", SeverityWarning, "", fmt.Sprintf("The core cannot read the %s pair%s", title, reasonOf(p.Reason)), "")
+				add("pair:"+p.Kind+":unknown", SeverityWarning, "", fmt.Sprintf("The core cannot read the %s %s%s", title, unit, reasonOf(p.Reason)), "")
 			}
 			versions := map[string]bool{}
 			for _, n := range p.Nodes {
@@ -150,7 +159,7 @@ func (s *Service) buildAlertsLocked(a *adoption, now time.Time, statuses map[str
 					versions[n.Version] = true
 				}
 			}
-			if len(versions) > 1 {
+			if len(versions) > 1 && !single {
 				add("pair:"+p.Kind+":versions", SeverityInfo, "", fmt.Sprintf("The two %s nodes run different versions (an upgrade in progress?)", title), "")
 			}
 		}
@@ -178,6 +187,17 @@ func (s *Service) buildAlertsLocked(a *adoption, now time.Time, statuses map[str
 		return a.Since.Before(b.Since)
 	})
 	return out
+}
+
+// missingPeerReason: a reason that only says the pair has no second node, which a single node never has.
+func missingPeerReason(r string) bool {
+	l := strings.ToLower(r)
+	for _, w := range []string{"standby", "peer", "partner", "second node", "other node", "no pair", "not paired", "unpaired"} {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
 }
 
 func reasonOf(r string) string {

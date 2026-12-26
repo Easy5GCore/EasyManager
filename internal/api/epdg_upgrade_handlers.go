@@ -20,7 +20,7 @@ import (
 type EpdgUpgradeBody struct {
 	Ref            string `json:"ref" minLength:"1" maxLength:"128" doc:"The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository)"`
 	ExpectedCommit string `json:"expected_commit" pattern:"^[0-9a-f]{40}$" doc:"The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main"`
-	Confirm        bool   `json:"confirm" doc:"Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect"`
+	Confirm        bool   `json:"confirm" doc:"Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect (a single node: Wi-Fi Calling is down during the upgrade)"`
 }
 
 // EpdgUpgradeStarted is the job.
@@ -51,7 +51,9 @@ func (s *Server) registerEpdgUpgrade() {
 			"restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; " +
 			"wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the " +
 			"switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover " +
-			"drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. One pair upgrade runs at a time (409). Audited as epdg.upgrade.",
+			"drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. A single ePDG node (one node by design) is upgraded in place: " +
+			"the node is upgraded, the job waits for the node API's self-restart and the commit, runs the health checks and waits for the clients to reconnect; " +
+			"Wi-Fi Calling is down during it (the view's single is true), and confirm must be true all the same. One upgrade runs at a time (409). Audited as epdg.upgrade.",
 		Tags: tags},
 		func(ctx context.Context, in *struct{ Body EpdgUpgradeBody }) (*struct{ Body EpdgUpgradeStarted }, error) {
 			p, err := require(ctx, auth.PermClusterControl)

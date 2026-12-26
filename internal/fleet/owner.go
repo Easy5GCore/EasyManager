@@ -478,6 +478,10 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 					sc.Detail("The product's node list is not available yet; EasyManager asks again when it opens a node it does not know: " + err.Error())
 					return nil
 				}
+				if s.pairIsSingle(sc, in.Product) {
+					sc.Detail("The node and its certificate pin are known")
+					return nil
+				}
 				sc.Detail("Both nodes of the pair and their certificate pins are known")
 				return nil
 			}},
@@ -1041,4 +1045,14 @@ func (s *Service) coreEndpoint(letter string) (endpoint, bool) {
 		}
 	}
 	return endpoint{}, false
+}
+
+// pairIsSingle: the product's pair is one node by design (not paired, one node listed).
+func (s *Service) pairIsSingle(ctx context.Context, kind string) bool {
+	_, pairs, err := loadModel(ctx, s.o.DB)
+	if err != nil {
+		return false
+	}
+	p := findPair(pairs, kind)
+	return p != nil && !p.Paired && len(p.Nodes) == 1
 }
