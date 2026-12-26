@@ -459,6 +459,13 @@
             "description": "EasyManager's display name",
             "type": "string"
           },
+          "nodes": {
+            "description": "EasyManager's nodes when it runs as an active/standby pair (two entries, a then b; the Address above is then the floating service /32, held by the active node); absent for a single EasyManager. The core knows each node's name, URL and where it reaches it, not its role (role is unknown there); EasyManager fills the role in its own view",
+            "items": {
+              "$ref": "#/components/schemas/ClusterManagerNode"
+            },
+            "type": "array"
+          },
           "seen_at": {
             "description": "When EasyManager last called with its owner token",
             "format": "date-time",
@@ -483,6 +490,64 @@
           "name",
           "health",
           "seen_at"
+        ],
+        "type": "object"
+      },
+      "ClusterManagerNode": {
+        "additionalProperties": false,
+        "properties": {
+          "health": {
+            "description": "The node's own health as the reporter knows it",
+            "enum": [
+              "ok",
+              "failing",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The node's letter: a or b",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's loopback",
+            "type": "string"
+          },
+          "management": {
+            "description": "The node's management address",
+            "type": "string"
+          },
+          "name": {
+            "description": "The node's name",
+            "type": "string"
+          },
+          "role": {
+            "description": "The node's role in the pair; unknown when the reporter cannot tell (the core's owner record carries no role)",
+            "enum": [
+              "active",
+              "standby",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "transit": {
+            "description": "The node's address on the transit",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to open the node's own web UI",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "health"
         ],
         "type": "object"
       },

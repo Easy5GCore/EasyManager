@@ -137,9 +137,20 @@ test("the live view's words", () => {
 
 test("the manager's card carries management, transit and the service /32 for the diagram", () => {
   const l3 = managerCard({ hostname: "manager", management: "192.0.2.5", transit: "198.51.100.2", address: "203.0.113.30", version: "v0.1.0", db_ok: true, last_poll_ok: true });
-  assert.deepEqual(l3, { name: "manager", version: "v0.1.0", management: "192.0.2.5", transit: "198.51.100.2", address: "203.0.113.30", health: "ok" });
+  assert.deepEqual(l3, { name: "manager", version: "v0.1.0", management: "192.0.2.5", transit: "198.51.100.2", address: "203.0.113.30", health: "ok", nodes: undefined });
   const mo = managerCard({ hostname: "manager", management: "192.0.2.5", version: "v0.1.0", db_ok: true, last_poll_ok: false });
   assert.equal(mo.transit, undefined);
   assert.equal(mo.address, undefined);
   assert.equal(mo.health, "failing");
+});
+
+test("managerCard: the single EasyManager has no nodes; in cluster mode the pair's nodes ride along", () => {
+  const base = { hostname: "MGR", management: "198.51.100.40", version: "v1", db_ok: true, last_poll_ok: true };
+  assert.equal(managerCard(base).nodes, undefined);
+  assert.equal(managerCard({ ...base, nodes: [] }).nodes, undefined);
+  const nodes = (["a", "b"] as const).map((id, i) => ({ id, name: `MGR-${id}`, role: i ? ("standby" as const) : ("active" as const), health: "ok" as const, management: `198.51.100.${40 + i}` }));
+  const c = managerCard({ ...base, transit: "203.0.113.40", address: "192.0.2.40", nodes });
+  assert.deepEqual(c.nodes, nodes);
+  assert.equal(c.address, "192.0.2.40");
+  assert.equal(c.health, "ok");
 });
