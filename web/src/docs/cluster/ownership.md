@@ -31,6 +31,8 @@ The claim runs as the job **Take ownership**. The core's code covers the core pa
 
 The product accepts the owner token only from the **caller addresses** in the record. By default that is EasyManager's own address (the one it listens on). If EasyManager is reached or calls from another address, set `owner.caller_addresses` (and `owner.web_url`, the address people open it at) in `/etc/easymanager/easymanager.yaml`.
 
+The products show EasyManager's card in their cluster diagrams with its management address, and with `owner.transit` (its transit address) and `owner.address` (its service /32) once it has its own routed network.
+
 ## Open
 
 The **Open** buttons on [Cluster](/cluster) (each pair on the Ownership card and each node card) open a product in a new tab. For an owned product EasyManager asks it for a **one-time sign-in link** for you: your name and your role (admin, operator or viewer in EasyManager are admin, operator and viewer there; any other role is viewer) go with the request, the link works once for about a minute, and the product records the session as you, via EasyManager. For a product you do not own, Open goes to its own sign-in page.

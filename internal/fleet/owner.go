@@ -93,6 +93,11 @@ type Identity struct {
 	APIURL  string   // its API base (the same listener)
 	Pin     string   // the SHA-256 fingerprint of its certificate ("" over plain HTTP)
 	Callers []string // the addresses it calls products from (the owner token works only from them)
+	// Management, Transit and Address: its management address, transit
+	// address and service /32, for its card in the products' cluster diagrams.
+	Management string
+	Transit    string
+	Address    string
 }
 
 // OwnerRecord is the body of PUT /owner: EasyManager's record at the product.
@@ -103,6 +108,9 @@ type OwnerRecord struct {
 	URL             string                 `json:"url"`
 	Nodes           []ownerclaim.OwnerNode `json:"nodes"`
 	CallerAddresses []string               `json:"caller_addresses"`
+	Management      string                 `json:"management,omitempty"`
+	Transit         string                 `json:"transit,omitempty"`
+	Address         string                 `json:"address,omitempty"`
 }
 
 func (id Identity) record() OwnerRecord {
@@ -114,7 +122,7 @@ func (id Identity) record() OwnerRecord {
 	if c == nil {
 		c = []string{}
 	}
-	return OwnerRecord{Name: id.Name, Product: "easymanager", Version: id.Version, URL: id.WebURL, Nodes: n, CallerAddresses: c}
+	return OwnerRecord{Name: id.Name, Product: "easymanager", Version: id.Version, URL: id.WebURL, Nodes: n, CallerAddresses: c, Management: id.Management, Transit: id.Transit, Address: id.Address}
 }
 
 func (r OwnerRecord) hash() string {

@@ -234,7 +234,8 @@ func ownService(t *testing.T, ver *string) *Service {
 	s, _ := newService(t)
 	s.o.Identity = func() Identity {
 		return Identity{Name: "EASYMANAGER-00101", Version: *ver, WebURL: "https://192.0.2.50:8443", APIURL: "https://192.0.2.50:8443",
-			Pin: "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89", Callers: []string{"192.0.2.50"}}
+			Pin: "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89", Callers: []string{"192.0.2.50"},
+			Management: "192.0.2.50", Transit: "198.51.100.50", Address: "203.0.113.50"}
 	}
 	return s
 }
@@ -292,7 +293,8 @@ func TestOwnTheCore(t *testing.T) {
 	rec := core.lastPut()
 	if rec.Name != "EASYMANAGER-00101" || rec.Product != "easymanager" || rec.Version != "v0.3.0" || rec.URL != "https://192.0.2.50:8443" ||
 		len(rec.Nodes) != 1 || rec.Nodes[0].URL != "https://192.0.2.50:8443" || !strings.HasPrefix(rec.Nodes[0].Fingerprint, "AB:CD") ||
-		len(rec.CallerAddresses) != 1 || rec.CallerAddresses[0] != "192.0.2.50" {
+		len(rec.CallerAddresses) != 1 || rec.CallerAddresses[0] != "192.0.2.50" ||
+		rec.Management != "192.0.2.50" || rec.Transit != "198.51.100.50" || rec.Address != "203.0.113.50" {
 		t.Fatalf("record %+v", rec)
 	}
 	if core.putAuth[0] != "Bearer "+ownerTok {

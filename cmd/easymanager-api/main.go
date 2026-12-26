@@ -239,7 +239,8 @@ func managerIdentity(cfg appconfig.Config, m fleet.Manager, tlsStore *tlsutil.St
 		callers = []string{m.Management}
 	}
 	return func() fleet.Identity {
-		id := fleet.Identity{Name: m.Hostname, Version: m.Version, WebURL: web, APIURL: web, Callers: callers}
+		id := fleet.Identity{Name: m.Hostname, Version: m.Version, WebURL: web, APIURL: web, Callers: callers,
+			Management: m.Management, Transit: cfg.Owner.Transit, Address: cfg.Owner.Address}
 		if tlsStore != nil {
 			if ci, err := tlsStore.Info(); err == nil {
 				id.Pin = ci.Fingerprint

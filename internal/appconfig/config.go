@@ -47,6 +47,11 @@ type Owner struct {
 	// their owner token works only from them. Default: the listen address
 	// (when it is a specific one), else empty (from anywhere).
 	CallerAddresses []string `yaml:"caller_addresses"`
+	// Transit and Address are EasyManager's transit address and its service
+	// /32, shown on its card in every product's cluster diagram. Empty until
+	// EasyManager has its own routed network.
+	Transit string `yaml:"transit"`
+	Address string `yaml:"address"`
 }
 
 // HTTP listener settings. Listen must be an explicit address: EasyManager never

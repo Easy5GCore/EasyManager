@@ -46,6 +46,8 @@ listens on. To change what it sends, set in `/etc/easymanager/easymanager.yaml`:
 owner:
   web_url: https://manager.example.net:8443   # where people open EasyManager (default: the listen address)
   caller_addresses: [192.0.2.50]              # the addresses it calls the products from
+  transit: 198.51.100.50                      # its transit address, on its card in the cluster diagrams (empty until it has its own routed network)
+  address: 203.0.113.50                       # its service /32, likewise
 ```
 
 ## Open
