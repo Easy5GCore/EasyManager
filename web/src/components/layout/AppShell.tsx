@@ -28,9 +28,9 @@ import { useTheme } from "@/lib/theme";
 import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { Badge, Dot, Tip } from "@/components/ui";
-import { consoleTo, holds, itemFor, itemTarget, productPathOf, type ProductKey } from "@/lib/console";
-import { useProductNav } from "@/components/console/useConsole";
-import { EPDG_TABS } from "@/components/console/EpdgPage";
+import { subsystemEntries } from "@/lib/console";
+import type { FleetViewLike } from "@/lib/fleet";
+import { useCluster } from "@/components/cluster/useCluster";
 
 type NavItem = {
   to: string;
@@ -119,17 +119,15 @@ const isActive = (item: NavItem, path: string) =>
  * section lists still shows, in a section of its own at the end. */
 // The groups of the architecture's UI plan (docs/design/architecture.md):
 // Monitoring, Cluster, System, Administration.
-const navSections: { key: string; title?: string; items: string[]; custom?: "core" | "ims" | "dns" | "epdg" }[] = [
+const navSections: { key: string; title?: string; items: string[]; custom?: "subsystems" }[] = [
   {
     key: "cluster",
     title: "Cluster",
     items: ["/", "/cluster", "/alerts", "/jobs"],
   },
-  // The single console (design section 10): each product's own pages.
-  { key: "core", title: "Packet Core", items: [], custom: "core" },
-  { key: "ims", title: "IMS", items: [], custom: "ims" },
-  { key: "dns", title: "DNS", items: [], custom: "dns" },
-  { key: "epdg", title: "ePDG", items: [], custom: "epdg" },
+  // The single console (design section 10): one entry per subsystem; its
+  // whole menu is beside the page.
+  { key: "subsystems", title: "Subsystems", items: [], custom: "subsystems" },
   {
     key: "manager",
     title: "EasyManager",
@@ -210,51 +208,26 @@ function NavLink({ item }: { item: NavItem }) {
   );
 }
 
-/** ProductGroup is a product's part of the sidebar: its own sections and top-level pages, read from its nav manifest; the full tree is beside the page. */
-function ProductGroup({ kind, title, open, onToggle }: { kind: ProductKey | "epdg"; title: string; open: boolean; onToggle: () => void }) {
-  const path = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
-  const here = path.startsWith(`/c/${kind}`);
-  const cur = kind === "epdg" ? "" : (productPathOf(path.split("?")[0], path.includes("?") ? path.slice(path.indexOf("?")) : "")?.path ?? "/");
-  const nav = useProductNav(kind === "epdg" ? "core" : kind, "");
-  const epdgPages = EPDG_TABS.map((t) => ({ path: t.value === "overview" ? "/c/epdg" : `/c/epdg?tab=${t.value}`, label: t.label, tab: t.value }));
-  const active = kind === "epdg" ? undefined : itemFor(nav.sections, cur);
+/** SubsystemGroup lists the four subsystems, one entry each with its ownership chip; a click opens the console, whose own side list holds the whole menu. */
+function SubsystemGroup({ title, open, onToggle }: { title: string; open: boolean; onToggle: () => void }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const cluster = useCluster();
+  const entries = subsystemEntries((cluster.data as FleetViewLike | undefined)?.ownership);
   return (
-    <NavGroup title={title} open={open || here} onToggle={onToggle}>
-      {kind === "epdg" ? (
-        epdgPages.map((p) => (
-          <Link key={p.path} to="/c/epdg" search={p.tab === "overview" ? {} : { tab: p.tab as "pair" | "wifi" | "host" }} className={navItemClasses(path === p.path)}>
-            <span className="truncate">{p.label}</span>
-          </Link>
-        ))
-      ) : nav.owned ? (
-        nav.loading ? (
-          <p className="px-3 py-1 text-xs text-sidebar-fg/60">Loading pages...</p>
-        ) : nav.error ? (
-          <p className="px-3 py-1 text-xs text-sidebar-fg/60" title={nav.error.message}>
-            Pages not available
-          </p>
-        ) : (
-          nav.sections.flatMap((sec) => [
-            <p key={`t-${sec.id}`} className="px-3 pt-1 text-[10px] font-semibold tracking-wide text-sidebar-fg/45 uppercase">
-              {sec.title}
-            </p>,
-            ...sec.items.flatMap((i) => {
-              const to = itemTarget(i);
-              return to
-                ? [
-                    <Link key={`${sec.id}:${i.path || i.label}`} to={consoleTo(kind, to) as "/c/core"} className={navItemClasses(here && holds(i, active))}>
-                      <span className="truncate">{i.label}</span>
-                    </Link>,
-                  ]
-                : [];
-            }),
-          ])
-        )
-      ) : (
-        <Link to="/adopt" className="block px-3 py-1 text-xs text-sidebar-fg/60 hover:text-white">
-          Not owned: take ownership
+    <NavGroup title={title} open={open || path.startsWith("/c/")} onToggle={onToggle}>
+      {entries.map((e) => (
+        <Link key={e.key} to={e.to as "/c/core"} className={navItemClasses(path === e.to || path.startsWith(e.to + "/"))} data-subsystem={e.key}>
+          <span className="min-w-0 flex-1 truncate">{e.title}</span>
+          <span
+            className={cn(
+              "shrink-0 rounded px-1.5 py-px text-[10px] font-medium",
+              e.chip.tone === "ok" ? "bg-ok/20 text-ok" : e.chip.tone === "info" ? "bg-info/20 text-info" : "bg-white/10 text-sidebar-fg/70",
+            )}
+          >
+            {e.chip.text}
+          </span>
         </Link>
-      )}
+      ))}
     </NavGroup>
   );
 }
@@ -420,7 +393,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {sections.map((sec) =>
           sec.custom ? (
-            <ProductGroup key={sec.key} kind={sec.custom} title={sec.title ?? ""} open={!collapsed.has(sec.key)} onToggle={() => toggleSection(sec.key)} />
+            <SubsystemGroup key={sec.key} title={sec.title ?? ""} open={!collapsed.has(sec.key)} onToggle={() => toggleSection(sec.key)} />
           ) : sec.title ? (
             <NavGroup
               key={sec.key}

@@ -249,6 +249,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.targetError(w, r, err)
 		return
 	}
+	if t.Standby {
+		fail(w, r, http.StatusConflict, "Node "+strings.ToUpper(t.Node)+" is the standby of its pair. A standby serves no pages of its own: open the active node, or make this one active.", "console.standby")
+		return
+	}
 	e := p.entryFor(sess.Key, t.Product, t.Node)
 	user := fleet.ConsoleUser{Name: sess.User, DisplayName: sess.DisplayName, Roles: sess.Roles}
 	started := p.o.Now()
@@ -544,7 +548,7 @@ func fail(w http.ResponseWriter, r *http.Request, status int, detail string, cod
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 		w.WriteHeader(status)
 		link := ""
-		if status == http.StatusConflict {
+		if len(code) > 0 && code[0] == "cluster.not_owned" {
 			link = `<p><a href="/adopt" target="_top">Open Adopt and Own</a></p>`
 		}
 		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>EasyManager</title><body style="font:14px system-ui;margin:2rem;color:#334155"><h2 style="font-size:16px">%s</h2><p>%s</p>%s</body>`,

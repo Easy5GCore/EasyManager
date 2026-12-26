@@ -47,6 +47,10 @@ type ConsoleTarget struct {
 	Base  string
 	Pin   string
 	Known bool
+	// Standby: the pair's live view says this node is the standby. A standby
+	// serves no pages (it answers 503, /owner/sso included), so the proxy does
+	// not sign in to it.
+	Standby bool
 }
 
 // ConsoleUser is the signed-in EasyManager user the product session is for.
@@ -122,6 +126,13 @@ func (s *Service) ConsoleTarget(ctx context.Context, seg string) (*ConsoleTarget
 		}
 	}
 	t := &ConsoleTarget{Product: product, Node: letter}
+	if pair != nil {
+		for _, n := range pair.Nodes {
+			if n.Letter == letter && n.Role == "standby" {
+				t.Standby = true
+			}
+		}
+	}
 	s.fillTarget(t, pair, st)
 	if !t.Known && product != cluster.KindDNS {
 		// A node EasyManager does not know yet: the owned product names both

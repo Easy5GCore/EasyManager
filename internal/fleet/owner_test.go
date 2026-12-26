@@ -672,6 +672,9 @@ func TestConsoleTargetsAndSignIn(t *testing.T) {
 	if err != nil || !tb.Known || tb.Base != nodeB.URL || tb.Pin != fpB {
 		t.Fatalf("core-b %+v %v", tb, err)
 	}
+	if !tb.Standby || tg.Standby {
+		t.Errorf("standby flags: a %v, b %v", tg.Standby, tb.Standby)
+	}
 	tk, err = s.ConsoleSignIn(ctx, tb, ConsoleUser{Name: "ana", Roles: []string{"operator"}}, "")
 	if err != nil || tk.Base != nodeB.URL || tk.Pin != fpB || tk.Path != "/sso?ticket=nodeB" || len(tickets) != 1 || tickets[0]["role"] != "operator" {
 		t.Fatalf("node b ticket %+v %v %v", tk, err, tickets)

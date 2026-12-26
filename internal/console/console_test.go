@@ -153,11 +153,12 @@ func (p *product) expire() {
 // backend resolves core-a, core-b (core, the active node: b) and ims, and
 // signs in through each node's owner SSO, as fleet does.
 type backend struct {
-	nodes  map[string]*product // "core-a" ...
-	active string
-	none   bool // not owned
-	learn  map[string]bool
-	mu     sync.Mutex
+	nodes   map[string]*product // "core-a" ...
+	active  string
+	none    bool // not owned
+	standby map[string]bool
+	learn   map[string]bool
+	mu      sync.Mutex
 }
 
 func (b *backend) ConsoleTarget(_ context.Context, seg string) (*fleet.ConsoleTarget, error) {
@@ -178,7 +179,7 @@ func (b *backend) ConsoleTarget(_ context.Context, seg string) (*fleet.ConsoleTa
 	b.mu.Lock()
 	known := b.learn[prod+"-"+node]
 	b.mu.Unlock()
-	t := &fleet.ConsoleTarget{Product: prod, Node: node}
+	t := &fleet.ConsoleTarget{Product: prod, Node: node, Standby: b.standby[prod+"-"+node]}
 	if known {
 		t.Base, t.Pin, t.Known = p.srv.URL, p.fp, true
 	}
@@ -463,5 +464,28 @@ func TestAnotherCertificateIsRefused(t *testing.T) {
 	}
 	if r.be.learn["ims-a"] {
 		t.Error("the node stayed learned after a certificate mismatch")
+	}
+}
+
+// A standby serves no pages: the proxy answers 409 console.standby and never signs in.
+func TestStandbyIsNotSignedInTo(t *testing.T) {
+	r := newRig(t)
+	r.be.standby = map[string]bool{"core-a": true}
+	resp, body := r.do(t, "GET", "/p/core-a/page", "", map[string]string{"Accept": "application/json"})
+	var pd struct{ Code string }
+	_ = json.Unmarshal([]byte(body), &pd)
+	if resp.StatusCode != 409 || pd.Code != "console.standby" {
+		t.Fatalf("json: %d %s", resp.StatusCode, body)
+	}
+	resp, body = r.do(t, "GET", "/p/core-a/", "", map[string]string{"Accept": "text/html"})
+	if resp.StatusCode != 409 || !strings.Contains(body, "is the standby") || strings.Contains(body, "/adopt") {
+		t.Errorf("html: %d %s", resp.StatusCode, body)
+	}
+	if len(r.a.ssoCalls) != 0 || r.a.redeemed != 0 {
+		t.Error("the standby was signed in to")
+	}
+	// The active node still works.
+	if resp, _ := r.do(t, "GET", "/p/core-b/page", "", nil); resp.StatusCode != 200 {
+		t.Errorf("active node: %d", resp.StatusCode)
 	}
 }

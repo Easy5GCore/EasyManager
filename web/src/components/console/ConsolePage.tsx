@@ -3,12 +3,16 @@
 // width fits the longest name, resizable, collapsible), the address bar,
 // highlighted item, back/forward and tab title kept in step by messages.
 import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ChevronRight, Waypoints } from "lucide-react";
 import { toast } from "sonner";
 import {
   CONSOLE_PRODUCTS,
   consoleTo,
+  nodeOptions,
+  nodeRoleOf,
+  standbyText,
   itemFor,
   navigateMessage,
   pageTitle,
@@ -21,7 +25,11 @@ import {
 } from "@/lib/console";
 import { cn } from "@/lib/utils";
 import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
-import { Badge, Button, Callout, Card, Empty, Segmented, Spinner } from "@/components/ui";
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, Segmented, Spinner } from "@/components/ui";
+import { api, errorMessage, unwrap } from "@/lib/api";
+import { useCan } from "@/lib/auth";
+import { CLUSTER_CONTROL } from "@/lib/permissions";
+import { clusterKey, followSwitchover } from "@/components/cluster/useCluster";
 import { useProductNav } from "@/components/console/useConsole";
 
 /** The tree of one product: sections, items and one level of children. */
@@ -68,6 +76,47 @@ export function ProductTree({ product, sections, current }: { product: ProductKe
   );
 }
 
+/** StandbyCard stands in for a standby node's page: it serves none, so EasyManager says so and offers the two ways on. */
+function StandbyCard({ product, letter, title }: { product: ProductKey; letter: "a" | "b"; title: string }) {
+  const can = useCan();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [ask, setAsk] = useState(false);
+  const sw = useMutation({
+    mutationFn: () => unwrap(api.POST("/cluster/switchover", { body: { pair: product, node: letter } })),
+    onSuccess: (r) => {
+      setAsk(false);
+      if (r.accepted) {
+        followSwitchover();
+        void qc.invalidateQueries({ queryKey: clusterKey });
+        toast.success("Switchover started");
+      } else toast.error(r.reason || "The pair refused the switchover");
+    },
+  });
+  return (
+    <div className="p-6" data-standby={letter}>
+      <Card>
+        <CardHeader title={<span className="flex items-center gap-2">{title}: Node {letter.toUpperCase()}<Badge tone="info">Role: Standby</Badge></span>} />
+        <div className="space-y-4 px-4 py-4">
+          <Callout tone="info">{standbyText(letter)}</Callout>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => void navigate({ to: consoleTo(product, "/ha") })}>
+              High Availability
+            </Button>
+            {can(CLUSTER_CONTROL) && (
+              <Button onClick={() => setAsk(true)}>Make Active</Button>
+            )}
+          </div>
+        </div>
+      </Card>
+      <Confirm open={ask} onOpenChange={setAsk} title={`Make Node ${letter.toUpperCase()} Active?`} confirmLabel="Make Active" loading={sw.isPending} onConfirm={() => sw.mutate()}>
+        The pair switches over through the packet core. The pair checks the target first and says why when it refuses.
+        <ErrorBox error={sw.error ? errorMessage(sw.error) : undefined} className="mt-3" />
+      </Confirm>
+    </div>
+  );
+}
+
 /** ConsolePage is /c/<product>/<path>. */
 export function ConsolePage({ productOverride, pathOverride }: { productOverride?: ProductKey; pathOverride?: string } = {}) {
   const loc = useRouterState({ select: (s) => ({ pathname: s.location.pathname, search: s.location.searchStr }) });
@@ -83,6 +132,7 @@ export function ConsolePage({ productOverride, pathOverride }: { productOverride
   const activeLetter = (pairs.find((p) => p.kind === product)?.active as "a" | "b" | "") || "a";
   const nodeScoped = item?.scope === "node";
   const node: "a" | "b" | "" = nodeScoped ? (urlNode || (activeLetter as "a" | "b")) : "";
+  const standby = nodeScoped && nodeRoleOf(pairs, product, node) === "standby";
   const frame = useRef<HTMLIFrameElement>(null);
   const reported = useRef(path);
   const seg = `${product}${node ? `-${node}` : ""}`;
@@ -170,16 +220,13 @@ export function ConsolePage({ productOverride, pathOverride }: { productOverride
             <Segmented
               value={(node || "a") as "a" | "b"}
               onChange={setNode}
-              options={[
-                { value: "a", label: "Node A" },
-                { value: "b", label: "Node B" },
-              ]}
+              options={nodeOptions(pairs, product)}
             />
           ) : (
             item && <Badge tone="info">Pair: Active Node</Badge>
           )}
         </div>
-        <iframe ref={frame} key={seg} title={`${meta.title} ${item?.label ?? ""}`.trim()} src={src} className="min-h-0 w-full flex-1 border-0 bg-surface" />
+        {standby ? <StandbyCard product={product} letter={node as "a" | "b"} title={meta.title} /> : <iframe ref={frame} key={seg} title={`${meta.title} ${item?.label ?? ""}`.trim()} src={src} className="min-h-0 w-full flex-1 border-0 bg-surface" />}
       </div>
     </div>
   );
