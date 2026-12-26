@@ -1798,6 +1798,8 @@ export interface components {
             polled_at?: string;
         };
         FleetManager: {
+            /** @description Its service /32, as it tells the products (owner.address, else the L3 network's service address); empty in management-only mode */
+            address?: string;
             /** @description EasyManager's database answers */
             db_ok: boolean;
             hostname: string;
@@ -1810,6 +1812,8 @@ export interface components {
             last_poll_ok: boolean;
             /** @description The address its web UI and API listen on */
             management: string;
+            /** @description Its address on the OSPF transit network, as it tells the products (owner.transit, else the L3 network's transit address); empty in management-only mode */
+            transit?: string;
             /**
              * Format: int64
              * @description How long EasyManager has been running

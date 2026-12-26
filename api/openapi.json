@@ -1442,6 +1442,10 @@
       "FleetManager": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "description": "Its service /32, as it tells the products (owner.address, else the L3 network's service address); empty in management-only mode",
+            "type": "string"
+          },
           "db_ok": {
             "description": "EasyManager's database answers",
             "type": "boolean"
@@ -1460,6 +1464,10 @@
           },
           "management": {
             "description": "The address its web UI and API listen on",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network, as it tells the products (owner.transit, else the L3 network's transit address); empty in management-only mode",
             "type": "string"
           },
           "uptime_seconds": {

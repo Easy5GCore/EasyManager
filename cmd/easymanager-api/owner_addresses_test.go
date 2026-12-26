@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
 )
 
@@ -34,5 +35,23 @@ func TestOwnerAddresses(t *testing.T) {
 	cfg.Owner.Address = "203.0.113.99"
 	if _, ad := ownerAddresses(cfg, st); ad != "203.0.113.99" {
 		t.Errorf("explicit owner.address: %q", ad)
+	}
+}
+
+// GET /cluster's manager block carries the same transit address and service
+// /32 the owner record does, so EasyManager's own diagram card shows them.
+func TestManagerViewCarriesOwnerAddresses(t *testing.T) {
+	cfg := appconfig.Defaults()
+	st := netcfg.NewStore(t.TempDir())
+	base := fleet.Manager{Hostname: "manager", Management: "192.0.2.5", Version: "test"}
+	if m := managerView(base, cfg, st)(); m.Transit != "" || m.Address != "" || m.Management != "192.0.2.5" {
+		t.Errorf("management-only: %+v", m)
+	}
+	cfg.Network = appconfig.Network{Mode: appconfig.NetworkL3,
+		Transit:         appconfig.NetworkTransit{Interface: "ens19", Address: "198.51.100.2/24", Gateway: "198.51.100.1"},
+		ServiceAddress:  "203.0.113.30/32",
+		ServiceNetworks: []string{"203.0.113.0/24"}}
+	if m := managerView(base, cfg, st)(); m.Transit != "198.51.100.2" || m.Address != "203.0.113.30" {
+		t.Errorf("l3: %+v", m)
 	}
 }

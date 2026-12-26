@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ClusterModel, ClusterPair } from "./cluster.ts";
-import { fleetStats, findNode, liveWords, nodeRows, type FleetPairLike, type FleetViewLike } from "./fleet.ts";
+import { fleetStats, findNode, liveWords, managerCard, nodeRows, type FleetPairLike, type FleetViewLike } from "./fleet.ts";
 
 const KINDS = [
   ["core", "EasyOpen5GS", 10],
@@ -133,4 +133,13 @@ test("the live view's words", () => {
   const down = view({ live: { ok: false, failures: 3, interval_seconds: 10, error: "timeout" } });
   assert.deepEqual(liveWords(down, at), { text: "Core Not Answering: 3 Polls", tone: "err" });
   assert.equal(liveWords(view({ live: { ok: false, failures: 0, interval_seconds: 10 } }), at).text, "Waiting for the First Poll");
+});
+
+test("the manager's card carries management, transit and the service /32 for the diagram", () => {
+  const l3 = managerCard({ hostname: "manager", management: "192.0.2.5", transit: "198.51.100.2", address: "203.0.113.30", version: "v0.1.0", db_ok: true, last_poll_ok: true });
+  assert.deepEqual(l3, { name: "manager", version: "v0.1.0", management: "192.0.2.5", transit: "198.51.100.2", address: "203.0.113.30", health: "ok" });
+  const mo = managerCard({ hostname: "manager", management: "192.0.2.5", version: "v0.1.0", db_ok: true, last_poll_ok: false });
+  assert.equal(mo.transit, undefined);
+  assert.equal(mo.address, undefined);
+  assert.equal(mo.health, "failing");
 });

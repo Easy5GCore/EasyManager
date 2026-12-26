@@ -119,6 +119,8 @@ type Live struct {
 type Manager struct {
 	Hostname   string `json:"hostname"`
 	Management string `json:"management" doc:"The address its web UI and API listen on"`
+	Transit    string `json:"transit,omitempty" required:"false" doc:"Its address on the OSPF transit network, as it tells the products (owner.transit, else the L3 network's transit address); empty in management-only mode"`
+	Address    string `json:"address,omitempty" required:"false" doc:"Its service /32, as it tells the products (owner.address, else the L3 network's service address); empty in management-only mode"`
 	Version    string `json:"version"`
 	// StartedAt is when this process started (not served: Uptime is).
 	StartedAt     time.Time  `json:"-"`

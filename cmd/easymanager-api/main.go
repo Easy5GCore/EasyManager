@@ -126,7 +126,7 @@ func run(cfgPath string) error {
 	}
 	netStore := netcfg.NewStore(cfg.StateDir)
 	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log,
-		Manager:  func() fleet.Manager { return manager },
+		Manager:  managerView(manager, cfg, netStore),
 		Identity: managerIdentity(cfg, manager, tlsStore, netStore)})
 	if err := fleetSvc.Load(ctx); err != nil {
 		log.Error("cluster: loading the adopted cluster", "err", err)
@@ -219,6 +219,17 @@ func managerNode(listen string) fleet.Manager {
 		}
 	}
 	return m
+}
+
+// managerView is EasyManager's own node as GET /cluster shows it: the fixed
+// part, plus the transit address and service /32 it tells the products
+// (ownerAddresses), read at every call so a saved network change follows.
+func managerView(m fleet.Manager, cfg appconfig.Config, netStore *netcfg.Store) func() fleet.Manager {
+	return func() fleet.Manager {
+		out := m
+		out.Transit, out.Address = ownerAddresses(cfg, netStore)
+		return out
+	}
 }
 
 // managerIdentity is what EasyManager tells the products it owns: its name
