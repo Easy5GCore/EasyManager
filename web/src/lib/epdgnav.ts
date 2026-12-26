@@ -8,7 +8,8 @@ import type { NavItem, NavManifest } from "@/lib/console";
 export type EpdgPageKey =
   | "overview" | "subscribers" | "sessions" | "dataplane" | "logs"
   | "epdg-settings" | "aaa-settings" | "settings" | "certs"
-  | "services" | "backups" | "ha" | "upgrade" | "pair" | "wifi";
+  | "services" | "backups" | "ha" | "upgrade" | "pair" | "wifi"
+  | "os-host" | "os-updates" | "os-storage" | "os-access" | "os-firewall" | "os-network" | "os-logs";
 
 interface EpdgItemDef {
   key: EpdgPageKey;
@@ -34,6 +35,13 @@ export const EPDG_ITEMS: EpdgItemDef[] = [
   { key: "backups", label: "Backups", path: "/backups", scope: "node", description: "Configuration backups of one node: take, download and restore." },
   { key: "ha", label: "High Availability", path: "/ha", scope: "node", description: "One node's view of the ePDG pair: role, peer link and keepalive." },
   { key: "upgrade", label: "Upgrade", path: "/upgrade", scope: "node", description: "Upgrade the ePDG kit on a node, with a check first." },
+  { key: "os-host", label: "Host Name and Time", path: "/host-name-and-time", scope: "node", description: "The node's host name, domain, time zone, extra hosts and NTP servers; set the clock or sync it now." },
+  { key: "os-updates", label: "Updates and Power", path: "/updates-and-power", scope: "node", description: "Operating system updates and their policy, reboot and shutdown of one node." },
+  { key: "os-storage", label: "Storage", path: "/storage", scope: "node", description: "Disks and growing the root file system, swap, and kernel parameters of one node." },
+  { key: "os-access", label: "SSH Access", path: "/ssh-access", scope: "node", description: "SSH password and root login, the port, and the accounts with their keys. Changes revert on their own unless kept." },
+  { key: "os-firewall", label: "Firewall", path: "/firewall", scope: "node", description: "The node's host firewall: off, appliance or scoped to the management networks. Changes revert on their own unless kept." },
+  { key: "os-network", label: "Management Network", path: "/management-network", scope: "node", description: "The management NIC's addresses, gateway, MTU and resolvers. Changes revert on their own unless kept." },
+  { key: "os-logs", label: "Log Destinations", path: "/log-destinations", scope: "node", description: "Where the node ships its logs, and its build and audit log files." },
   { key: "pair", label: "Pair (Packet Core)", path: "/related/pair", scope: "pair", to: "/c/core/ha", description: "The pair diagram on the packet core's High Availability page." },
   { key: "wifi", label: "Wi-Fi Calling (IMS)", path: "/related/wifi", scope: "pair", to: "/c/ims/wifi", description: "IMS's Wi-Fi Calling page." },
 ];
@@ -50,6 +58,7 @@ export const EPDG_MANIFEST: NavManifest = {
     { id: "monitoring", title: "Monitoring", items: (["overview", "subscribers", "sessions", "dataplane", "logs"] as EpdgPageKey[]).map(item) },
     { id: "configuration", title: "Configuration", items: (["epdg-settings", "aaa-settings", "settings", "certs"] as EpdgPageKey[]).map(item) },
     { id: "system", title: "System", items: (["services", "backups", "ha", "upgrade"] as EpdgPageKey[]).map(item) },
+    { id: "os", title: "Operating System", items: (["os-host", "os-updates", "os-storage", "os-access", "os-firewall", "os-network", "os-logs"] as EpdgPageKey[]).map(item) },
     { id: "related", title: "Related", items: (["pair", "wifi"] as EpdgPageKey[]).map(item) },
   ],
 };
