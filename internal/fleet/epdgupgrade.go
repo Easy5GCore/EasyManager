@@ -368,6 +368,11 @@ func (u *EpdgUpgrade) upgradeNode(ctx context.Context, detail func(string), node
 		case "done":
 			return nil
 		case "failed":
+			if strings.HasPrefix(j.Error, epdgJobInterrupted) {
+				// the kit keeps its jobs across a restart and marks the one the restart cut short: the upgrade
+				// itself restarts the API, so the kit's commit tells whether it finished
+				return &stopError{errJobLost}
+			}
 			return &stopError{fmt.Errorf("node %s: the upgrade job failed: %s", up(node), strings.TrimSpace(j.Error+" "+lastLines(j.Log, 3)))}
 		}
 		return errors.New("the upgrade job is " + j.State)
@@ -398,6 +403,10 @@ func (u *EpdgUpgrade) upgradeNode(ctx context.Context, detail func(string), node
 }
 
 var errJobLost = errors.New("the node's job list was reset by its restart")
+
+// epdgJobInterrupted starts the error the kit's management API gives a job that was running when the API restarted
+// (mgmt ErrInterrupted); its result is unknown, not failed.
+const epdgJobInterrupted = "the API restarted while this job ran"
 
 // stopError ends a wait at once: retrying cannot help.
 type stopError struct{ err error }

@@ -36,6 +36,7 @@ type fakeNode struct {
 	jobPolls      int
 	jobFail       bool
 	jobLost       bool // the job list is gone after the upgrade (the API restarted)
+	jobCut        bool // the kit kept its jobs and marked the upgrade's job interrupted by the restart
 	pending       bool
 	unhealthy     bool // the HA check fails
 	clients       int
@@ -127,6 +128,9 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 		nd.commit, nd.pending = newCommit, false
 		if nd.jobLost {
 			return notFound()
+		}
+		if nd.jobCut {
+			return put(map[string]any{"state": "failed", "error": "the API restarted while this job ran, so its result is unknown: check the node"})
 		}
 		return put(map[string]any{"state": "done"})
 	case "POST /api/v1/ha/switchover":
@@ -279,6 +283,14 @@ func TestUpgradeJobListLostAfterAPIRestart(t *testing.T) {
 	f.n["a"].jobLost = true
 	if _, err := f.run(t); err != nil {
 		t.Fatalf("a restarted node API that runs the new commit is a success: %v", err)
+	}
+}
+
+func TestUpgradeJobInterruptedByItsOwnRestart(t *testing.T) {
+	f := newPair()
+	f.n["a"].jobCut = true
+	if _, err := f.run(t); err != nil {
+		t.Fatalf("a job the restart cut short, on a node now at the new commit, is a success: %v", err)
 	}
 }
 
