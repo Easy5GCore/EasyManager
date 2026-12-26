@@ -3,7 +3,9 @@ import { test } from "node:test";
 import {
   consoleTo,
   filterManifest,
+  holds,
   itemFor,
+  itemTarget,
   mappedRole,
   navigateMessage,
   nodeSeg,
@@ -121,4 +123,28 @@ test("titles, ownership and roles", () => {
   assert.equal(mappedRole(["viewer", "operator"]), "operator");
   assert.equal(mappedRole(["operator", "admin"]), "admin");
   assert.equal(mappedRole(["automation-readonly"]), "viewer");
+});
+
+test("a group with no page of its own (path \"\") keeps its children, opens its first page and is never the current item", () => {
+  const m = parseManifest({
+    product: "easydns",
+    sections: [
+      { id: "monitoring", title: "Monitoring", items: [{ path: "/", label: "Overview", scope: "node" }] },
+      {
+        id: "components",
+        title: "Components",
+        items: [
+          { path: "", label: "DNS", scope: "node", children: [{ path: "/config/dns", label: "dns.yaml", scope: "node" }] },
+          { path: "", label: "Empty", scope: "node", children: [] },
+        ],
+      },
+    ],
+  })!;
+  const comps = m.sections[1].items;
+  assert.equal(comps.length, 1, "a group with no children is dropped");
+  assert.equal(comps[0].label, "DNS");
+  assert.equal(itemTarget(comps[0]), "/config/dns");
+  assert.equal(itemFor(m.sections, "/")?.label, "Overview", "the group is not matched for /");
+  assert.equal(itemFor(m.sections, "/config/dns")?.label, "dns.yaml");
+  assert.ok(holds(comps[0], itemFor(m.sections, "/config/dns")));
 });

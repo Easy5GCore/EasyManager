@@ -43,8 +43,10 @@ export function parseManifest(x: unknown): NavManifest | null {
   const item = (i: unknown): NavItem | null => {
     if (!i || typeof i !== "object") return null;
     const r = i as Record<string, unknown>;
-    if (typeof r.path !== "string" || typeof r.label !== "string" || !safePath(r.path)) return null;
+    if (typeof r.path !== "string" || typeof r.label !== "string") return null;
     const kids = Array.isArray(r.children) ? r.children.map(item).filter((k): k is NavItem => !!k) : undefined;
+    // A group with no page of its own (path "") is kept only for its children.
+    if (r.path === "" ? !kids?.length : !safePath(r.path)) return null;
     return {
       path: r.path,
       label: r.label,
@@ -96,6 +98,21 @@ export function flatItems(sections: NavSection[]): NavItem[] {
   return out;
 }
 
+/** itemTarget is the page an item opens: its own, or for a group with no page (path "") its first child's. */
+export function itemTarget(i: NavItem): string | undefined {
+  if (i.path) return i.path;
+  for (const c of i.children ?? []) {
+    const t = itemTarget(c);
+    if (t) return t;
+  }
+  return undefined;
+}
+
+/** holds says whether item i is x or has x among its children, at any depth. */
+export function holds(i: NavItem, x: NavItem | undefined): boolean {
+  return !!x && (i === x || (i.children ?? []).some((c) => holds(c, x)));
+}
+
 const bare = (p: string) => p.split(/[?#]/)[0] || "/";
 
 /** itemFor is the item a product path belongs to: the longest item path that is the path or a parent of it. */
@@ -103,6 +120,7 @@ export function itemFor(sections: NavSection[], path: string): NavItem | undefin
   const p = bare(path);
   let best: NavItem | undefined;
   for (const i of flatItems(sections)) {
+    if (i.path === "") continue;
     const ip = bare(i.path);
     if (ip === p || (ip !== "/" && p.startsWith(ip + "/"))) {
       if (!best || ip.length > bare(best.path).length) best = i;

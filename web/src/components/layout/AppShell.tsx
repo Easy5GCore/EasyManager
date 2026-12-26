@@ -28,7 +28,7 @@ import { useTheme } from "@/lib/theme";
 import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { Badge, Dot, Tip } from "@/components/ui";
-import { consoleTo, itemFor, productPathOf, type ProductKey } from "@/lib/console";
+import { consoleTo, holds, itemFor, itemTarget, productPathOf, type ProductKey } from "@/lib/console";
 import { useProductNav } from "@/components/console/useConsole";
 import { EPDG_TABS } from "@/components/console/EpdgPage";
 
@@ -238,11 +238,16 @@ function ProductGroup({ kind, title, open, onToggle }: { kind: ProductKey | "epd
             <p key={`t-${sec.id}`} className="px-3 pt-1 text-[10px] font-semibold tracking-wide text-sidebar-fg/45 uppercase">
               {sec.title}
             </p>,
-            ...sec.items.map((i) => (
-              <Link key={i.path} to={consoleTo(kind, i.path) as "/c/core"} className={navItemClasses(here && active === i)}>
-                <span className="truncate">{i.label}</span>
-              </Link>
-            )),
+            ...sec.items.flatMap((i) => {
+              const to = itemTarget(i);
+              return to
+                ? [
+                    <Link key={`${sec.id}:${i.path || i.label}`} to={consoleTo(kind, to) as "/c/core"} className={navItemClasses(here && holds(i, active))}>
+                      <span className="truncate">{i.label}</span>
+                    </Link>,
+                  ]
+                : [];
+            }),
           ])
         )
       ) : (

@@ -27,7 +27,15 @@ import { useProductNav } from "@/components/console/useConsole";
 /** The tree of one product: sections, items and one level of children. */
 export function ProductTree({ product, sections, current }: { product: ProductKey; sections: NavSection[]; current: string }) {
   const active = itemFor(sections, current);
-  const row = (i: NavItem, depth: number) => (
+  const row = (i: NavItem, depth: number) =>
+    i.path === "" ? (
+      <li key={`g-${i.label}`}>
+        <p className="px-2 pt-1.5 pb-0.5 text-[12px] font-semibold text-fg-muted" style={{ marginLeft: depth * 12 }}>
+          {i.label}
+        </p>
+        {i.children && i.children.length > 0 && <ul className="mt-0.5 space-y-0.5">{i.children.map((c) => row(c, depth + 1))}</ul>}
+      </li>
+    ) : (
     <li key={i.path}>
       <Link
         to={consoleTo(product, i.path)}
@@ -47,7 +55,7 @@ export function ProductTree({ product, sections, current }: { product: ProductKe
       </Link>
       {i.children && i.children.length > 0 && <ul className="mt-0.5 space-y-0.5">{i.children.map((c) => row(c, depth + 1))}</ul>}
     </li>
-  );
+    );
   return (
     <ul className="space-y-0.5 p-1.5">
       {sections.map((s) => (
