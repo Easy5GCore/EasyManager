@@ -246,7 +246,7 @@ func (p *productNodes) Push(ctx context.Context, node string, rel *relstore.Rele
 	}
 	if err := readNode(resp, nil); err != nil {
 		var ne *NodeError
-		if errors.As(err, &ne) && ne.Status == http.StatusConflict && strings.Contains(strings.ToLower(ne.Detail), "already") {
+		if errors.As(err, &ne) && ne.Status == http.StatusConflict && (ne.Code == "release.exists" || strings.Contains(strings.ToLower(ne.Detail), "already")) {
 			return nil // staged by an earlier run
 		}
 		return err

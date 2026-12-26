@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	filippo.io/age v1.4.0
-	github.com/Easy5GCore/EasyCore-HA v0.5.0
+	github.com/Easy5GCore/EasyCore-HA v0.5.1
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/coder/websocket v1.8.16
 	github.com/danielgtaylor/huma/v2 v2.41.0
