@@ -143,6 +143,8 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 		return p.Can(auth.PermJobsRead)
 	case "cluster", "status":
 		return p.Can(auth.PermClusterRead)
+	case "backups":
+		return p.Can(auth.PermBackupFull)
 	}
 	return false
 }

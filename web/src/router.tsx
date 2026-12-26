@@ -39,6 +39,7 @@ const UsersPage = page(() => import("@/routes/users"), (m) => m.UsersPage);
 const ServiceAccountsPage = page(() => import("@/routes/service-accounts"), (m) => m.ServiceAccountsPage);
 const ProfilePage = page(() => import("@/routes/profile"), (m) => m.ProfilePage);
 const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
+const BackupsPage = page(() => import("@/routes/backups"), (m) => m.BackupsPage);
 
 // The built-in documentation carries its pages and diagrams; load on demand.
 const DocsPage = lazy(() =>
@@ -167,6 +168,7 @@ export function makeRouter(qc: QueryClient) {
           if (to) throw redirect({ to, search: (search.node ? { node: search.node } : {}) as never, replace: true });
         },
       }),
+      route("/backups", () => <BackupsPage />),
       route("/c/$product", () => <ConsolePage />),
       route("/c/$product/$", () => <ConsolePage />),
       createRoute({

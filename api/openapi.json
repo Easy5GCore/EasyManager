@@ -204,6 +204,93 @@
         ],
         "type": "object"
       },
+      "BackupInspectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupInspectRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "A stored backup's id",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "The backup's passphrase, or the text of the age private key when it was made to an age public key (a scheduled backup)",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          },
+          "upload": {
+            "description": "Or an uploaded file's id (POST /backups/upload)",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
+      "BackupJob": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupJob.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job (kind backup.cluster or backup.restore): follow it on Jobs or the websocket topic job:\u003cid\u003e",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "BackupUploaded": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupUploaded.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "size": {
+            "description": "Its size in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "upload": {
+            "description": "The uploaded file's id, for inspect and import",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload",
+          "size"
+        ],
+        "type": "object"
+      },
       "BeginPasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -405,6 +492,552 @@
           "from",
           "to",
           "state"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterBackupEntry.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "easymanager_version": {
+            "type": "string"
+          },
+          "encryption": {
+            "description": "How the file is encrypted: a passphrase, or an age public key (scheduled runs)",
+            "enum": [
+              "passphrase",
+              "age-key"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "examples": [
+              "easycore-EASYOPEN5GS-00101-20261226T010000Z.easycore-backup"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "The backup's id (its file name without the extension)",
+            "examples": [
+              "easycore-EASYOPEN5GS-00101-20261226T010000Z"
+            ],
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job that made it",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "parts": {
+            "description": "The parts, without their per-part passphrases",
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupPart"
+            },
+            "type": "array"
+          },
+          "sha256": {
+            "description": "SHA-256 of the file, to check a downloaded copy",
+            "type": "string"
+          },
+          "size": {
+            "description": "The file's size in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "complete: every part is in the file; partial: at least one part is not, see the parts",
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "scheduled",
+              "imported"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file",
+          "size",
+          "sha256",
+          "created_at",
+          "cluster",
+          "trigger",
+          "status",
+          "encryption",
+          "easymanager_version",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupHint": {
+        "additionalProperties": false,
+        "properties": {
+          "current_version": {
+            "description": "The product version running now on the node it would be restored onto",
+            "type": "string"
+          },
+          "impact": {
+            "description": "What restoring the part changes",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "order": {
+            "description": "Its place in the restore (1 first); 0 when it is not restored",
+            "format": "int64",
+            "type": "integer"
+          },
+          "product": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it cannot be (not in the file, EasyManager's own database, a newer product version, the product is missing)",
+            "type": "string"
+          },
+          "restorable": {
+            "description": "The part can be restored onto this cluster now",
+            "type": "boolean"
+          },
+          "version_note": {
+            "description": "How the backup's product version compares with the running one",
+            "type": "string"
+          },
+          "warning": {
+            "description": "What to know before restoring it on a running cluster",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "restorable",
+          "impact",
+          "order"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupInspection": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterBackupInspection.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/ClusterBackupManifest",
+            "description": "The manifest, without the per-part passphrases"
+          },
+          "restore": {
+            "description": "Per part: what a restore changes, in the order it would run, and whether it can run now",
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupHint"
+            },
+            "type": "array"
+          },
+          "verified": {
+            "description": "Every part was decrypted and matches its SHA-256 and size in the manifest",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "manifest",
+          "verified",
+          "restore"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "cluster": {
+            "description": "The cluster's name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "easymanager_version": {
+            "type": "string"
+          },
+          "format": {
+            "examples": [
+              "easycore-backup"
+            ],
+            "type": "string"
+          },
+          "format_version": {
+            "examples": [
+              1
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "partial": {
+            "description": "At least one part is not in the file: the backup is partial and says which and why",
+            "type": "boolean"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupPart"
+            },
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ClusterBackupPlan"
+          },
+          "trigger": {
+            "enum": [
+              "manual",
+              "scheduled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "format_version",
+          "cluster",
+          "created_at",
+          "easymanager_version",
+          "trigger",
+          "plan",
+          "parts",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPart": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why the part is not in the file",
+            "type": "string"
+          },
+          "file": {
+            "description": "The part's entry in the file; empty when the part is not in it",
+            "examples": [
+              "parts/core.backup"
+            ],
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the part is: a product's pair (taken from its active node), one ePDG node, or EasyManager's own database",
+            "enum": [
+              "core",
+              "ims",
+              "dns",
+              "epdg-a",
+              "epdg-b",
+              "easymanager"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The node the part was taken from",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "Only in the file itself; never served",
+            "type": "string"
+          },
+          "product": {
+            "description": "The product's name",
+            "examples": [
+              "EasyOpen5GS"
+            ],
+            "type": "string"
+          },
+          "product_format_version": {
+            "description": "The product's own backup format version (0: not known)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "product_version": {
+            "description": "The product version that made the part",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "SHA-256 of the part as it is in the file",
+            "type": "string"
+          },
+          "size": {
+            "description": "The part's size in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "ok: in the file; failed: the product was owned and reachable but did not make it; skipped: not part of the cluster, not owned, or not reachable",
+            "enum": [
+              "ok",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "status",
+          "size"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "manager": {
+            "$ref": "#/components/schemas/ClusterBackupPlanNode",
+            "description": "EasyManager's own node"
+          },
+          "mode": {
+            "enum": [
+              "l3",
+              "l2",
+              ""
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The cluster's name",
+            "examples": [
+              "EASYOPEN5GS-00101"
+            ],
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupPlanPair"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "mode",
+          "pairs",
+          "manager"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPlanNode": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "letter": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's own loopback /32 (service address)",
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "transit": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The product version the node ran",
+            "type": "string"
+          }
+        },
+        "required": [
+          "letter",
+          "hostname"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPlanPair": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupPlanNode"
+            },
+            "type": "array"
+          },
+          "owned": {
+            "description": "EasyManager held the product's owner token (the ePDG: of both nodes)",
+            "type": "boolean"
+          },
+          "paired": {
+            "type": "boolean"
+          },
+          "product": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "product",
+          "paired",
+          "owned",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterBackupSchedule.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "frequency": {
+            "description": "daily or weekly",
+            "enum": [
+              "daily",
+              "weekly"
+            ],
+            "type": "string"
+          },
+          "keep": {
+            "description": "How many scheduled backups to keep; older scheduled ones are deleted after each run (manual and imported backups are never deleted)",
+            "format": "int64",
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "last_backup": {
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_run": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_status": {
+            "description": "How the last run ended",
+            "enum": [
+              "",
+              "complete",
+              "partial",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "next_run": {
+            "description": "When the next run is due (UTC)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "recipient": {
+            "description": "The age public key scheduled backups are encrypted to (make a key pair with age-keygen and keep the private key safe: it opens the backups)",
+            "examples": [
+              "age1..."
+            ],
+            "type": "string"
+          },
+          "time": {
+            "description": "The time of day, UTC (HH:MM)",
+            "examples": [
+              "02:30"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "type": "string"
+          },
+          "weekday": {
+            "description": "For weekly runs: the day, 0 is Sunday",
+            "format": "int64",
+            "maximum": 6,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "frequency",
+          "time",
+          "weekday",
+          "keep",
+          "recipient"
         ],
         "type": "object"
       },
@@ -859,6 +1492,31 @@
         "required": [
           "status",
           "url"
+        ],
+        "type": "object"
+      },
+      "CreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CreateInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "Encrypts the file (age, scrypt). It is not stored anywhere: without it the backup cannot be opened",
+            "maxLength": 1024,
+            "minLength": 12,
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "passphrase"
         ],
         "type": "object"
       },
@@ -3233,6 +3891,38 @@
         ],
         "type": "object"
       },
+      "ImportInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ImportInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "passphrase": {
+            "description": "The backup's passphrase or age private key text; it is only used to check the file",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          },
+          "upload": {
+            "description": "The uploaded file's id",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload",
+          "passphrase"
+        ],
+        "type": "object"
+      },
       "Info": {
         "additionalProperties": false,
         "properties": {
@@ -4609,6 +5299,52 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "RestoreInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RestoreInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be RESTORE",
+            "type": "string"
+          },
+          "parts": {
+            "description": "The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, then the ePDG's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager",
+            "items": {
+              "enum": [
+                "core",
+                "ims",
+                "dns",
+                "epdg-a",
+                "epdg-b"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "passphrase": {
+            "description": "The backup's passphrase, or the age private key text",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "passphrase",
+          "parts",
+          "confirm"
         ],
         "type": "object"
       },
@@ -6877,6 +7613,432 @@
           "auth"
         ],
         "x-permission": ""
+      }
+    },
+    "/backups": {
+      "get": {
+        "description": "Each stored backup with its size, SHA-256, status (complete or partial) and its parts (product, node, size, why a part is missing). Needs backup.full.",
+        "operationId": "listClusterBackups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClusterBackupEntry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Stored cluster backups, newest first",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      },
+      "post": {
+        "description": "Starts a job (backup.cluster) with one step per part: EasyDNS, the packet core, EasyIMS, each ePDG node (each product's own encrypted full backup, taken from its active node with EasyManager's owner token under a random one-time passphrase that is kept only inside the file) and EasyManager's own database; then it encrypts everything with the passphrase into one `.easycore-backup` file in /var/lib/easymanager/backups. A product that is not part of the cluster, not owned or not reachable is left out and the backup is marked partial, with the reason per part. One backup or restore runs at a time (409). Needs backup.full.",
+        "operationId": "createClusterBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Back up the whole cluster now (a job)",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/import": {
+      "post": {
+        "description": "Checks the uploaded file (passphrase, every checksum) and stores it as it is, so it can be downloaded, inspected and restored from the list. Needs backup.full.",
+        "operationId": "importClusterBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupEntry"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add an uploaded backup to the stored ones",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/inspect": {
+      "post": {
+        "description": "Decrypts a stored backup (id) or an uploaded one (upload) with its passphrase, checks every part's SHA-256 and size, and returns the manifest (cluster plan, parts with their sizes, checksums and product versions; never the per-part passphrases) and, per part, what a restore would change, whether it can run onto the cluster as it is now (the product version check), and its place in the restore order. A wrong passphrase: 422. Needs backup.full.",
+        "operationId": "inspectClusterBackup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupInspection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a backup and check it, without restoring anything",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/schedule": {
+      "get": {
+        "description": "Whether it is on, when it runs (UTC), how many scheduled backups are kept, the age public key they are encrypted to, the next run and how the last one ended. Needs backup.full.",
+        "operationId": "getClusterBackupSchedule",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupSchedule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The scheduled backup",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      },
+      "put": {
+        "description": "A daily or weekly run (UTC), keeping the newest N scheduled backups (manual and imported ones are never deleted). It is encrypted to an age public key (make a pair with `age-keygen`), so no passphrase is kept on EasyManager; keep the private key safe, it is what opens the scheduled backups. Audited. Needs backup.full.",
+        "operationId": "putClusterBackupSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClusterBackupSchedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupSchedule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the scheduled backup",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/upload": {
+      "post": {
+        "description": "The request body is the file (application/octet-stream), streamed to disk as it arrives and kept encrypted, as uploaded, for an hour. Larger than 8 GiB: 413. Then POST /backups/inspect or /backups/import with the returned id. Needs backup.full.",
+        "operationId": "uploadClusterBackup",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The backup file",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupUploaded"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upload a backup file to inspect or import (kept encrypted for an hour)",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/{id}": {
+      "delete": {
+        "description": "Deletes the file and its list entry. Audited (backup.delete). Needs backup.full.",
+        "operationId": "deleteClusterBackup",
+        "parameters": [
+          {
+            "description": "The backup's id, as listed",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The backup's id, as listed",
+              "examples": [
+                "easycore-EASYOPEN5GS-00101-20261226T010000Z"
+              ],
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete a stored cluster backup",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/{id}/download": {
+      "get": {
+        "description": "Streams the encrypted file as stored; compare its SHA-256 with the list. Audited (backup.download). Needs backup.full.",
+        "operationId": "downloadClusterBackup",
+        "parameters": [
+          {
+            "description": "The backup's id, as listed",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The backup's id, as listed",
+              "examples": [
+                "easycore-EASYOPEN5GS-00101-20261226T010000Z"
+              ],
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download a cluster backup (encrypted, as stored)",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/{id}/restore": {
+      "post": {
+        "description": "Replaces what each chosen product holds with its part of the backup, through the product's own restore (each makes a safety copy first): EasyDNS, the packet core, EasyIMS, then the ePDG standby node and its active node. Before a part runs, the running product version must be the backup's or newer (a backup from a newer version is refused: upgrade first). The job stops at the first part that fails, so a later product is never restored on top of a half-restored one. **Restoring the core's subscribers and keys, or EasyIMS, while the cluster is live affects service; do it in a quiet period.** The standby node of a core, IMS or EasyDNS pair follows its active node by the pair's own replication. confirm must be RESTORE; a wrong passphrase is refused at once, before anything changes. Needs backup.full.",
+        "operationId": "restoreClusterBackup",
+        "parameters": [
+          {
+            "description": "The backup's id, as listed",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The backup's id, as listed",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restore chosen parts onto the cluster as it is now (a job)",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
       }
     },
     "/cluster": {

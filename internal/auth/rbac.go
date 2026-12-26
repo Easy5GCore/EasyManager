@@ -23,6 +23,9 @@ const (
 	// packet core and confirms the core's second node's certificate. Admin
 	// and operator. The core checks its own ha.write of the stored token.
 	PermClusterControl Permission = "cluster.control"
+	// PermBackupFull makes, downloads, inspects, schedules and restores the unified cluster backup. The file holds every
+	// key and subscriber of the cluster, so only admin has it by default.
+	PermBackupFull Permission = "backup.full"
 )
 
 // AllPermissions lists every permission with a description.
@@ -38,6 +41,7 @@ var AllPermissions = []struct {
 	{PermClusterRead, "View the cluster: its pairs, nodes, roles, versions and the live view read from the packet core"},
 	{PermClusterWrite, "Adopt a cluster (pin the packet core's certificate, store its API token) and forget it"},
 	{PermClusterControl, "Control the cluster: make a node of any pair active (switchover) through the packet core"},
+	{PermBackupFull, "Make, download, inspect, schedule and restore the unified cluster backup (it holds every secret of the cluster: SIM keys, SUCI keys, certificates, owner tokens)"},
 }
 
 // BuiltinRole describes a role created at first start.

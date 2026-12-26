@@ -11,6 +11,9 @@ export const CLUSTER_WRITE = "cluster.write";
 /** Control the cluster: make a node of any pair active (admin and operator). */
 export const CLUSTER_CONTROL = "cluster.control";
 
+/** Make, download, inspect, schedule and restore the unified cluster backup (admin only by default). */
+export const BACKUP_FULL = "backup.full";
+
 export const CLUSTER_PERMISSIONS = [CLUSTER_READ, CLUSTER_WRITE, CLUSTER_CONTROL] as const;
 
 /** What a user may do with the cluster. */

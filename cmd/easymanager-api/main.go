@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -26,6 +27,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
 	"github.com/Easy5GCore/EasyManager/internal/db"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
@@ -193,12 +195,23 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 		return err
 	}
 
+	backupSvc, err := clusterbackup.New(clusterbackup.Deps{
+		Dir: filepath.Join(cfg.StateDir, "backups"), Resolver: fleetSvc.BackupResolver(), Plan: fleetSvc.BackupPlan,
+		DumpDB: func(ctx context.Context, w io.Writer) error { return clusterbackup.DumpSQL(ctx, database, w) },
+		Jobs:   runner, Version: version.Version, Log: log,
+		Notify: func() { hub.Publish(ws.Event{Topic: "backups", Type: "changed"}) },
+	})
+	if err != nil {
+		return fmt.Errorf("backups: %w", err)
+	}
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
-		Secrets: store, Network: netStore, Fleet: fleetSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
 	}
-	handler := api.NewServer(deps).Handler()
+	apiSrv := api.NewServer(deps)
+	backupSvc.SetAudit(apiSrv.BackupAudit())
+	handler := apiSrv.Handler()
 
 	_ = auditLog.Write(ctx, audit.Entry{Actor: audit.SystemActor, Action: "system.start", Details: map[string]any{"version": version.Version}})
 
@@ -209,6 +222,8 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	go func() { defer bg.Done(); fleetSvc.RunService(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); fleetSvc.WatchRecord(ctx) }()
+	bg.Add(1)
+	go func() { defer bg.Done(); backupSvc.Run(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)

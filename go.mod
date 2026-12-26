@@ -3,6 +3,7 @@ module github.com/Easy5GCore/EasyManager
 go 1.27.5
 
 require (
+	filippo.io/age v1.4.0
 	github.com/Easy5GCore/EasyCore-HA v0.4.0
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/coder/websocket v1.8.16
@@ -21,6 +22,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
 	github.com/coreos/go-systemd/v22 v22.8.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect

@@ -365,6 +365,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stored cluster backups, newest first
+         * @description Each stored backup with its size, SHA-256, status (complete or partial) and its parts (product, node, size, why a part is missing). Needs backup.full.
+         */
+        get: operations["listClusterBackups"];
+        put?: never;
+        /**
+         * Back up the whole cluster now (a job)
+         * @description Starts a job (backup.cluster) with one step per part: EasyDNS, the packet core, EasyIMS, each ePDG node (each product's own encrypted full backup, taken from its active node with EasyManager's owner token under a random one-time passphrase that is kept only inside the file) and EasyManager's own database; then it encrypts everything with the passphrase into one `.easycore-backup` file in /var/lib/easymanager/backups. A product that is not part of the cluster, not owned or not reachable is left out and the backup is marked partial, with the reason per part. One backup or restore runs at a time (409). Needs backup.full.
+         */
+        post: operations["createClusterBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an uploaded backup to the stored ones
+         * @description Checks the uploaded file (passphrase, every checksum) and stores it as it is, so it can be downloaded, inspected and restored from the list. Needs backup.full.
+         */
+        post: operations["importClusterBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a backup and check it, without restoring anything
+         * @description Decrypts a stored backup (id) or an uploaded one (upload) with its passphrase, checks every part's SHA-256 and size, and returns the manifest (cluster plan, parts with their sizes, checksums and product versions; never the per-part passphrases) and, per part, what a restore would change, whether it can run onto the cluster as it is now (the product version check), and its place in the restore order. A wrong passphrase: 422. Needs backup.full.
+         */
+        post: operations["inspectClusterBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The scheduled backup
+         * @description Whether it is on, when it runs (UTC), how many scheduled backups are kept, the age public key they are encrypted to, the next run and how the last one ended. Needs backup.full.
+         */
+        get: operations["getClusterBackupSchedule"];
+        /**
+         * Set the scheduled backup
+         * @description A daily or weekly run (UTC), keeping the newest N scheduled backups (manual and imported ones are never deleted). It is encrypted to an age public key (make a pair with `age-keygen`), so no passphrase is kept on EasyManager; keep the private key safe, it is what opens the scheduled backups. Audited. Needs backup.full.
+         */
+        put: operations["putClusterBackupSchedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a backup file to inspect or import (kept encrypted for an hour)
+         * @description The request body is the file (application/octet-stream), streamed to disk as it arrives and kept encrypted, as uploaded, for an hour. Larger than 8 GiB: 413. Then POST /backups/inspect or /backups/import with the returned id. Needs backup.full.
+         */
+        post: operations["uploadClusterBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a stored cluster backup
+         * @description Deletes the file and its list entry. Audited (backup.delete). Needs backup.full.
+         */
+        delete: operations["deleteClusterBackup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a cluster backup (encrypted, as stored)
+         * @description Streams the encrypted file as stored; compare its SHA-256 with the list. Audited (backup.download). Needs backup.full.
+         */
+        get: operations["downloadClusterBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore chosen parts onto the cluster as it is now (a job)
+         * @description Replaces what each chosen product holds with its part of the backup, through the product's own restore (each makes a safety copy first): EasyDNS, the packet core, EasyIMS, then the ePDG standby node and its active node. Before a part runs, the running product version must be the backup's or newer (a backup from a newer version is refused: upgrade first). The job stops at the first part that fails, so a later product is never restored on top of a half-restored one. **Restoring the core's subscribers and keys, or EasyIMS, while the cluster is live affects service; do it in a quiet period.** The standby node of a core, IMS or EasyDNS pair follows its active node by the pair's own replication. confirm must be RESTORE; a wrong passphrase is refused at once, before anything changes. Needs backup.full.
+         */
+        post: operations["restoreClusterBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cluster": {
         parameters: {
             query?: never;
@@ -1541,6 +1709,48 @@ export interface components {
              */
             status: "confirm" | "adopted";
         };
+        BackupInspectRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupInspectRequest.json
+             */
+            readonly $schema?: string;
+            /** @description A stored backup's id */
+            id?: string;
+            /** @description The backup's passphrase, or the text of the age private key when it was made to an age public key (a scheduled backup) */
+            passphrase: string;
+            /** @description Or an uploaded file's id (POST /backups/upload) */
+            upload?: string;
+        };
+        BackupJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupJob.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job (kind backup.cluster or backup.restore): follow it on Jobs or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
+        BackupUploaded: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupUploaded.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Its size in bytes
+             */
+            size: number;
+            /** @description The uploaded file's id, for inspect and import */
+            upload: string;
+        };
         BeginPasskeyInputBody: {
             /**
              * Format: uri
@@ -1622,6 +1832,238 @@ export interface components {
              * @description When the session came up; absent when it is not Established
              */
             up_since?: string;
+        };
+        ClusterBackupEntry: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBackupEntry.json
+             */
+            readonly $schema?: string;
+            cluster: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by?: string;
+            easymanager_version: string;
+            /**
+             * @description How the file is encrypted: a passphrase, or an age public key (scheduled runs)
+             * @enum {string}
+             */
+            encryption: "passphrase" | "age-key";
+            /** @example easycore-EASYOPEN5GS-00101-20261226T010000Z.easycore-backup */
+            file: string;
+            /**
+             * @description The backup's id (its file name without the extension)
+             * @example easycore-EASYOPEN5GS-00101-20261226T010000Z
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @description The job that made it
+             */
+            job_id?: number;
+            /** @description The parts, without their per-part passphrases */
+            parts: components["schemas"]["ClusterBackupPart"][];
+            /** @description SHA-256 of the file, to check a downloaded copy */
+            sha256: string;
+            /**
+             * Format: int64
+             * @description The file's size in bytes
+             */
+            size: number;
+            /**
+             * @description complete: every part is in the file; partial: at least one part is not, see the parts
+             * @enum {string}
+             */
+            status: "complete" | "partial";
+            /** @enum {string} */
+            trigger: "manual" | "scheduled" | "imported";
+        };
+        ClusterBackupHint: {
+            /** @description The product version running now on the node it would be restored onto */
+            current_version?: string;
+            /** @description What restoring the part changes */
+            impact: string;
+            kind: string;
+            node?: string;
+            /**
+             * Format: int64
+             * @description Its place in the restore (1 first); 0 when it is not restored
+             */
+            order: number;
+            product: string;
+            /** @description Why it cannot be (not in the file, EasyManager's own database, a newer product version, the product is missing) */
+            reason?: string;
+            /** @description The part can be restored onto this cluster now */
+            restorable: boolean;
+            /** @description How the backup's product version compares with the running one */
+            version_note?: string;
+            /** @description What to know before restoring it on a running cluster */
+            warning?: string;
+            warnings?: string[];
+        };
+        ClusterBackupInspection: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBackupInspection.json
+             */
+            readonly $schema?: string;
+            /** @description The manifest, without the per-part passphrases */
+            manifest: components["schemas"]["ClusterBackupManifest"];
+            /** @description Per part: what a restore changes, in the order it would run, and whether it can run now */
+            restore: components["schemas"]["ClusterBackupHint"][];
+            /** @description Every part was decrypted and matches its SHA-256 and size in the manifest */
+            verified: boolean;
+        };
+        ClusterBackupManifest: {
+            /** @description The cluster's name */
+            cluster: string;
+            /** Format: date-time */
+            created_at: string;
+            easymanager_version: string;
+            /** @example easycore-backup */
+            format: string;
+            /**
+             * Format: int64
+             * @example 1
+             */
+            format_version: number;
+            /** @description At least one part is not in the file: the backup is partial and says which and why */
+            partial: boolean;
+            parts: components["schemas"]["ClusterBackupPart"][];
+            plan: components["schemas"]["ClusterBackupPlan"];
+            /** @enum {string} */
+            trigger: "manual" | "scheduled";
+        };
+        ClusterBackupPart: {
+            /** @description Why the part is not in the file */
+            error?: string;
+            /**
+             * @description The part's entry in the file; empty when the part is not in it
+             * @example parts/core.backup
+             */
+            file?: string;
+            hostname?: string;
+            /**
+             * @description What the part is: a product's pair (taken from its active node), one ePDG node, or EasyManager's own database
+             * @enum {string}
+             */
+            kind: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager";
+            /**
+             * @description The node the part was taken from
+             * @enum {string}
+             */
+            node?: "" | "a" | "b";
+            /** @description Only in the file itself; never served */
+            passphrase?: string;
+            /**
+             * @description The product's name
+             * @example EasyOpen5GS
+             */
+            product: string;
+            /**
+             * Format: int64
+             * @description The product's own backup format version (0: not known)
+             */
+            product_format_version?: number;
+            /** @description The product version that made the part */
+            product_version?: string;
+            /** @description SHA-256 of the part as it is in the file */
+            sha256?: string;
+            /**
+             * Format: int64
+             * @description The part's size in bytes
+             */
+            size: number;
+            /**
+             * @description ok: in the file; failed: the product was owned and reachable but did not make it; skipped: not part of the cluster, not owned, or not reachable
+             * @enum {string}
+             */
+            status: "ok" | "failed" | "skipped";
+        };
+        ClusterBackupPlan: {
+            /** @description EasyManager's own node */
+            manager: components["schemas"]["ClusterBackupPlanNode"];
+            /** @enum {string} */
+            mode: "l3" | "l2" | "";
+            /**
+             * @description The cluster's name
+             * @example EASYOPEN5GS-00101
+             */
+            name: string;
+            pairs: components["schemas"]["ClusterBackupPlanPair"][];
+        };
+        ClusterBackupPlanNode: {
+            hostname: string;
+            /** @enum {string} */
+            letter: "a" | "b";
+            /** @description The node's own loopback /32 (service address) */
+            loopback?: string;
+            management?: string;
+            transit?: string;
+            /** @description The product version the node ran */
+            version?: string;
+        };
+        ClusterBackupPlanPair: {
+            /** @enum {string} */
+            active?: "" | "a" | "b";
+            /** @enum {string} */
+            kind: "core" | "ims" | "epdg" | "dns";
+            name?: string;
+            nodes: components["schemas"]["ClusterBackupPlanNode"][];
+            /** @description EasyManager held the product's owner token (the ePDG: of both nodes) */
+            owned: boolean;
+            paired: boolean;
+            product: string;
+        };
+        ClusterBackupSchedule: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBackupSchedule.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+            /**
+             * @description daily or weekly
+             * @enum {string}
+             */
+            frequency: "daily" | "weekly";
+            /**
+             * Format: int64
+             * @description How many scheduled backups to keep; older scheduled ones are deleted after each run (manual and imported backups are never deleted)
+             */
+            keep: number;
+            last_backup?: string;
+            last_error?: string;
+            /** Format: date-time */
+            last_run?: string;
+            /**
+             * @description How the last run ended
+             * @enum {string}
+             */
+            last_status?: "" | "complete" | "partial" | "failed";
+            /**
+             * Format: date-time
+             * @description When the next run is due (UTC)
+             */
+            next_run?: string;
+            /**
+             * @description The age public key scheduled backups are encrypted to (make a key pair with age-keygen and keep the private key safe: it opens the backups)
+             * @example age1...
+             */
+            recipient: string;
+            /**
+             * @description The time of day, UTC (HH:MM)
+             * @example 02:30
+             */
+            time: string;
+            /**
+             * Format: int64
+             * @description For weekly runs: the day, 0 is Sunday
+             */
+            weekday: number;
         };
         ClusterHealth: {
             /** @description The nodes hear each other */
@@ -1837,6 +2279,16 @@ export interface components {
             status: "confirm" | "pinned";
             /** @description The node's API URL */
             url: string;
+        };
+        CreateInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CreateInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Encrypts the file (age, scrypt). It is not stored anywhere: without it the backup cannot be opened */
+            passphrase: string;
         };
         CreateTokenInputBody: {
             /**
@@ -2789,6 +3241,18 @@ export interface components {
             name: string;
             up: boolean;
         };
+        ImportInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ImportInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The backup's passphrase or age private key text; it is only used to check the file */
+            passphrase: string;
+            /** @description The uploaded file's id */
+            upload: string;
+        };
         Info: {
             /** @description A join code exists and can still be used */
             active: boolean;
@@ -3339,6 +3803,20 @@ export interface components {
              */
             readonly $schema?: string;
             name: string;
+        };
+        RestoreInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RestoreInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be RESTORE */
+            confirm: string;
+            /** @description The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, then the ePDG's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager */
+            parts: ("core" | "ims" | "dns" | "epdg-a" | "epdg-b")[];
+            /** @description The backup's passphrase, or the age private key text */
+            passphrase: string;
         };
         Result: {
             action: string;
@@ -4547,6 +5025,326 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listClusterBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupEntry"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    importClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupEntry"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    inspectClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupInspectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupInspection"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getClusterBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupSchedule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putClusterBackupSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterBackupSchedule"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupSchedule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    uploadClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The backup file */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupUploaded"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The backup's id, as listed */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    downloadClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The backup's id, as listed */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restoreClusterBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The backup's id, as listed */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreInputBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupJob"];
+                };
             };
             /** @description Error */
             default: {

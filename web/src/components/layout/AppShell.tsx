@@ -20,6 +20,7 @@ import {
   UserRound,
   Bot,
   Waypoints,
+  DatabaseBackup,
 } from "lucide-react";
 import { CLUSTER_READ, CLUSTER_WRITE } from "@/lib/permissions";
 import { api, unwrap } from "@/lib/api";
@@ -131,7 +132,7 @@ const navSections: { key: string; title?: string; items: string[]; custom?: "sub
   {
     key: "manager",
     title: "EasyManager",
-    items: ["/adopt", "/system", "/users", "/service-accounts", "/audit"],
+    items: ["/adopt", "/backups", "/system", "/users", "/service-accounts", "/audit"],
   },
 ];
 
@@ -328,6 +329,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Adopt and Own",
       icon: <Waypoints className="size-4" />,
       perm: CLUSTER_WRITE,
+    },
+    {
+      to: "/backups",
+      label: "Backups",
+      icon: <DatabaseBackup className="size-4" />,
+      perm: "backup.full",
     },
     {
       to: "/system",

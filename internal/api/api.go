@@ -25,6 +25,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
 	"github.com/Easy5GCore/EasyManager/internal/console"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
@@ -74,6 +75,8 @@ type Deps struct {
 	// Fleet is the cluster EasyManager holds: adoption, the stored model
 	// and the live view (nil: the /cluster operations answer 503).
 	Fleet *fleet.Service
+	// Backups is the unified cluster backup (nil: the /backups operations answer 503).
+	Backups *clusterbackup.Service
 	// Network is the exchange directory with the root network helper (nil: the
 	// /system/network operations answer 503); NetExec reads the live state
 	// (nil: the real ip and vtysh); Now is the clock (nil: the wall clock).
@@ -263,6 +266,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/fleet") && !strings.HasPrefix(name, "Fleet") {
 				return "Fleet" + name
 			}
+			// The unified cluster backup: ClusterBackupEntry, ClusterBackupManifest, ClusterBackupPart...
+			if strings.HasSuffix(t.PkgPath(), "/internal/clusterbackup") && !strings.HasPrefix(name, "ClusterBackup") {
+				return "ClusterBackup" + name
+			}
 			// The host summary: HostInfo, HostInterface, HostDisk.
 			if strings.HasSuffix(t.PkgPath(), "/internal/hostinfo") && !strings.HasPrefix(name, "Host") {
 				return "Host" + name
@@ -285,6 +292,7 @@ func (s *Server) handler() http.Handler {
 		s.registerServiceAccounts()
 		s.registerCluster()
 		s.registerClusterOwn()
+		s.registerBackups()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)
