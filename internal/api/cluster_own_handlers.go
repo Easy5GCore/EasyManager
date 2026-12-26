@@ -18,8 +18,9 @@ import (
 
 // OwnRequest takes ownership of a product with its owner code.
 type OwnRequest struct {
-	Product string `json:"product" enum:"core,ims" doc:"The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core and the ePDG is controlled through it) or ims (EasyIMS, covers the IMS pair)"`
-	Code    string `json:"code" minLength:"16" maxLength:"512" writeOnly:"true" doc:"The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration > Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires"`
+	Product string `json:"product" enum:"core,ims,epdg" doc:"The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core), ims (EasyIMS, covers the IMS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)"`
+	Node    string `json:"node,omitempty" required:"false" enum:",a,b" doc:"The ePDG node the code belongs to (a or b); only for product epdg"`
+	Code    string `json:"code" minLength:"16" maxLength:"512" writeOnly:"true" doc:"The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration > Owner page (the ePDG: run easycore-epdg-api owner-code as root on the node; eepdg-owner1:...). It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires"`
 }
 
 // OwnResult is the answer to a claim.
@@ -33,12 +34,12 @@ type OwnResult struct {
 
 // OwnProduct names the product in a path.
 type OwnProduct struct {
-	Product string `path:"product" enum:"core,ims" doc:"core or ims"`
+	Product string `path:"product" enum:"core,ims,epdg-a,epdg-b" doc:"core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token"`
 }
 
 // ReleaseResult is the answer to Release.
 type ReleaseResult struct {
-	Product string `json:"product" enum:"core,ims"`
+	Product string `json:"product" enum:"core,ims,epdg-a,epdg-b"`
 	OnNode  bool   `json:"on_node" doc:"The product also accepted an owner-initiated release and is standalone again. False: release is a local-admin action, press Release on the product's Administration > Owner page"`
 	Note    string `json:"note" doc:"What to do next, in words"`
 }
@@ -75,6 +76,8 @@ func (s *Server) ownErr(err error) error {
 		return problem(http.StatusConflict, "cluster.owned", err.Error())
 	case errors.Is(err, fleet.ErrNotOwned):
 		return problem(http.StatusNotFound, "cluster.not_owned", err.Error())
+	case errors.Is(err, fleet.ErrEpdgNodeNotOwned):
+		return problem(http.StatusConflict, "cluster.epdg_not_owned", err.Error())
 	}
 	return s.clusterErr(err)
 }
@@ -100,8 +103,8 @@ func (s *Server) registerClusterOwn() {
 			if s.d.Fleet == nil {
 				return nil, unavailable()
 			}
-			res, err := s.d.Fleet.Own(ctx, fleet.OwnRequest{Product: in.Body.Product, Code: in.Body.Code, CreatedBy: p.UserID})
-			details := map[string]any{"product": in.Body.Product}
+			res, err := s.d.Fleet.Own(ctx, fleet.OwnRequest{Product: in.Body.Product, Node: in.Body.Node, Code: in.Body.Code, CreatedBy: p.UserID})
+			details := map[string]any{"product": in.Body.Product, "node": in.Body.Node}
 			if res != nil {
 				details["job_id"] = res.JobID
 			}

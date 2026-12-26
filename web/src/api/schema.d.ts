@@ -1862,6 +1862,18 @@ export interface components {
             /** @description The product version it runs, as the core last read it */
             version: string;
         };
+        FleetOwnedNode: {
+            /** @enum {string} */
+            letter: "a" | "b";
+            /** @description The node's API URL */
+            node?: string;
+            owned: boolean;
+            record_error?: string;
+            record_ok: boolean;
+            /** Format: date-time */
+            since?: string;
+            token_prefix?: string;
+        };
         FleetOwnership: {
             /**
              * Format: uri
@@ -1870,12 +1882,14 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description The state in the words the UI shows: Owned, Not Owned, Owned Through the Core (EasyDNS), Controlled Through the Core (the ePDG) or Not Set Up
+             * @description The state in the words the UI shows: Owned, Partly Owned (the ePDG), Not Owned, Owned Through the Core (EasyDNS), Through Core (the ePDG) or Not Set Up
              * @example Owned Through the Core
              */
             label: string;
             /** @description The node's API URL the owner code named (owned) */
             node?: string;
+            /** @description The ePDG only: each node's claim (an ePDG node is claimed with its own owner code) */
+            nodes?: components["schemas"]["FleetOwnedNode"][];
             /** @description A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept */
             peer_note?: string;
             /**
@@ -1898,10 +1912,10 @@ export interface components {
              */
             since?: string;
             /**
-             * @description owned: EasyManager holds the product's owner token; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core and the ePDG is controlled through it; absent: the pair is not part of the cluster
+             * @description owned: EasyManager holds the product's owner token (the ePDG: of both nodes); partly_owned: the ePDG, one node claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster
              * @enum {string}
              */
-            state: "owned" | "not_owned" | "through_core" | "absent";
+            state: "owned" | "partly_owned" | "not_owned" | "through_core" | "absent";
             /** @description The owner token's prefix as the product reports it; never the token */
             token_prefix?: string;
         };
@@ -2368,13 +2382,18 @@ export interface components {
              * @example /api/v1/schemas/OwnRequest.json
              */
             readonly $schema?: string;
-            /** @description The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration > Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires */
+            /** @description The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration > Owner page (the ePDG: run easycore-epdg-api owner-code as root on the node; eepdg-owner1:...). It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires */
             code: string;
             /**
-             * @description The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core and the ePDG is controlled through it) or ims (EasyIMS, covers the IMS pair)
+             * @description The ePDG node the code belongs to (a or b); only for product epdg
              * @enum {string}
              */
-            product: "core" | "ims";
+            node?: "" | "a" | "b";
+            /**
+             * @description The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core), ims (EasyIMS, covers the IMS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)
+             * @enum {string}
+             */
+            product: "core" | "ims" | "epdg";
         };
         OwnResult: {
             /**
@@ -2571,7 +2590,7 @@ export interface components {
             /** @description The product also accepted an owner-initiated release and is standalone again. False: release is a local-admin action, press Release on the product's Administration > Owner page */
             on_node: boolean;
             /** @enum {string} */
-            product: "core" | "ims";
+            product: "core" | "ims" | "epdg-a" | "epdg-b";
         };
         RenamePasskeyInputBody: {
             /**
@@ -3989,8 +4008,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description core or ims */
-                product: "core" | "ims";
+                /** @description core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
+                product: "core" | "ims" | "epdg-a" | "epdg-b";
             };
             cookie?: never;
         };
@@ -4021,8 +4040,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description core or ims */
-                product: "core" | "ims";
+                /** @description core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
+                product: "core" | "ims" | "epdg-a" | "epdg-b";
             };
             cookie?: never;
         };

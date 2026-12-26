@@ -47,6 +47,10 @@ type ownedNode struct {
 	// peers: GET /owner/nodes (both nodes of the pair).
 	peers      []map[string]string
 	nodesCalls int
+	// the ePDG kit's API: GET /status answers role; POST /ha/switchover counts and answers switchStatus (0: 200)
+	role         string
+	switched     int
+	switchStatus int
 }
 
 const ownerTok = "eo5gs_abcd1234_ownertokensecret"
@@ -207,6 +211,30 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 		}
 		_ = json.NewEncoder(w).Encode(fixture("active"))
 	})
+	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r, false) {
+			return
+		}
+		n.mu.Lock()
+		role := n.role
+		n.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"role": role, "paired": true})
+	})
+	mux.HandleFunc("POST /api/v1/ha/switchover", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r, false) {
+			return
+		}
+		n.mu.Lock()
+		n.switched++
+		st := n.switchStatus
+		n.mu.Unlock()
+		if st != 0 {
+			w.WriteHeader(st)
+			_, _ = io.WriteString(w, `{"code":"ha.refused","detail":"the standby is not eligible"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"accepted":true,"reason":"Switchover: accepted"}`)
+	})
 	n.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(n.srv.Close)
 	ap := netip.MustParseAddrPort(strings.TrimPrefix(n.srv.URL, "https://"))
@@ -313,7 +341,7 @@ func TestOwnTheCore(t *testing.T) {
 	}
 	// Per pair: core owned, ims not owned, ePDG and EasyDNS through the core.
 	for kind, want := range map[string][2]string{"core": {OwnerStateOwned, "Owned"}, "ims": {OwnerStateNotOwned, "Not Owned"},
-		"epdg": {OwnerStateThroughCore, "Controlled Through the Core"}, "dns": {OwnerStateThroughCore, "Owned Through the Core"}} {
+		"epdg": {OwnerStateThroughCore, "Through Core"}, "dns": {OwnerStateThroughCore, "Owned Through the Core"}} {
 		if o := stateOf(t, s, kind); o.State != want[0] || o.Label != want[1] {
 			t.Errorf("%s: %+v", kind, o)
 		}
