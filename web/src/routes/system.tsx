@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Settings2, ShieldCheck, Upload } from "lucide-react";
@@ -9,6 +9,16 @@ import { Page } from "@/components/layout/AppShell";
 import { HATab } from "@/components/system/HATab";
 import { NetworkTab } from "@/components/system/NetworkTab";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
+import { AccessPanel } from "@/components/os/AccessPanel";
+import { FirewallPanel } from "@/components/os/FirewallPanel";
+import { HostTimePanel } from "@/components/os/HostTimePanel";
+import { LogDestinationsPanel } from "@/components/os/LogDestinationsPanel";
+import { ServicesLogsPanel } from "@/components/os/ServicesLogsPanel";
+import { SettingsPanel } from "@/components/os/SettingsPanel";
+import { StoragePanel } from "@/components/os/StoragePanel";
+import { UpdatesPowerPanel } from "@/components/os/UpdatesPowerPanel";
+import { emClient } from "@/lib/osclient";
+import { SYSTEM_POWER, SYSTEM_WRITE } from "@/lib/permissions";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
 import { describeSystemChange, systemHistoryGroups } from "@/lib/systemhistory";
 import {
@@ -354,7 +364,9 @@ function TLSTab({ write }: { write: boolean }) {
 
 export function SystemPage() {
   const can = useCan();
-  const write = can("system.write");
+  const write = can(SYSTEM_WRITE);
+  const power = can(SYSTEM_POWER);
+  const client = useMemo(() => emClient(), []);
   const search = useSearch({ strict: false }) as { tab?: Tab };
   const navigate = useNavigate();
   const tab: Tab = search.tab ?? "host";
@@ -369,7 +381,7 @@ export function SystemPage() {
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
         title="System"
-        description="The EasyManager host: its facts, its network, its high-availability pair, the GUI's certificate and the software versions."
+        description="The EasyManager host: its facts, host name and time, updates and power, storage, SSH access, firewall, network, services and logs, its high-availability pair, the GUI's certificate, its settings and the software versions."
         actions={
           <AuditHistoryButton
             title="System History"
@@ -386,15 +398,36 @@ export function SystemPage() {
           onChange={setTab}
           options={[
             { value: "host", label: "Host" },
+            { value: "identity", label: "Host Name and Time" },
+            { value: "updates", label: "Updates and Power" },
+            { value: "storage", label: "Storage" },
+            { value: "access", label: "Access" },
+            { value: "firewall", label: "Firewall" },
             { value: "network", label: "Network" },
+            { value: "services", label: "Services and Logs" },
             { value: "ha", label: "High Availability" },
             { value: "tls", label: "Certificate" },
+            { value: "settings", label: "Settings" },
             { value: "about", label: "About" },
           ]}
         />
       </div>
       {tab === "host" && <HostTab />}
-      {tab === "network" && <NetworkTab write={write} />}
+      {tab === "identity" && <HostTimePanel client={client} write={write} />}
+      {tab === "updates" && <UpdatesPowerPanel client={client} write={write} power={power} />}
+      {tab === "storage" && <StoragePanel client={client} write={write} />}
+      {tab === "access" && <AccessPanel client={client} write={write} />}
+      {tab === "firewall" && <FirewallPanel client={client} write={write} />}
+      {tab === "network" && <NetworkTab write={write} client={client} />}
+      {tab === "services" && (
+        <>
+          <ServicesLogsPanel client={client} write={write} />
+          <div className="mt-5">
+            <LogDestinationsPanel client={client} write={write} />
+          </div>
+        </>
+      )}
+      {tab === "settings" && <SettingsPanel client={client} write={write} />}
       {tab === "ha" && <HATab write={write} control={can("cluster.control")} />}
       {tab === "tls" && <TLSTab write={write} />}
       {tab === "about" && <AboutTab />}

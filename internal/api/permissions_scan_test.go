@@ -92,8 +92,8 @@ func scanOperationPermissions(dir, rbacFile string) (map[string]opAuth, error) {
 	for _, f := range files {
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil {
-				continue
+			if !ok || fd.Body == nil || (fd.Recv == nil && osHelpers[fd.Name.Name]) {
+				continue // the registration helpers themselves take the ID and the permission as arguments
 			}
 			// Local helpers such as `interactive := func(ctx) ...`.
 			locals := map[string]*ast.BlockStmt{}
@@ -110,6 +110,25 @@ func scanOperationPermissions(dir, rbacFile string) (map[string]opAuth, error) {
 			var walkErr error
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
+				// The OS settings register through helpers (opGet, opSet, opQueue, opPower, opJobAction): the operation ID is a
+				// literal argument and the permission a literal auth.Perm... argument.
+				if ok {
+					if fn, isIdent := call.Fun.(*ast.Ident); isIdent && osHelpers[fn.Name] && len(call.Args) > 2 {
+						if bl, isLit := call.Args[1].(*ast.BasicLit); isLit {
+							id, _ := strconv.Unquote(bl.Value)
+							a := opAuth{Public: true}
+							for _, arg := range call.Args[2:] {
+								if sel, isSel := arg.(*ast.SelectorExpr); isSel {
+									if p, known := perms[sel.Sel.Name]; known {
+										a = opAuth{Permissions: []string{p}}
+									}
+								}
+							}
+							out[id] = a
+							return true
+						}
+					}
+				}
 				if !ok || !isSelector(call.Fun, "huma", "Register") || len(call.Args) != 3 {
 					return true
 				}
@@ -383,3 +402,6 @@ func renderOperationPermissions(m map[string]opAuth) []byte {
 	}
 	return src
 }
+
+// osHelpers are the registration helpers of os_handlers.go.
+var osHelpers = map[string]bool{"opGet": true, "opSet": true, "opQueue": true, "opPower": true, "opJobAction": true}

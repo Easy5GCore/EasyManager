@@ -299,7 +299,8 @@ run install -m 0644 "$HERE/packaging/etc/apt-easymanager-os-updates" /etc/apt/ap
 
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
-HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr)
+# nftables (the firewall), rsyslog (log shipping) and cloud-guest-utils (growpart) belong to the OS settings API.
+HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils)
 
 if [ "$OFFLINE" -eq 1 ]; then
 	step "Checking the host services (offline: no package source is used)"
@@ -311,7 +312,7 @@ else
 	run apt_update
 	run "${APT[@]}" install "${HOST_PKGS[@]}"
 fi
-run systemctl enable --now mariadb.service chrony.service
+run systemctl enable --now mariadb.service chrony.service rsyslog.service
 
 # FRR carries EasyManager's L3 network (OSPF only: ospfd on, the other daemons
 # off). It is installed on every host so the web UI can switch L3 on later; it
@@ -357,6 +358,10 @@ run install -d -m 0750 -o root -g easymanager /etc/easymanager/release-keys.d
 # High availability: the API and the root helper meet here (request, progress,
 # the join code of a node that is added).
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/ha
+# The OS settings API: the root helper keeps the settings models and the rollback snapshots here; the API reads them.
+run install -d -m 0755 /var/lib/easymanager/os
+# The API reads the journal (GET /logs) without privileges.
+getent group systemd-journal >/dev/null && { id -nG easymanager | tr ' ' '\n' | grep -qx systemd-journal || run usermod -aG systemd-journal easymanager; }
 # The API reads OSPF's state from vtysh without privileges.
 if getent group frrvty >/dev/null; then
 	id -nG easymanager | tr ' ' '\n' | grep -qx frrvty || run usermod -aG frrvty easymanager
@@ -413,7 +418,7 @@ $nets  ospf:
 fi
 
 run systemctl daemon-reload
-run systemctl enable easymanager-api.service easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path
+run systemctl enable easymanager-api.service easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path easymanager-hostjob-guard.service
 run systemctl restart easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path
 run systemctl restart easymanager-api.service
 

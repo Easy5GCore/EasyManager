@@ -142,7 +142,20 @@ func RenderHA(n appconfig.Network, hostname string, ha *HA) []File {
 	}
 	fmt.Fprintf(&b, "route-map OSPF-IMPORT permit 20\n match ip address prefix-list SVC-NETS\n set src %s\nexit\n", src)
 	b.WriteString("route-map OSPF-IMPORT deny 30\nexit\n!\nip protocol ospf route-map OSPF-IMPORT\n")
-	fmt.Fprintf(&b, "interface %s\n ip ospf area %s\n ip ospf mtu-ignore\n ip ospf network broadcast\n ip ospf priority 0\nexit\n!\n", t, area)
+	fmt.Fprintf(&b, "interface %s\n ip ospf area %s\n ip ospf mtu-ignore\n ip ospf network broadcast\n ip ospf priority 0\n", t, area)
+	if o := n.OSPF; o.AuthKey != "" {
+		fmt.Fprintf(&b, " ip ospf authentication message-digest\n ip ospf message-digest-key 1 md5 %s\n", o.AuthKey)
+	}
+	if o := n.OSPF; o.Hello != 0 {
+		fmt.Fprintf(&b, " ip ospf hello-interval %d\n", o.Hello)
+	}
+	if o := n.OSPF; o.Dead != 0 {
+		fmt.Fprintf(&b, " ip ospf dead-interval %d\n", o.Dead)
+	}
+	if o := n.OSPF; o.Cost != 0 {
+		fmt.Fprintf(&b, " ip ospf cost %d\n", o.Cost)
+	}
+	b.WriteString("exit\n!\n")
 	if ha != nil {
 		fmt.Fprintf(&b, "interface svc0\n ip ospf area %s\n ip ospf cost %d\n ip ospf passive\nexit\n!\n", area, ha.floatCost())
 	} else {

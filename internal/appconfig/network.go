@@ -118,6 +118,21 @@ func (n Network) Validate(mgmt []netip.Prefix) error {
 	if !areaRe.MatchString(n.OSPF.Area) {
 		bad("network.ospf.area %q is not an area number or a dotted area id", n.OSPF.Area)
 	}
+	if k := n.OSPF.AuthKey; k != "" && k != OSPFKeyMask && !ospfKeyRe.MatchString(k) {
+		bad("network.ospf.auth_key: 1 to 16 letters, digits, dots, dashes or underscores")
+	}
+	if h := n.OSPF.Hello; h < 0 || h > 65535 || (h != 0 && h < 1) {
+		bad("network.ospf.hello %d: use 1 to 65535 seconds, or 0 for the default", h)
+	}
+	if d := n.OSPF.Dead; d < 0 || d > 65535 {
+		bad("network.ospf.dead %d: use 2 to 65535 seconds, or 0 for the default", d)
+	}
+	if n.OSPF.Hello != 0 && n.OSPF.Dead != 0 && n.OSPF.Dead <= n.OSPF.Hello {
+		bad("network.ospf.dead %d must be larger than hello %d", n.OSPF.Dead, n.OSPF.Hello)
+	}
+	if c := n.OSPF.Cost; c < 0 || c > 65535 {
+		bad("network.ospf.cost %d: use 1 to 65535, or 0 for the default", c)
+	}
 	sp, serr := netip.ParsePrefix(n.ServiceAddress)
 	switch {
 	case serr != nil || !sp.Addr().Is4() || sp.Bits() != 32:
@@ -181,3 +196,21 @@ func (n Network) Validate(mgmt []netip.Prefix) error {
 }
 
 func overlaps(a, b netip.Prefix) bool { return a.Contains(b.Addr()) || b.Contains(a.Addr()) }
+
+var ospfKeyRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,16}$`)
+
+// WithMaskedKey returns n with a saved OSPF key replaced by OSPFKeyMask (for what the API returns).
+func (n Network) WithMaskedKey() Network {
+	if n.OSPF.AuthKey != "" {
+		n.OSPF.AuthKey = OSPFKeyMask
+	}
+	return n
+}
+
+// KeepKey returns n with the OSPF key of old when n carries the mask.
+func (n Network) KeepKey(old Network) Network {
+	if n.OSPF.AuthKey == OSPFKeyMask {
+		n.OSPF.AuthKey = old.OSPF.AuthKey
+	}
+	return n
+}

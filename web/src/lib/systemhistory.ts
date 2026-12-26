@@ -13,6 +13,7 @@ export const systemHistoryGroups: AuditGroup[] = [
   { key: "network", label: "Network", actions: ["network."] },
   { key: "ha", label: "High Availability", actions: ["ha."] },
   { key: "tls", label: "Certificate", actions: ["tls."] },
+  { key: "os", label: "OS Settings", actions: ["system."] },
 ];
 
 /** The audit record fields the history reads. */

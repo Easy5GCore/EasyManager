@@ -1,0 +1,34 @@
+=== /etc/easymanager-netplan.pre-easycore
+network:
+  ethernets:
+    ens18:
+      addresses: [192.0.2.10/24]
+
+=== /etc/easymanager/easymanager.yaml
+# comment
+http:
+  listen: 192.0.2.10:8443 # the management address
+  tls_cert: /x
+
+=== /etc/systemd/network/10-easycore-mgmt.network
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+[Match]
+Name=ens18
+
+[Network]
+DHCP=no
+Address=192.0.2.60/24
+LinkLocalAddressing=ipv6
+IPv6AcceptRA=no
+
+[Route]
+Gateway=192.0.2.1
+
+=== /etc/systemd/resolved.conf.d/50-easycore.conf
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+[Resolve]
+DNS=192.0.2.53
+FallbackDNS=
+
+=== /var/lib/easymanager/listen.json
+{"addresses":["192.0.2.10","192.0.2.60"]}

@@ -102,3 +102,22 @@ test("the last result in words", () => {
   assert.deepEqual(resultWords(r("reverted")), { text: "Reverted", tone: "warn" });
   assert.deepEqual(resultWords(r("failed")), { text: "Failed", tone: "err" });
 });
+
+test("the OSPF key, timers and cost are written only when set, and checked", () => {
+  const f = formFrom(saved);
+  assert.deepEqual(settingsFrom(f).ospf, { area: "0.0.0.0" });
+  const withAuth = { ...f, authKey: "s3cret", hello: "5", dead: "20", cost: "30" };
+  assert.deepEqual(settingsFrom(withAuth).ospf, { area: "0.0.0.0", auth_key: "s3cret", hello: 5, dead: 20, cost: 30 });
+  // a saved key comes back masked; sending the mask keeps it, and the form is unchanged
+  const masked: NetworkSettings = { ...saved, ospf: { area: "0.0.0.0", auth_key: "********", hello: 5 } };
+  assert.equal(formFrom(masked).authKey, "********");
+  assert.ok(sameSettings(formFrom(masked), masked));
+  assert.deepEqual(checkForm(formFrom(masked), mgmt), {});
+  const err = (patch: Partial<NetworkForm>) => checkForm({ ...f, ...patch }, mgmt);
+  assert.match(err({ authKey: "a b" }).authKey ?? "", /1 to 16/);
+  assert.match(err({ authKey: "x".repeat(17) }).authKey ?? "", /1 to 16/);
+  assert.match(err({ hello: "0x" }).hello ?? "", /seconds/);
+  assert.match(err({ hello: "20", dead: "10" }).dead ?? "", /larger than hello/);
+  assert.match(err({ cost: "70000" }).cost ?? "", /65535/);
+  assert.deepEqual(err({ hello: "10", dead: "40", cost: "10", authKey: "k-1.2_3" }), {});
+});

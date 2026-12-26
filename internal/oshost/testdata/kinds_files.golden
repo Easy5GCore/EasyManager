@@ -1,0 +1,110 @@
+=== /etc/apt/apt.conf.d/52easycore-updates
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Allowed-Origins {
+	"${distro_id}:${distro_codename}-security";
+};
+
+=== /etc/chrony/conf.d/50-easycore.conf
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+
+=== /etc/chrony/sources.d/50-easycore.sources
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+server ntp.example.net iburst prefer
+
+=== /etc/easymanager/easymanager.yaml
+# comment
+http:
+  listen: 192.0.2.10:8443 # the management address
+  tls_cert: /x
+
+=== /etc/fstab
+
+/swapfile none swap sw 0 0
+
+=== /etc/hostname
+em-a
+
+=== /etc/hosts
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+127.0.0.1 localhost
+127.0.1.1 em-a.lab.example em-a
+
+# The following lines are desirable for IPv6 capable hosts
+::1 localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+
+=== /etc/needrestart/conf.d/50-easycore.conf
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+# List services to restart; never restart them or reboot on our own.
+$nrconf{restart} = 'l';
+$nrconf{kernelhints} = -1;
+
+=== /etc/rsyslog.d/60-easycore-ship.conf
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+# siem
+*.* @198.51.100.9:514
+
+=== /etc/sysctl.d/98-easycore-swap.conf
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+vm.swappiness = 5
+
+=== /etc/sysctl.d/99-easycore-operator.conf
+# Managed by Easy5GCore (oscfg). Changes made here are overwritten by the API.
+net.ipv4.ip_forward = 1
+
+=== /var/lib/easymanager/os/host.json
+{
+  "host": {
+    "hostname": "em-a",
+    "domain": "lab.example"
+  },
+  "timezone": "Europe/Berlin"
+}
+
+=== /var/lib/easymanager/os/logship.json
+{
+  "destinations": [
+    {
+      "name": "siem",
+      "host": "198.51.100.9",
+      "port": 514,
+      "proto": "udp"
+    }
+  ]
+}
+
+=== /var/lib/easymanager/os/swap.json
+{
+  "enabled": true,
+  "size_mb": 1024,
+  "swappiness": 5
+}
+
+=== /var/lib/easymanager/os/sysctl.json
+{
+  "values": {
+    "net.ipv4.ip_forward": "1"
+  }
+}
+
+=== /var/lib/easymanager/os/time.json
+{
+  "zone": "Europe/Berlin",
+  "ubuntu_pools": false,
+  "servers": [
+    {
+      "host": "ntp.example.net",
+      "prefer": true
+    }
+  ]
+}
+
+=== /var/lib/easymanager/os/updates.json
+{
+  "security_auto": true
+}
+

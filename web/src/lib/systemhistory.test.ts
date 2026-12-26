@@ -15,8 +15,8 @@ test("certificate changes are worded", () => {
   assert.deepEqual(describeSystemChange({ action: "other", target_id: "7" }), { what: "other", detail: "7" });
 });
 
-test("the groups cover the network, the pair and the certificate", () => {
-  assert.deepEqual(systemHistoryGroups.map((g) => g.key), ["network", "ha", "tls"]);
+test("the groups cover the network, the pair, the certificate and the OS settings", () => {
+  assert.deepEqual(systemHistoryGroups.map((g) => g.key), ["network", "ha", "tls", "os"]);
 });
 
 test("network changes are worded", () => {

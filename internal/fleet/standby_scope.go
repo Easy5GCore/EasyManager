@@ -45,6 +45,26 @@ var standbyScope = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/services$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/action$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/logs$`)},
+	// Batch 4: every OS setting of the node (api-coverage-audit section 2.3), the same names on every product.
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/host$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/os-updates/policy$`)},
+	{http.MethodPut, regexp.MustCompile(`^/api/v1/system/os-updates/policy$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/os-updates/(apply|restart)$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/shutdown$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/storage$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/storage/grow$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/(swap|sysctl|access|firewall)$`)},
+	{http.MethodPut, regexp.MustCompile(`^/api/v1/system/(swap|sysctl|access|firewall)$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/network$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/network/management$`)},
+	{http.MethodPut, regexp.MustCompile(`^/api/v1/system/network/management$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/network/(apply|confirm|revert)$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/hostjobs(/[0-9A-Za-z]{26})?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/hostjobs/[0-9A-Za-z]{26}/(confirm|revert|cancel)$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
+	{http.MethodPut, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/(start|stop|restart|enable|disable)$`)},
 }
 
 // StandbyPathAllowed reports whether a standby node serves method on path

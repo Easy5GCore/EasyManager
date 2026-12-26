@@ -32,6 +32,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
+	"github.com/Easy5GCore/EasyManager/internal/oshost"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 	"github.com/Easy5GCore/EasyManager/internal/version"
@@ -81,6 +82,12 @@ type Deps struct {
 	Products ProductForwarder
 	// Releases is the verified release store (nil: the /releases operations answer 503).
 	Releases *relstore.Store
+	// Announcer tells every owned product the caller addresses now (nil: Fleet). A test replaces it.
+	Announcer interface {
+		AnnounceCallers(ctx context.Context) error
+	}
+	// OS is this node's OS-settings helper (nil: the /system/host, /time, /firewall ... operations answer 503).
+	OS *oshost.Service
 	// SelfUpgrade is this node's own release-push upgrade (nil: /system/upgrade answers 503).
 	SelfUpgrade *selfupgrade.Service
 	// Backups is the unified cluster backup (nil: the /backups operations answer 503).
@@ -289,6 +296,10 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/hostinfo") && !strings.HasPrefix(name, "Host") {
 				return "Host" + name
 			}
+			// The OS settings: Os... (User, Host, Time, Rule... would collide with other types).
+			if (strings.HasSuffix(t.PkgPath(), "/internal/oscfgx") || strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/oscfg")) && !strings.HasPrefix(name, "Os") {
+				return "Os" + name
+			}
 			return name
 		})
 		s.api = humachi.New(ar, cfg)
@@ -301,6 +312,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystem()
 		s.registerTLS()
 		s.registerNetwork()
+		s.registerOS()
 		s.registerHA()
 		s.registerJobs()
 		s.registerHistory()
@@ -353,7 +365,8 @@ func (s *Server) withClientIP(next http.Handler) http.Handler {
 			host = r.RemoteAddr
 		}
 		ctx := context.WithValue(r.Context(), clientIPKey, host)
-		ctx = context.WithValue(ctx, requestInfoKey, requestInfo{host: r.Host, tls: r.TLS != nil, ua: r.UserAgent()})
+		local, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+		ctx = context.WithValue(ctx, requestInfoKey, requestInfo{host: r.Host, tls: r.TLS != nil, ua: r.UserAgent(), local: local})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

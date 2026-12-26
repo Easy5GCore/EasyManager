@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CLUSTER_PERMISSIONS, adoptBlocked, clusterAccess, pagePermission } from "./permissions.ts";
+import { CLUSTER_PERMISSIONS, adoptBlocked, clusterAccess, pagePermission, systemAccess } from "./permissions.ts";
 
 test("cluster access follows the role's permissions", () => {
   assert.deepEqual(clusterAccess(undefined), { read: false, write: false, control: false });
@@ -37,4 +37,13 @@ test("the cluster permissions are the server's", () => {
   const rbac = readFileSync(new URL("../../../internal/auth/rbac.go", import.meta.url), "utf8");
   assert.deepEqual([...CLUSTER_PERMISSIONS], ["cluster.read", "cluster.write", "cluster.control"]);
   for (const p of CLUSTER_PERMISSIONS) assert.ok(rbac.includes(`"${p}"`), p);
+});
+
+test("system access follows system.read, system.write and system.power", () => {
+  assert.deepEqual(systemAccess(undefined), { read: false, write: false, power: false });
+  assert.deepEqual(systemAccess(["system.read"]), { read: true, write: false, power: false });
+  assert.deepEqual(systemAccess(["system.read", "system.write"]), { read: true, write: true, power: false });
+  assert.deepEqual(systemAccess(["system.read", "system.power"]), { read: true, write: false, power: true });
+  // Writing or powering without reading is nothing.
+  assert.deepEqual(systemAccess(["system.write", "system.power"]), { read: false, write: false, power: false });
 });

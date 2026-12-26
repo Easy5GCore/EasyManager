@@ -34,6 +34,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/logging"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
+	"github.com/Easy5GCore/EasyManager/internal/oshost"
 	"github.com/Easy5GCore/EasyManager/internal/relstore"
 	"github.com/Easy5GCore/EasyManager/internal/secrets"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
@@ -185,7 +186,7 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	netStore := netcfg.NewStore(cfg.StateDir)
 	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log, ServiceInterval: cfg.Fleet.ServiceInterval,
 		Manager:  managerView(manager, cfg, netStore, pairView(cfg, ctl)),
-		Identity: withPair(managerIdentity(cfg, manager, tlsStore, netStore), cfg, ctl)})
+		Identity: withCallers(cfg.StateDir, withPair(managerIdentity(cfg, manager, tlsStore, netStore), cfg, ctl))})
 	if err := fleetSvc.Load(ctx); err != nil {
 		log.Error("cluster: loading the adopted cluster", "err", err)
 	}
@@ -210,10 +211,12 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	// The release store (verified uploads; the trusted keys are /etc/easymanager/release-keys.d) and this node's own
 	// release-push upgrade (the root helper runs the install; see easymanager-upgrade.path).
 	relStore := &relstore.Store{Root: filepath.Join(cfg.StateDir, "releases"), KeysDir: "/etc/easymanager/release-keys.d"}
-	selfEnv := &selfupgrade.Env{StateDir: filepath.Join(cfg.StateDir, "upgrade"), Releases: relStore.Root}
+	osEnv := oshost.ProductionEnv(cfg.StateDir, configFile(""), cfg.HTTP.Listen, nodeFile)
+	selfEnv := &selfupgrade.Env{StateDir: filepath.Join(cfg.StateDir, "upgrade"), Releases: relStore.Root, Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) }}
 	selfSvc := selfupgrade.NewService(selfEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), version.Version)
+	osSvc := oshost.NewService(osEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), selfEnv.Registry())
 	deps := api.Deps{
-		Releases: relStore, SelfUpgrade: selfSvc,
+		Releases: relStore, SelfUpgrade: selfSvc, OS: osSvc,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
@@ -503,4 +506,25 @@ func setupTLS(ctx context.Context, cfg appconfig.Config, log *slog.Logger) (*tls
 		}
 	}()
 	return tlsStore, nil
+}
+
+// configFile is the configuration file in use (the flag, $EASYMANAGER_CONFIG or the default).
+func configFile(flagPath string) string {
+	switch {
+	case flagPath != "":
+		return flagPath
+	case os.Getenv("EASYMANAGER_CONFIG") != "":
+		return os.Getenv("EASYMANAGER_CONFIG")
+	}
+	return appconfig.DefaultPath
+}
+
+// withCallers adds and removes the caller addresses of a management change in progress or done (callers.json): the
+// new address is told to the products before it exists, the old one is dropped after the confirm.
+func withCallers(stateDir string, base func() fleet.Identity) func() fleet.Identity {
+	return func() fleet.Identity {
+		id := base()
+		id.Callers = oshost.LoadCallers(stateDir).Apply(id.Callers)
+		return id
+	}
 }

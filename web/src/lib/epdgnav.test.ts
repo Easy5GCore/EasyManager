@@ -9,6 +9,7 @@ test("is in the products' shape and keeps the agreed sections", () => {
       ["Monitoring", ["Overview", "Subscribers", "Sessions", "Data Plane", "Logs"]],
       ["Configuration", ["ePDG Settings", "AAA Settings", "Site Settings", "Certificates"]],
       ["System", ["Services", "Backups", "High Availability", "Upgrade"]],
+      ["Operating System", ["Host Name and Time", "Updates and Power", "Storage", "SSH Access", "Firewall", "Management Network", "Log Destinations"]],
       ["Related", ["Pair (Packet Core)", "Wi-Fi Calling (IMS)"]],
     ]);
 });

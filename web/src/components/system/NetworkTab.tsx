@@ -8,6 +8,8 @@ import { Network as NetworkIcon, Play, RotateCcw, Save } from "lucide-react";
 import { api, unwrap } from "@/lib/api";
 import { fmtTime } from "@/lib/utils";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
+import { ManagementPanel } from "@/components/os/ManagementPanel";
+import type { OsClient } from "@/lib/osclient";
 import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Input, Segmented, Select, Spinner, Table, Td, Textarea, Th } from "@/components/ui";
 import {
   adjacency,
@@ -184,7 +186,7 @@ function KeepDialog({ v, fetchedAt, onKeep, onRevert, busy, error }: { v: Networ
   );
 }
 
-export function NetworkTab({ write }: { write: boolean }) {
+export function NetworkTab({ write, client }: { write: boolean; client: OsClient }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: netKey,
@@ -274,9 +276,23 @@ export function NetworkTab({ write }: { write: boolean }) {
               <Field label="Service Address" error={errors.service} hint="EasyManager's /32, announced into OSPF. Outside the management and transit networks.">
                 <Input className="mono" value={f.service} onChange={(e) => set("service", e.target.value)} disabled={!write} aria-invalid={!!errors.service} placeholder="203.0.113.30" />
               </Field>
-              <Field label="OSPF Area" error={errors.area} hint="Broadcast network, priority 0 (never the DR), no authentication.">
+              <Field label="OSPF Area" error={errors.area} hint="Broadcast network, priority 0 (never the DR).">
                 <Input className="mono" value={f.area} onChange={(e) => set("area", e.target.value)} disabled={!write} aria-invalid={!!errors.area} placeholder="0.0.0.0" />
               </Field>
+              <Field label="OSPF Authentication Key" error={errors.authKey} hint="MD5 key (key id 1) on the transit link: the neighbours need the same key. Empty turns authentication off; a saved key shows as stars and stays unless you change it.">
+                <Input className="mono" type="password" autoComplete="off" value={f.authKey} onChange={(e) => set("authKey", e.target.value)} disabled={!write} aria-invalid={!!errors.authKey} placeholder="No authentication" />
+              </Field>
+              <div className="grid grid-cols-3 gap-3">
+                <Field label="Hello (s)" error={errors.hello} hint="Default 10.">
+                  <Input className="mono" value={f.hello} onChange={(e) => set("hello", e.target.value)} disabled={!write} aria-invalid={!!errors.hello} placeholder="10" />
+                </Field>
+                <Field label="Dead (s)" error={errors.dead} hint="Default 40.">
+                  <Input className="mono" value={f.dead} onChange={(e) => set("dead", e.target.value)} disabled={!write} aria-invalid={!!errors.dead} placeholder="40" />
+                </Field>
+                <Field label="Cost" error={errors.cost} hint="Default: FRR's.">
+                  <Input className="mono" value={f.cost} onChange={(e) => set("cost", e.target.value)} disabled={!write} aria-invalid={!!errors.cost} placeholder="10" />
+                </Field>
+              </div>
               <div className="md:col-span-2">
                 <Field label="Service Networks" error={errors.networks} hint="One per line. Only /32s inside these networks are imported from OSPF; a default route, management and UE pools never are.">
                   <Textarea className="mono text-[12.5px]" rows={3} value={f.networks} onChange={(e) => set("networks", e.target.value)} disabled={!write} aria-invalid={!!errors.networks} placeholder="203.0.113.0/24" />
@@ -354,6 +370,7 @@ export function NetworkTab({ write }: { write: boolean }) {
           </Callout>
         </div>
       </Dialog>
+      <ManagementPanel client={client} write={write} />
       {v.pending && (
         <KeepDialog v={v} fetchedAt={q.dataUpdatedAt} busy={confirm.isPending || revert.isPending} error={confirm.error ?? revert.error} onKeep={() => confirm.mutate()} onRevert={() => revert.mutate()} />
       )}

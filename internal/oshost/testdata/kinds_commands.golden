@@ -1,0 +1,18 @@
+hostnamectl set-hostname em-a
+timedatectl set-timezone Europe/Berlin
+timedatectl set-timezone Europe/Berlin
+systemctl restart chrony
+timedatectl set-ntp false
+timedatectl set-time 2026-12-26 11:00:00
+timedatectl set-ntp true
+chronyc makestep
+sysctl -p /etc/sysctl.d/99-easycore-operator.conf
+fallocate -l 1024M /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+sysctl -p /etc/sysctl.d/98-easycore-swap.conf
+growpart /dev/sda 1
+resize2fs /dev/sda1
+systemctl restart rsyslog
+systemctl restart chrony.service

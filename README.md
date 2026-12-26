@@ -18,6 +18,7 @@
 [Adopt a cluster](docs/guides/adopt-a-cluster.md) ·
 [Ownership](docs/guides/ownership.md) ·
 [L3 network](docs/guides/network.md) ·
+[OS settings](docs/guides/os-settings.md) ·
 [Built-in docs](web/src/docs/README.md)
 
 </div>
@@ -115,6 +116,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 | [Ownership](docs/guides/ownership.md) | Owning the packet core and EasyIMS (owner codes), EasyDNS (transfer from the core) and each ePDG node (the kit's management API): the claim, EasyManager's record, Open (one-time sign-in), rotating and releasing |
 | [Control](docs/guides/control.md) | Make Active on every pair, the core's two nodes, alerts |
 | [The L3 network](docs/guides/network.md) | EasyManager's own transit address, service /32 and OSPF |
+| [OS settings](docs/guides/os-settings.md) | Host name, time, updates, power, storage, SSH access, firewall and the management NIC of every node, by API |
 | [High availability](docs/guides/high-availability.md) | EasyManager as an active/standby pair: adding the second node, switchover, upgrades, leaving |
 | [The single console](docs/guides/console.md) | Each product's own pages inside EasyManager: the proxy, the one-time sign-in as yourself, the sidebar trees, the ePDG group |
 | [Built-in documentation](web/src/docs/README.md) | The manual shipped in the GUI |

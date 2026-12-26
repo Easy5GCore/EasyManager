@@ -1,11 +1,11 @@
 // The ePDG group (design 10.4). EasyManager owns the ePDG through its
 // management API, so its pages are native; the menu is a built-in manifest in the
 // products' shape (lib/epdgnav.ts) drawn by the same ProductTree.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Activity, Archive, ArrowUpCircle, Boxes, ChevronRight, GitMerge, KeyRound, Network, Radio, ScrollText, Server, Settings2, ShieldCheck, Users, Waypoints, Wifi, type LucideIcon } from "lucide-react";
+import { Activity, Archive, ArrowUpCircle, Boxes, ChevronRight, Cable, Clock, Flame, GitMerge, HardDrive, KeyRound, Network, Power, Radio, ScrollText, Server, Settings2, ShieldCheck, Users, Waypoints, Wifi, type LucideIcon } from "lucide-react";
 import { api, errorMessage, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
@@ -22,12 +22,23 @@ import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/c
 import { ownedLetters, type EpdgNode } from "@/lib/epdg";
 import { BackupsTab, CertsTab, HATab, LogsTab, OwnedOverview, ServicesTab, SettingsTab, UpgradeTab } from "@/components/console/EpdgOwned";
 import { ConfigTab, HealthTiles, DataPlaneTab, SessionsTab, SubscribersTab } from "@/components/console/EpdgViews";
+import { AccessPanel } from "@/components/os/AccessPanel";
+import { EpdgLogFiles } from "@/components/os/EpdgLogFiles";
+import { FirewallPanel } from "@/components/os/FirewallPanel";
+import { HostTimePanel } from "@/components/os/HostTimePanel";
+import { LogDestinationsPanel } from "@/components/os/LogDestinationsPanel";
+import { ManagementPanel } from "@/components/os/ManagementPanel";
+import { StoragePanel } from "@/components/os/StoragePanel";
+import { UpdatesPowerPanel } from "@/components/os/UpdatesPowerPanel";
+import { epdgOsClient } from "@/lib/osclient";
+import { SYSTEM_POWER, SYSTEM_WRITE } from "@/lib/permissions";
 import { roleBadgeTone } from "@/components/cluster/NodeCards";
 
 const PAGE_ICONS: Record<EpdgPageKey, LucideIcon> = {
   overview: Radio, subscribers: Users, sessions: Network, dataplane: Activity, logs: ScrollText,
   "epdg-settings": Settings2, "aaa-settings": KeyRound, settings: Server, certs: ShieldCheck,
   services: Boxes, backups: Archive, ha: GitMerge, upgrade: ArrowUpCircle, pair: GitMerge, wifi: Wifi,
+  "os-host": Clock, "os-updates": Power, "os-storage": HardDrive, "os-access": KeyRound, "os-firewall": Flame, "os-network": Cable, "os-logs": ScrollText,
 };
 
 /** EpdgPage is /c/epdg and /c/epdg/<page>: the same console layout as the products (tree column, breadcrumb bar, Node A/B switch), with the ePDG's built-in manifest. */
@@ -44,6 +55,10 @@ export function EpdgPage() {
   const own = v?.ownership?.find((o) => o.product === "epdg");
   const nodes = ownedLetters(own);
   const node: EpdgNode = urlNode && nodes.includes(urlNode) ? urlNode : (nodes[0] ?? "a");
+  const can = useCan();
+  const osClient = useMemo(() => epdgOsClient(node), [node]);
+  const osWrite = can(SYSTEM_WRITE);
+  const osPower = can(SYSTEM_POWER);
   const nodeScoped = def?.scope === "node" && nodes.length > 1;
   const setNode = (n: EpdgNode) => void navigate({ to: epdgRoute(path), search: (n === nodes[0] ? {} : { node: n }) as never, replace: true });
   const ownedPage = !["overview", "pair", "wifi"].includes(key);
@@ -115,6 +130,18 @@ export function EpdgPage() {
                   {key === "ha" && <HATab node={node} nodes={nodes} />}
                   {key === "certs" && <CertsTab node={node} />}
                   {key === "upgrade" && <UpgradeTab node={node} nodes={nodes} />}
+                  {key === "os-host" && <HostTimePanel client={osClient} write={osWrite} />}
+                  {key === "os-updates" && <UpdatesPowerPanel client={osClient} write={osWrite} power={osPower} />}
+                  {key === "os-storage" && <StoragePanel client={osClient} write={osWrite} />}
+                  {key === "os-access" && <AccessPanel client={osClient} write={osWrite} />}
+                  {key === "os-firewall" && <FirewallPanel client={osClient} write={osWrite} />}
+                  {key === "os-network" && <ManagementPanel client={osClient} write={osWrite} />}
+                  {key === "os-logs" && (
+                    <div className="space-y-5">
+                      <LogDestinationsPanel client={osClient} write={osWrite} />
+                      <EpdgLogFiles node={node} />
+                    </div>
+                  )}
                 </>
               ))}
           </Page>

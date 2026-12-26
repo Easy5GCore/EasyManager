@@ -110,7 +110,18 @@ type NetworkTransit struct {
 // NetworkOSPF is the OSPF area (default 0.0.0.0).
 type NetworkOSPF struct {
 	Area string `yaml:"area" json:"area"`
+	// AuthKey turns on OSPF MD5 authentication (key id 1) on the transit interface. Never shown by the API: it comes
+	// back as OSPFKeyMask, and sending the mask back keeps the key.
+	AuthKey string `yaml:"auth_key,omitempty" json:"auth_key,omitempty"`
+	// Hello and Dead are the transit interface's timers in seconds (0: FRR's defaults, 10 and 40).
+	Hello int `yaml:"hello,omitempty" json:"hello,omitempty"`
+	Dead  int `yaml:"dead,omitempty" json:"dead,omitempty"`
+	// Cost is the transit interface's OSPF cost (0: FRR's default).
+	Cost int `yaml:"cost,omitempty" json:"cost,omitempty"`
 }
+
+// OSPFKeyMask stands for a saved OSPF key in what the API returns.
+const OSPFKeyMask = "********"
 
 // HTTP listener settings. Listen must be an explicit address: EasyManager never
 // binds 0.0.0.0/:: by default (brief §networking).

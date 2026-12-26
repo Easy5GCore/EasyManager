@@ -1316,6 +1316,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The journal of the managed units */
+        get: operations["getLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the logs are shipped (syslog) */
+        get: operations["getLogDestinations"];
+        /**
+         * Ship the logs to syslog servers
+         * @description rsyslog forwards everything to each destination.
+         */
+        put: operations["putLogDestinations"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overview/service": {
         parameters: {
             query?: never;
@@ -1541,6 +1579,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The units this node lets an operator manage */
+        get: operations["listServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/services/{name}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start, stop, restart, enable or disable a managed unit */
+        post: operations["serviceAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup/admin": {
         parameters: {
             query?: never;
@@ -1586,6 +1658,160 @@ export interface paths {
         get: operations["getSystem"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SSH and the operator accounts */
+        get: operations["getSystemAccess"];
+        /**
+         * Set SSH (password login, root login, port) and the accounts with their keys
+         * @description Refused when password login is off and no account would hold a key. sshd -t runs before the reload. The change waits for POST /system/hostjobs/{id}/confirm for 120 s and reverts on its own when nobody confirms (also after a crash or a reboot).
+         */
+        put: operations["putSystemAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/firewall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The firewall */
+        get: operations["getSystemFirewall"];
+        /**
+         * Set the firewall: off, appliance (this node's own ports) or scoped (management ports only from the given networks)
+         * @description One nftables table (easycore_fw); nothing else on the host is touched. The change waits for POST /system/hostjobs/{id}/confirm for 120 s and reverts on its own when nobody confirms (also after a crash or a reboot).
+         */
+        put: operations["putSystemFirewall"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Host name, domain and time zone */
+        get: operations["getSystemHost"];
+        /** Set the host name, the domain, the extra /etc/hosts lines and the time zone */
+        put: operations["putSystemHost"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/hostjobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This node's OS-settings jobs (newest first) */
+        get: operations["listHostJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/hostjobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One OS-settings job */
+        get: operations["getHostJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/hostjobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a job that has not started
+         * @description A re-addressing of the management NIC is confirmed only by a request that arrives on the NEW address: it proves the new path works.
+         */
+        post: operations["cancelHostJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/hostjobs/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the change (cancels the automatic revert)
+         * @description A re-addressing of the management NIC is confirmed only by a request that arrives on the NEW address: it proves the new path works.
+         */
+        post: operations["confirmHostJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/hostjobs/{id}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the change now
+         * @description A re-addressing of the management NIC is confirmed only by a request that arrives on the NEW address: it proves the new path works.
+         */
+        post: operations["revertHostJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1656,6 +1882,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/network/management": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The management NIC: address, gateway and resolvers */
+        get: operations["getSystemNetworkManagement"];
+        /**
+         * Change the management NIC (address, gateway, MTU, resolvers) with a 120 s confirm
+         * @description Re-addressing: every owned product is told the new address first (a product that does not accept it stops the change); the API then listens on the old and the new address, and the change is kept only when POST /system/hostjobs/{id}/confirm arrives on the NEW address within 120 s. Otherwise the old settings come back on their own. A pair's other node keeps reaching this one over the pair link, which does not change.
+         */
+        put: operations["putSystemNetworkManagement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/network/revert": {
         parameters: {
             query?: never;
@@ -1670,6 +1917,270 @@ export interface paths {
          * @description Queues the revert for the root helper; it restores the files the last apply changed.
          */
         post: operations["revertNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What apt would upgrade, the held packages and the policy */
+        get: operations["getSystemOSUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install the OS updates (apt-get upgrade, non-interactive; the product's pinned packages are held; never reboots) */
+        post: operations["applySystemOSUpdates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The OS update policy */
+        get: operations["getSystemOSUpdatePolicy"];
+        /**
+         * Set the OS update policy
+         * @description A reboot is never automatic.
+         */
+        put: operations["putSystemOSUpdatePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/os-updates/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart the services that run outdated libraries (needrestart) */
+        post: operations["restartSystemOSUpdateServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/reboot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reboot this node
+         * @description A single or standby node acts at once. The active node of a pair needs switch_first (hand over, wait for the peer) or force.
+         */
+        post: operations["rebootSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The operator keys of easymanager.yaml */
+        get: operations["getSystemSettings"];
+        /**
+         * Change operator keys of easymanager.yaml (owner.web_url, owner.caller_addresses, log, fleet)
+         * @description Only the keys you send change; the API restarts to read them. The listen address is changed through /system/network/management, not here.
+         */
+        put: operations["putSystemSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/shutdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shut this node down (only its hypervisor can start it again)
+         * @description A single or standby node acts at once. The active node of a pair needs switch_first (hand over, wait for the peer) or force.
+         */
+        post: operations["shutdownSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Disks and file systems */
+        get: operations["getSystemStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/storage/grow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grow the root file system into the free space of its disk
+         * @description growpart, then resize2fs (ext4) or xfs_growfs.
+         */
+        post: operations["growSystemStorage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/swap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The swap file */
+        get: operations["getSystemSwap"];
+        /** Create, resize or remove the swap file */
+        put: operations["putSystemSwap"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/sysctl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The operator's kernel parameters */
+        get: operations["getSystemSysctl"];
+        /**
+         * Set the operator's kernel parameters
+         * @description Only net., vm., fs. and kernel. keys; the ones that run a program (kernel.core_pattern, ...) are refused.
+         */
+        put: operations["putSystemSysctl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The clock, its source and the saved chrony settings */
+        get: operations["getSystemTime"];
+        /**
+         * Set the time zone and the chrony sources
+         * @description Writes chrony's source file and restarts chrony.
+         */
+        put: operations["putSystemTime"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/time/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the clock by hand */
+        post: operations["setSystemTime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/time/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Step the clock to the NTP sources now */
+        post: operations["syncSystemTime"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2902,6 +3413,17 @@ export interface components {
             /** Format: int64 */
             size?: number;
         };
+        FirewallView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FirewallView.json
+             */
+            readonly $schema?: string;
+            /** @description This node's own ports, always open; scoped mode limits the ones marked management to management_from */
+            base: components["schemas"]["OsBaseRule"][];
+            firewall: components["schemas"]["OsFirewall"];
+        };
         FleetAlert: {
             /** @description A stable key: the same condition has the same key from poll to poll */
             key: string;
@@ -3878,6 +4400,19 @@ export interface components {
             source: string;
             summary: string;
         };
+        HostBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostBody.json
+             */
+            readonly $schema?: string;
+            domain?: string;
+            hostname: string;
+            hosts?: components["schemas"]["OsHostEntry"][];
+            /** @description IANA zone, for example Europe/Berlin (empty keeps the current one) */
+            timezone?: string;
+        };
         HostDisk: {
             /**
              * Format: int64
@@ -3920,6 +4455,67 @@ export interface components {
             mtu: number;
             name: string;
             up: boolean;
+        };
+        HostJobRef: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostJobRef.json
+             */
+            readonly $schema?: string;
+            /** @description The addresses the confirm must arrive on (a re-addressing: the NEW management address) */
+            confirm_on?: string[];
+            confirm_required: boolean;
+            /** Format: int64 */
+            confirm_seconds?: number;
+            /** @description Read it with GET /system/hostjobs/{id} */
+            job_id: string;
+            kind: string;
+            state: string;
+        };
+        HostJobView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostJobView.json
+             */
+            readonly $schema?: string;
+            actor: string;
+            /** Format: date-time */
+            confirm_deadline?: string;
+            /** @description A re-addressing: the confirm must arrive on one of these addresses */
+            confirm_on?: string[];
+            /** Format: date-time */
+            created: string;
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            id: string;
+            kind: string;
+            log_tail?: string[];
+            /** Format: int64 */
+            progress: number;
+            result?: unknown;
+            /** Format: int64 */
+            seconds_left?: number;
+            /** Format: date-time */
+            started?: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "awaiting_confirm" | "succeeded" | "failed" | "reverted" | "canceled";
+            step?: string;
+        };
+        HostView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HostView.json
+             */
+            readonly $schema?: string;
+            fqdn: string;
+            /** @description The saved host settings (domain and extra /etc/hosts lines) */
+            host: components["schemas"]["OsHost"];
+            hostname: string;
+            timezone: string;
         };
         ImportInputBody: {
             /**
@@ -4012,6 +4608,13 @@ export interface components {
             readonly $schema?: string;
             pins: components["schemas"]["FleetPinState"][];
         };
+        LogLine: {
+            message: string;
+            /** Format: int64 */
+            priority: number;
+            time: string;
+            unit: string;
+        };
         LoginBody: {
             /**
              * Format: uri
@@ -4079,6 +4682,34 @@ export interface components {
             username: string;
             via: string;
         };
+        MgmtPut: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MgmtPut.json
+             */
+            readonly $schema?: string;
+            management: components["schemas"]["OsManagement"];
+            /** @description Omit to keep the host's resolvers */
+            resolvers?: components["schemas"]["OsResolvers"];
+        };
+        MgmtView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MgmtView.json
+             */
+            readonly $schema?: string;
+            /** @description The NIC is managed by this API (systemd-networkd file written); false: still netplan's (the first change adopts it) */
+            adopted: boolean;
+            /** @description http.listen */
+            listen: string;
+            /** @description The NIC the web UI and API are served on, as the host has it now */
+            management: components["schemas"]["OsManagement"];
+            /** @description A change waiting for its confirm */
+            pending?: components["schemas"]["HostJobView"];
+            resolvers: string[];
+        };
         Neighbor: {
             /** @example 198.51.100.1 */
             address: string;
@@ -4121,6 +4752,13 @@ export interface components {
         };
         NetworkOSPF: {
             area: string;
+            auth_key?: string;
+            /** Format: int64 */
+            cost?: number;
+            /** Format: int64 */
+            dead?: number;
+            /** Format: int64 */
+            hello?: number;
         };
         NetworkRequestResult: {
             /**
@@ -4214,6 +4852,160 @@ export interface components {
             sso: boolean;
             /** @description Open this in a new tab */
             url: string;
+        };
+        OsAccess: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsAccess.json
+             */
+            readonly $schema?: string;
+            ssh: components["schemas"]["OsSSH"];
+            users: components["schemas"]["OsUser"][];
+        };
+        OsBaseRule: {
+            from?: string[];
+            iface?: string;
+            management?: boolean;
+            name?: string;
+            ports?: string[];
+            proto: string;
+        };
+        OsFirewall: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsFirewall.json
+             */
+            readonly $schema?: string;
+            management_from?: string[];
+            mode: string;
+            open?: components["schemas"]["OsRule"][];
+        };
+        OsGrow: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsGrow.json
+             */
+            readonly $schema?: string;
+            device: string;
+            disk: string;
+            fstype: string;
+            mount?: string;
+            /** Format: int64 */
+            part: number;
+        };
+        OsHost: {
+            domain?: string;
+            hostname: string;
+            hosts?: components["schemas"]["OsHostEntry"][];
+        };
+        OsHostEntry: {
+            address: string;
+            names: string[];
+        };
+        OsLogDestination: {
+            host: string;
+            name: string;
+            /** Format: int64 */
+            port: number;
+            proto: string;
+        };
+        OsLogShip: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsLogShip.json
+             */
+            readonly $schema?: string;
+            destinations: components["schemas"]["OsLogDestination"][];
+        };
+        OsManagement: {
+            addresses?: string[];
+            dhcp?: boolean;
+            gateway?: string;
+            gateway_on_link?: boolean;
+            interface?: string;
+            mac?: string;
+            /** Format: int64 */
+            mtu?: number;
+        };
+        OsResolvers: {
+            fallback?: string[];
+            search?: string[];
+            servers: string[];
+        };
+        OsRule: {
+            from?: string[];
+            name?: string;
+            ports?: string[];
+            proto: string;
+        };
+        OsSSH: {
+            password_auth: boolean;
+            /** Format: int64 */
+            port?: number;
+            root_login: string;
+        };
+        OsSwap: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsSwap.json
+             */
+            readonly $schema?: string;
+            enabled: boolean;
+            /** Format: int64 */
+            size_mb?: number;
+            /** Format: int64 */
+            swappiness?: number;
+        };
+        OsSysctl: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsSysctl.json
+             */
+            readonly $schema?: string;
+            values: {
+                [key: string]: string;
+            };
+        };
+        OsTime: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsTime.json
+             */
+            readonly $schema?: string;
+            allow?: string[];
+            /** Format: int64 */
+            local_stratum?: number;
+            servers: components["schemas"]["OsTimeServer"][];
+            ubuntu_pools: boolean;
+            zone?: string;
+        };
+        OsTimeServer: {
+            host: string;
+            nts?: boolean;
+            pool?: boolean;
+            prefer?: boolean;
+        };
+        OsUpdates: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/OsUpdates.json
+             */
+            readonly $schema?: string;
+            security_auto: boolean;
+        };
+        OsUser: {
+            keys: string[];
+            locked?: boolean;
+            name: string;
+            sudo: boolean;
         };
         OwnRequest: {
             /**
@@ -4394,6 +5186,18 @@ export interface components {
             passkey_signin: boolean;
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
+        };
+        PowerInBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PowerInBody.json
+             */
+            readonly $schema?: string;
+            /** @description Act on an active node without handing over (a service gap) */
+            force?: boolean;
+            /** @description The active node of a pair hands over first and waits until its peer is active */
+            switch_first?: boolean;
         };
         Preseed: {
             caller_addresses?: string[];
@@ -4833,6 +5637,16 @@ export interface components {
              */
             roles?: string[];
         };
+        ServiceState: {
+            /** @description What an operator may do to the unit through POST /services/{name}/{action} */
+            actions: string[];
+            active: string;
+            description: string;
+            enabled: string;
+            name: string;
+            since?: string;
+            sub: string;
+        };
         ServiceTokenInput: {
             /**
              * Format: uri
@@ -4871,6 +5685,49 @@ export interface components {
              */
             readonly $schema?: string;
             password: string;
+        };
+        SetTime: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SetTime.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339; the NTP client is switched off for a moment and on again
+             */
+            time: string;
+        };
+        SettingsArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SettingsArgs.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            fleet_service_interval_seconds?: number;
+            log_json?: boolean;
+            log_level?: string;
+            owner_caller_addresses?: string[];
+            owner_web_url?: string;
+        };
+        SettingsView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SettingsView.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            fleet_service_interval_seconds: number;
+            /** @description http.listen; read only here */
+            listen: string;
+            log_json: boolean;
+            log_level: string;
+            owner_caller_addresses: string[];
+            owner_web_url: string;
         };
         SetupAdminInputBody: {
             /**
@@ -5044,6 +5901,40 @@ export interface components {
             /** @enum {string} */
             state: "pending" | "running" | "done" | "failed";
         };
+        StorageDisk: {
+            device?: string;
+            /** Format: int64 */
+            free_mb: number;
+            path: string;
+            /** Format: int64 */
+            total_mb: number;
+        };
+        StorageView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StorageView.json
+             */
+            readonly $schema?: string;
+            disks: components["schemas"]["StorageDisk"][];
+            grow?: components["schemas"]["OsGrow"];
+        };
+        SwapView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SwapView.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The swap in use by the kernel now (all swap areas)
+             */
+            live_mb: number;
+            settings: components["schemas"]["OsSwap"];
+            /** Format: int64 */
+            used_mb: number;
+        };
         SwitchoverRequest: {
             /**
              * Format: uri
@@ -5078,6 +5969,17 @@ export interface components {
              * @example https://192.0.2.10:8443
              */
             via: string;
+        };
+        SysctlView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SysctlView.json
+             */
+            readonly $schema?: string;
+            values: {
+                [key: string]: string;
+            };
         };
         SystemInfo: {
             /**
@@ -5167,6 +6069,24 @@ export interface components {
             readonly $schema?: string;
             ticket: string;
         };
+        TimeView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TimeView.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            now: string;
+            ntp_service: boolean;
+            /** Format: double */
+            offset_ms?: number;
+            /** @description The saved chrony sources (ubuntu pools, servers, networks served) */
+            settings: components["schemas"]["OsTime"];
+            source?: string;
+            synchronized: boolean;
+            zone: string;
+        };
         TotpConfirmInputBody: {
             /**
              * Format: uri
@@ -5209,6 +6129,24 @@ export interface components {
             display_name?: string;
             roles?: string[];
             unlock?: boolean;
+        };
+        UpdatesView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UpdatesView.json
+             */
+            readonly $schema?: string;
+            /** @description The product's pinned packages: an update never touches them */
+            held: string[];
+            packages: string[];
+            policy: components["schemas"]["OsUpdates"];
+            reboot_required: boolean;
+            /**
+             * Format: int64
+             * @description Packages with a newer version in the configured sources (as of the last apt update)
+             */
+            upgradable: number;
         };
         Upgrade: {
             actor: components["schemas"]["Actor"];
@@ -7731,6 +8669,105 @@ export interface operations {
             };
         };
     };
+    getLogs: {
+        parameters: {
+            query?: {
+                /** @description A managed unit (empty: all) */
+                unit?: string;
+                lines?: number;
+                /** @description The worst level to include: 3 errors, 4 warnings, 6 info, 7 debug */
+                priority?: number;
+                /** @description journalctl --since, for example '1 hour ago' */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogLine"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLogDestinations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OsLogShip"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putLogDestinations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsLogShip"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getServiceOverview: {
         parameters: {
             query?: never;
@@ -8245,6 +9282,67 @@ export interface operations {
             };
         };
     };
+    listServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceState"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    serviceAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                action: "start" | "stop" | "restart" | "enable" | "disable";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     createFirstAdmin: {
         parameters: {
             query?: never;
@@ -8324,6 +9422,345 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OsAccess"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsAccess"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemFirewall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirewallView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemFirewall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsFirewall"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listHostJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobView"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getHostJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancelHostJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    confirmHostJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revertHostJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobView"];
                 };
             };
             /** @description Error */
@@ -8457,6 +9894,68 @@ export interface operations {
             };
         };
     };
+    getSystemNetworkManagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MgmtView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemNetworkManagement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MgmtPut"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     revertNetwork: {
         parameters: {
             query?: never;
@@ -8473,6 +9972,602 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NetworkRequestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemOSUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applySystemOSUpdates: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried request with the same key returns the first job */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemOSUpdatePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OsUpdates"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemOSUpdatePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsUpdates"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restartSystemOSUpdateServices: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried request with the same key returns the first job */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rebootSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PowerInBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsArgs"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    shutdownSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PowerInBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    growSystemStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsGrow"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwapView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemSwap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsSwap"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemSysctl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SysctlView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemSysctl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsSysctl"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putSystemTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OsTime"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setSystemTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTime"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    syncSystemTime: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A retried request with the same key returns the first job */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostJobRef"];
                 };
             };
             /** @description Error */

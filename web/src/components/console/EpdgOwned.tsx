@@ -241,6 +241,14 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
   const q = useNodeQuery<ServicesView>(node, "/api/v1/services", 8000);
   const [ask, setAsk] = useState<string | null>(null);
   const [job, setJob] = useState<string | null>(null);
+  const [act, setAct] = useState<{ name: string; action: string } | null>(null);
+  const unitAction = useMutation({
+    mutationFn: (a: { name: string; action: string }) => epdgFetch<{ job_id: string }>(node, `/api/v1/services/${encodeURIComponent(a.name)}/${a.action}`, { method: "POST", body: {} }),
+    onSuccess: (r) => {
+      setAct(null);
+      setJob(r.job_id);
+    },
+  });
   const restart = useMutation({
     mutationFn: (name: string) => epdgFetch<{ job_id: string }>(node, `/api/v1/services/${encodeURIComponent(name)}/restart`, { method: "POST", body: {} }),
     onSuccess: (r) => {
@@ -274,9 +282,16 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
                 <Td>{u.enabled}</Td>
                 <Td className="mono">{u.since || "—"}</Td>
                 <Td>
-                  <Button size="sm" disabled={!can} onClick={() => setAsk(u.name)}>
-                    Restart
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-1">
+                    <Button size="sm" disabled={!can} onClick={() => setAsk(u.name)}>
+                      Restart
+                    </Button>
+                    {(u.active === "active" ? ["stop"] : ["start"]).concat(u.enabled === "enabled" ? ["disable"] : ["enable"]).map((a) => (
+                      <Button key={a} size="sm" disabled={!can} onClick={() => setAct({ name: u.name, action: a })}>
+                        {a[0].toUpperCase() + a.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
                 </Td>
               </tr>
             ))}
@@ -320,6 +335,18 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
           <JobTail node={node} id={job} onDone={() => void qc.invalidateQueries({ queryKey: ["epdg", node] })} />
         </Section>
       )}
+      <Confirm
+        open={!!act}
+        onOpenChange={(o) => !o && setAct(null)}
+        title={act ? `${act.action[0].toUpperCase()}${act.action.slice(1)} ${act.name}?` : ""}
+        confirmLabel={act ? act.action[0].toUpperCase() + act.action.slice(1) : "Run"}
+        danger={act?.action === "stop" || act?.action === "disable"}
+        loading={unitAction.isPending}
+        onConfirm={() => act && unitAction.mutate(act)}
+      >
+        Only the kit's own units can be started, stopped, enabled or disabled. Stopping the ePDG or the AAA drops the sessions they hold.
+        <ErrorBox error={unitAction.error ? errorMessage(unitAction.error) : undefined} className="mt-3" />
+      </Confirm>
       <Confirm open={!!ask} onOpenChange={(o) => !o && setAsk(null)} title={`Restart ${ask ?? ""}?`} confirmLabel="Restart" loading={restart.isPending} onConfirm={() => ask && restart.mutate(ask)}>
         Only the kit's own units and containers can be restarted. Restarting the ePDG or the AAA drops the sessions they hold.
         <ErrorBox error={restart.error ? errorMessage(restart.error) : undefined} className="mt-3" />

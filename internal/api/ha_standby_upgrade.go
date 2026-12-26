@@ -23,6 +23,12 @@ import (
 
 // standbyWrite verifies the bearer token (system.write) and returns its principal, or answers and returns nil.
 func (s *Server) standbyWrite(w http.ResponseWriter, req *http.Request, action string) *auth.Principal {
+	return s.standbyToken(w, req, action, auth.PermSystemWrite)
+}
+
+// standbyToken verifies the bearer token and, when perm is not empty, that it holds it. The token is checked against
+// the replica without recording its use. It returns the principal, or answers and returns nil.
+func (s *Server) standbyToken(w http.ResponseWriter, req *http.Request, action string, perm auth.Permission) *auth.Principal {
 	ip := standbyauth.RemoteIP(req)
 	tok := standbyauth.Bearer(req)
 	if tok == "" {
@@ -36,12 +42,12 @@ func (s *Server) standbyWrite(w http.ResponseWriter, req *http.Request, action s
 	p, err := s.d.StandbyAuth.VerifyStandbyToken(req.Context(), tok, ip)
 	var te *auth.TokenError
 	switch {
-	case err == nil && p.Can(auth.PermSystemWrite):
+	case err == nil && (perm == "" || p.Can(perm)):
 		return p
 	case err == nil:
 		s.standbyLeaveAudit(audit.Entry{Actor: audit.Actor{Type: "token", ID: p.UserID, Name: p.Username, IP: ip}, Action: action + ".auth_failed", Result: audit.ResultDenied,
-			Error: "missing permission " + string(auth.PermSystemWrite)})
-		writeJSON(w, http.StatusForbidden, problem(http.StatusForbidden, "", "missing permission "+string(auth.PermSystemWrite)))
+			Error: "missing permission " + string(perm)})
+		writeJSON(w, http.StatusForbidden, problem(http.StatusForbidden, "", "missing permission "+string(perm)))
 	case errors.As(err, &te):
 		writeJSON(w, http.StatusUnauthorized, tokenProblem(te))
 	case errors.Is(err, auth.ErrRateLimited):

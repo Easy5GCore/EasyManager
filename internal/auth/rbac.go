@@ -9,6 +9,8 @@ type Permission string
 const (
 	PermSystemRead  Permission = "system.read"
 	PermSystemWrite Permission = "system.write"
+	// PermSystemPower reboots or shuts down this node. Admin only by default: a shutdown cannot be undone from the API.
+	PermSystemPower Permission = "system.power"
 	PermUsersManage Permission = "users.manage"
 	PermAuditRead   Permission = "audit.read"
 	PermJobsRead    Permission = "jobs.read"
@@ -38,6 +40,7 @@ var AllPermissions = []struct {
 }{
 	{PermSystemRead, "View system status and settings"},
 	{PermSystemWrite, "Change system settings (the UI certificate)"},
+	{PermSystemPower, "Reboot or shut down this node (a shut-down node can be started again only by its hypervisor)"},
 	{PermUsersManage, "Manage users, roles, service accounts and API tokens"},
 	{PermAuditRead, "Read the audit log"},
 	{PermJobsRead, "View jobs and workflow progress"},

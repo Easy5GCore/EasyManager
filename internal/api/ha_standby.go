@@ -87,6 +87,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		w.Header().Set("Retry-After", "5")
 		writeJSON(w, http.StatusServiceUnavailable, problem(http.StatusServiceUnavailable, "ha.standby", d))
 	}
+	s.standbyOS(r, standby)
 	r.HandleFunc("/api/*", standby)
 	r.HandleFunc("/p/*", standby)
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
