@@ -12,10 +12,18 @@
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
 #   sudo ./install.sh --l3 --transit-if IF --transit CIDR --gateway IP --service IP/32 \
 #        [--mtu N] [--service-networks LIST] [--ospf-area AREA] [--yes]
+#   sudo ./install.sh --join [--listen ADDRESS] [--yes]
 #
 # --l3 also gives EasyManager its own routed network (docs/guides/network.md):
 # a transit NIC, a service /32 and OSPF through FRR. Without it the network of
 # an existing host is not touched, and a fresh install is management-only.
+#
+# --join installs this host as the SECOND node of an EasyManager pair: it is
+# installed without a network of its own (the pair's addresses come from the
+# active node, sealed with a one-time join code), and the installer prints the
+# join code and this node's certificate fingerprint. Enter them under System >
+# High Availability > Add Second Node on the node that is already running
+# (docs/guides/high-availability.md).
 #
 # Running it again upgrades EasyManager in place: configuration, the
 # database and the encryption key are kept; only the EasyManager API
@@ -54,6 +62,7 @@ PORT=8443
 LISTEN=""
 ASSUME_YES=0
 FORCE_OS=0
+JOIN=0
 L3=0 T_IF="" T_ADDR="" T_GW="" SVC="" T_MTU="" SVC_NETS="" AREA="0.0.0.0"
 
 usage() {
@@ -66,6 +75,9 @@ Usage: sudo ./install.sh [options]
   --port PORT          Web UI port (default 8443).
   --yes                Don't ask for confirmation.
   --force-os           Install on a release other than Ubuntu 26.04 (unsupported).
+  --join               Install as the second node of a pair: no L3 options (the
+                       active node brings the network), and a one-time join code
+                       is printed to enter on the active node.
 
 L3 network (all of --transit-if, --transit, --gateway and --service are needed):
   --l3                 Give EasyManager its own routed network on the transit.
@@ -89,6 +101,7 @@ while [ $# -gt 0 ]; do
 	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
+	--join) JOIN=1; shift ;;
 	--l3) L3=1; shift ;;
 	--transit-if) T_IF="${2:?--transit-if needs an interface}"; shift 2 ;;
 	--transit) T_ADDR="${2:?--transit needs an address in CIDR form}"; shift 2 ;;
@@ -146,6 +159,7 @@ mem_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
 free_gb=$(df -P -BG / | awk 'NR==2 {gsub("G","",$4); print $4}')
 [ "$free_gb" -ge 8 ] || die "at least 8 GB free on / is needed; there are ${free_gb} GB"
 case "$PORT" in '' | *[!0-9]*) die "--port must be a number" ;; esac
+[ "$JOIN" -eq 0 ] || [ "$L3" -eq 0 ] || die "--join and --l3 do not go together: the active node sends this node's network with the pair"
 if [ "$L3" -eq 1 ]; then
 	[ -n "$T_IF" ] && [ -n "$T_ADDR" ] && [ -n "$T_GW" ] && [ -n "$SVC" ] ||
 		die "--l3 needs --transit-if, --transit, --gateway and --service"
@@ -265,6 +279,9 @@ run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager
 # second one is the helper's alone (what it restores from).
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/network
 run install -d -m 0700 -o root -g root /var/lib/easymanager-net
+# High availability: the API and the root helper meet here (request, progress,
+# the join code of a node that is added).
+run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/ha
 # The API reads OSPF's state from vtysh without privileges.
 if getent group frrvty >/dev/null; then
 	id -nG easymanager | tr ' ' '\n' | grep -qx frrvty || run usermod -aG frrvty easymanager
@@ -321,8 +338,8 @@ $nets  ospf:
 fi
 
 run systemctl daemon-reload
-run systemctl enable easymanager-api.service easymanager-network.path
-run systemctl restart easymanager-network.path
+run systemctl enable easymanager-api.service easymanager-network.path easymanager-ha-request.path
+run systemctl restart easymanager-network.path easymanager-ha-request.path
 run systemctl restart easymanager-api.service
 
 # ------------------------------------------------------------------- finish
@@ -340,8 +357,23 @@ done
 echo
 echo "${bold}EasyManager is installed.${reset}"
 echo "  Web UI:  $url"
+if [ -f /etc/easymanager/node.yaml ]; then
+	echo "  This node is part of a pair. Its HA controller keeps running the version it started with:"
+	echo "  restart it (systemctl restart easymanager-ha) one node at a time with the pair in maintenance mode"
+	echo "  (docs/guides/high-availability.md, Upgrading)."
+fi
 token=/var/lib/easymanager/setup-token
-if [ -s "$token" ]; then
+if [ "$JOIN" -eq 1 ]; then
+	rm -f "$token"
+	echo
+	echo "  ${bold}Join code${reset} (valid 15 minutes, works once; make another with"
+	echo "  runuser -u easymanager -- easymanagerctl ha join-code):"
+	runuser -u easymanager -- /usr/bin/easymanagerctl -config "$CONF" ha join-code || die "could not make a join code (see journalctl -u easymanager-api)"
+	echo
+	echo "  On the active node: System > High Availability > Add Second Node, with this node's"
+	echo "  management address ${listen%:*}, the code, this node's transit and loopback addresses"
+	echo "  and the upstream router. This node needs no administrator: its users come from the active node."
+elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"
 	echo "  It is also in $token and is removed once the administrator exists."

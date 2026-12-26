@@ -1,0 +1,16 @@
+# EasyManager HA pair link: heartbeat and database replication only; never announced.
+[Match]
+Name=ha0
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+Description=EasyManager HA pair link
+DHCP=no
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+Address=169.254.59.2/32
+
+[Route]
+Destination=169.254.59.1/32

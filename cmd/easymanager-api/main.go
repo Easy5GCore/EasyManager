@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -18,9 +17,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyManager/internal/api"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
@@ -61,6 +62,10 @@ func main() {
 	}
 }
 
+// errModeChange: this node's role changed (it became active, or standby, or
+// left its pair): the API starts again in the other mode.
+var errModeChange = errors.New("high availability: the node's role changed")
+
 func run(cfgPath string) error {
 	cfg, err := appconfig.Load(cfgPath)
 	if err != nil {
@@ -72,6 +77,54 @@ func run(cfgPath string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// A node of a pair serves the whole API only while it is the active one;
+	// the standby serves its standby page (no migration, no write to its
+	// replica). A single node is always active.
+	ctl := hactl.Control{}
+	for {
+		mode, err := ctl.Mode()
+		if err != nil {
+			return fmt.Errorf("high availability: %w", err)
+		}
+		if mode.Standby() {
+			err = runStandby(ctx, cfg, log, ctl)
+		} else {
+			err = runActive(ctx, cfg, log, ctl, mode)
+		}
+		if errors.Is(err, errModeChange) && ctx.Err() == nil {
+			log.Info("high availability: starting again in the other mode")
+			continue
+		}
+		return err
+	}
+}
+
+// runActive is the API of a single node or of the active node of a pair. It
+// returns errModeChange when this node stops being the active one.
+func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, ctl hactl.Control, mode hactl.Mode) error {
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	var changed atomic.Bool
+	go func() {
+		// A single node waits until it is the active node of a pair (the
+		// pairing makes it one while it serves), then watches for the role.
+		for !(mode.Paired && mode.Active) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
+			}
+			if m, err := ctl.Mode(); err == nil {
+				mode = m
+			}
+		}
+		if ctl.Watch(ctx, true) {
+			log.Info("high availability: this node is no longer the active one")
+			changed.Store(true)
+			stop()
+		}
+	}()
 
 	kek, err := secrets.LoadKEK(cfg.Secrets.KEKCredential, cfg.Secrets.KEKFile)
 	if err != nil {
@@ -126,8 +179,8 @@ func run(cfgPath string) error {
 	}
 	netStore := netcfg.NewStore(cfg.StateDir)
 	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log, ServiceInterval: cfg.Fleet.ServiceInterval,
-		Manager:  func() fleet.Manager { return manager },
-		Identity: managerIdentity(cfg, manager, tlsStore, netStore)})
+		Manager:  managerView(manager, cfg, netStore),
+		Identity: withPair(managerIdentity(cfg, manager, tlsStore, netStore), cfg, ctl)})
 	if err := fleetSvc.Load(ctx); err != nil {
 		log.Error("cluster: loading the adopted cluster", "err", err)
 	}
@@ -143,6 +196,7 @@ func run(cfgPath string) error {
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		HA: haDeps(cfg, ctl, tlsStore),
 	}
 	handler := api.NewServer(deps).Handler()
 
@@ -176,22 +230,14 @@ func run(cfgPath string) error {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
+	lns, err := listeners(cfg, mode, log)
 	if err != nil {
 		return err
 	}
 	if cfg.HTTP.Insecure {
 		log.Warn("serving plain HTTP (http.insecure is set); use only for development")
 	}
-	errCh := make(chan error, 1)
-	go func() {
-		if cfg.HTTP.Insecure {
-			errCh <- srv.Serve(ln)
-			return
-		}
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
-		errCh <- srv.ServeTLS(ln, "", "")
-	}()
+	errCh := serve(srv, lns, cfg, tlsStore)
 
 	select {
 	case <-ctx.Done():
@@ -208,6 +254,9 @@ func run(cfgPath string) error {
 	_ = srv.Shutdown(shCtx)
 	bg.Wait()
 	runner.Wait()
+	if changed.Load() {
+		return errModeChange
+	}
 	return nil
 }
 
@@ -221,6 +270,17 @@ func managerNode(listen string) fleet.Manager {
 		}
 	}
 	return m
+}
+
+// managerView is EasyManager's own node as GET /cluster shows it: the fixed
+// part, plus the transit address and service /32 it tells the products
+// (ownerAddresses), read at every call so a saved network change follows.
+func managerView(m fleet.Manager, cfg appconfig.Config, netStore *netcfg.Store) func() fleet.Manager {
+	return func() fleet.Manager {
+		out := m
+		out.Transit, out.Address = ownerAddresses(cfg, netStore)
+		return out
+	}
 }
 
 // managerIdentity is what EasyManager tells the products it owns: its name

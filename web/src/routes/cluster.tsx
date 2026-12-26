@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/lib/api";
 import { CLUSTER_KINDS, CLUSTER_TITLES, type ClusterActions, type ClusterModel } from "@/lib/cluster";
 import { switchCall, switchCaps } from "@/lib/clusterwiring";
-import { findNode, liveWords, nodeRows, type FleetViewLike } from "@/lib/fleet";
+import { findNode, liveWords, managerCard, nodeRows, type FleetViewLike } from "@/lib/fleet";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL, CLUSTER_WRITE } from "@/lib/permissions";
 import { cn, fmtTime } from "@/lib/utils";
@@ -103,7 +103,7 @@ export function ClusterPage() {
             />
             <div className="p-4">
               {v.live.model ? (
-                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={actions} manager={{ name: v.manager.hostname, version: v.manager.version, management: v.manager.management, health: v.manager.db_ok && v.manager.last_poll_ok ? "ok" : "failing" }} />
+                <ClusterDiagram model={v.live.model as ClusterModel} now={now} here={null} actions={actions} manager={managerCard(v.manager)} />
               ) : (
                 <Empty title="Waiting for the Core's First View" />
               )}

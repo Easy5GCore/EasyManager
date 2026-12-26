@@ -79,6 +79,9 @@ type Deps struct {
 	Network *netcfg.Store
 	NetExec netcfg.Exec
 	Now     func() time.Time
+	// HA is the pair: its status, the join code and the helper's exchange (nil:
+	// the /ha operations answer 503).
+	HA *HA
 	// Console proxies the products' own web UIs under /p/ (nil: not mounted).
 	Console *console.Proxy
 	Log     *slog.Logger
@@ -187,7 +190,9 @@ func New(d Deps) http.Handler { return NewServer(d).Handler() }
 
 // NewServer builds the server; Handler serves it.
 func NewServer(d Deps) *Server {
-	return &Server{d: d}
+	s := &Server{d: d}
+	s.wireHA()
+	return s
 }
 
 // Handler builds the HTTP handler.
@@ -268,6 +273,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystem()
 		s.registerTLS()
 		s.registerNetwork()
+		s.registerHA()
 		s.registerJobs()
 		s.registerHistory()
 		s.registerServiceAccounts()

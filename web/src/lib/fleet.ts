@@ -2,7 +2,7 @@
 // Overview's stat cards, the Cluster page's node list and cards, and the
 // Adopt page's checks. Pure (tested in fleet.test.ts). It reads the shared
 // cluster model's types (lib/cluster.ts) and never changes that file.
-import { CLUSTER_KINDS, CLUSTER_PRODUCTS, CLUSTER_TITLES, nodeHealth, roleView, type ClusterKind, type ClusterModel, type ClusterNode, type ClusterTone } from "./cluster.ts";
+import { CLUSTER_KINDS, CLUSTER_PRODUCTS, CLUSTER_TITLES, nodeHealth, roleView, type ClusterKind, type ClusterManager, type ClusterModel, type ClusterNode, type ClusterTone } from "./cluster.ts";
 
 /** FleetNodeLike is the stored node (GET /cluster pairs[].nodes[]). */
 export interface FleetNodeLike {
@@ -40,6 +40,8 @@ export interface FleetViewLike {
   manager: {
     hostname: string;
     management: string;
+    transit?: string;
+    address?: string;
     version: string;
     uptime_seconds?: number;
     db_ok?: boolean;
@@ -258,3 +260,15 @@ export function findNode(rows: NodeRow[], key: string | undefined): NodeRow | un
 }
 
 export { isKind };
+
+/** managerCard is EasyManager's own card for the shared diagram: name, version and the three addresses (management, transit, service /32) as GET /cluster reports them. */
+export function managerCard(m: FleetViewLike["manager"]): ClusterManager {
+  return {
+    name: m.hostname,
+    version: m.version,
+    management: m.management,
+    transit: m.transit || undefined,
+    address: m.address || undefined,
+    health: m.db_ok && m.last_poll_ok ? "ok" : "failing",
+  };
+}

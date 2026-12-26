@@ -1,0 +1,15 @@
+# EasyManager HA pair link (encrypted): heartbeat and database replication only.
+[NetDev]
+Name=ha0
+Kind=wireguard
+Description=EasyManager HA pair link (encrypted)
+
+[WireGuard]
+PrivateKeyFile=/etc/systemd/network/easymanager-ha0.key
+ListenPort=51844
+
+[WireGuardPeer]
+PublicKey=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
+Endpoint=198.51.100.3:51844
+AllowedIPs=169.254.59.2/32
+PersistentKeepalive=10

@@ -86,6 +86,10 @@ type Network struct {
 	Transit NetworkTransit `yaml:"transit" json:"transit"`
 	// ServiceAddress is EasyManager's service /32 (IPv4, on the svc0 dummy).
 	ServiceAddress string `yaml:"service_address" json:"service_address"`
+	// Loopback is this node's own /32 on the loop0 dummy, announced into OSPF
+	// (node-unique: a pair needs one per node; empty on a single node). On a
+	// paired node node.yaml is the authority and the pairing writes it here.
+	Loopback string `yaml:"loopback,omitempty" json:"loopback,omitempty"`
 	// ServiceNetworks are the networks whose /32s are imported from OSPF.
 	ServiceNetworks []string `yaml:"service_networks" json:"service_networks"`
 	// OSPF settings.

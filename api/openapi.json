@@ -287,6 +287,25 @@
         ],
         "type": "object"
       },
+      "Check": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "type": "object"
+      },
       "ClusterAddress": {
         "additionalProperties": false,
         "properties": {
@@ -1487,6 +1506,10 @@
       "FleetManager": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "description": "Its service /32, as it tells the products (owner.address, else the L3 network's service address); empty in management-only mode",
+            "type": "string"
+          },
           "db_ok": {
             "description": "EasyManager's database answers",
             "type": "boolean"
@@ -1505,6 +1528,10 @@
           },
           "management": {
             "description": "The address its web UI and API listen on",
+            "type": "string"
+          },
+          "transit": {
+            "description": "Its address on the OSPF transit network, as it tells the products (owner.transit, else the L3 network's transit address); empty in management-only mode",
             "type": "string"
           },
           "uptime_seconds": {
@@ -2048,6 +2075,508 @@
         ],
         "type": "object"
       },
+      "HADefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "l3": {
+            "description": "The L3 network is set up: a pair needs it",
+            "type": "boolean"
+          },
+          "link": {
+            "description": "This node's suggested pair-link address",
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "peer_link": {
+            "description": "The new node's suggested pair-link address",
+            "type": "string"
+          },
+          "service": {
+            "description": "The service /32 that floats",
+            "type": "string"
+          },
+          "transit": {
+            "type": "string"
+          },
+          "transit_network": {
+            "description": "The transit network (both nodes sit on it), like 198.51.100.0/24",
+            "type": "string"
+          },
+          "upstream": {
+            "description": "The router ID of an OSPF neighbour in state Full (the upstream router, when there is one)",
+            "type": "string"
+          },
+          "web_port": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hostname",
+          "link",
+          "peer_link",
+          "web_port",
+          "l3"
+        ],
+        "type": "object"
+      },
+      "HAEndpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAEndpoint.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "SHA-256 of this node's HTTPS certificate",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "fingerprint",
+          "version"
+        ],
+        "type": "object"
+      },
+      "HAJoinCode": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAJoinCode.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "Enter this on the node that is already running, with this node's management address; it works once",
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "This node's HTTPS certificate: the other node checks it against the code's proof",
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expires",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "HALeaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HALeaveRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Type LEAVE",
+            "type": "string"
+          },
+          "force": {
+            "description": "Leave although the other node is still heard (two single nodes would announce the same service /32)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "HAMaintenanceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAMaintenanceRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "HANodeView": {
+        "additionalProperties": false,
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "description": "The node's address inside the pair link",
+            "type": "string"
+          },
+          "loopback": {
+            "description": "The node's own /32 on loop0",
+            "type": "string"
+          },
+          "management": {
+            "type": "string"
+          },
+          "role": {
+            "description": "active, standby, ... or unknown (not heard)",
+            "type": "string"
+          },
+          "self": {
+            "type": "boolean"
+          },
+          "transit": {
+            "description": "The node's own transit address (its OSPF router ID)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "management",
+          "transit",
+          "loopback",
+          "link",
+          "role",
+          "self"
+        ],
+        "type": "object"
+      },
+      "HAPairResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAPairResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The request id: the progress carries it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "HARole": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HARole.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "paired": {
+            "type": "boolean"
+          },
+          "peer_lost": {
+            "type": "boolean"
+          },
+          "peer_management": {
+            "description": "The other node's management address (the standby page links to it)",
+            "type": "string"
+          },
+          "role": {
+            "description": "single, active, standby, ... or unknown",
+            "type": "string"
+          },
+          "term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paired",
+          "role",
+          "term",
+          "peer_lost",
+          "version"
+        ],
+        "type": "object"
+      },
+      "HAStatusView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HAStatusView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "alerts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "attached": {
+            "description": "This node's OSPF view reaches the upstream router",
+            "type": "boolean"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/HADefaults",
+            "description": "Suggestions for the Add Second Node form (single node only)"
+          },
+          "detail": {
+            "description": "What the controller is doing or waiting for",
+            "type": "string"
+          },
+          "eligible": {
+            "description": "This node may take over",
+            "type": "boolean"
+          },
+          "foreign": {
+            "description": "Other routers announcing the service /32",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fresh": {
+            "description": "The controller's status is current",
+            "type": "boolean"
+          },
+          "isolated": {
+            "type": "boolean"
+          },
+          "join_code": {
+            "$ref": "#/components/schemas/Info"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "nodes": {
+            "description": "Node a and node b; empty on a single node",
+            "items": {
+              "$ref": "#/components/schemas/HANodeView"
+            },
+            "type": "array"
+          },
+          "not_eligible": {
+            "type": "string"
+          },
+          "paired": {
+            "description": "This node is part of a pair",
+            "type": "boolean"
+          },
+          "peer_lost": {
+            "type": "boolean"
+          },
+          "peer_silent_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress",
+            "description": "The last pairing, join or leave"
+          },
+          "role": {
+            "type": "string"
+          },
+          "service": {
+            "description": "The floating service /32",
+            "type": "string"
+          },
+          "term": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unseeded": {
+            "description": "This node joined and the active node has not seeded it yet",
+            "type": "boolean"
+          },
+          "upstream": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paired",
+          "role",
+          "term",
+          "fresh",
+          "maintenance",
+          "isolated",
+          "unseeded",
+          "eligible",
+          "nodes",
+          "peer_lost",
+          "attached",
+          "foreign",
+          "alerts",
+          "version",
+          "join_code",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "HASwitchover": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HASwitchover.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "HelloRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HelloRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nonce": {
+            "description": "A random nonce (hex) the caller makes",
+            "maxLength": 64,
+            "minLength": 16,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce"
+        ],
+        "type": "object"
+      },
+      "HelloResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/HelloResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The joining node's HTTPS certificate fingerprint, as it sees it",
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 under the code's key over the nonces, fingerprint and public key",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "The joining node's nonce (hex)",
+            "type": "string"
+          },
+          "salt": {
+            "description": "The code's public salt (hex)",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "description": "The joining node's pair-link public key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "fingerprint",
+          "wireguard_public_key",
+          "salt",
+          "hostname",
+          "version",
+          "mac"
+        ],
+        "type": "object"
+      },
       "HistoryCheck": {
         "additionalProperties": false,
         "properties": {
@@ -2569,6 +3098,34 @@
         ],
         "type": "object"
       },
+      "Info": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "A join code exists and can still be used",
+            "type": "boolean"
+          },
+          "attempts": {
+            "description": "Wrong proofs so far (five burn the code)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires": {
+            "description": "When the code stops working",
+            "format": "date-time",
+            "type": "string"
+          },
+          "wireguard_public_key": {
+            "description": "This node's pair-link public key, made with the code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "attempts"
+        ],
+        "type": "object"
+      },
       "IssueInBody": {
         "additionalProperties": false,
         "properties": {
@@ -2933,6 +3490,9 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "loopback": {
             "type": "string"
           },
           "mode": {
@@ -3316,6 +3876,83 @@
         ],
         "type": "object"
       },
+      "PairRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PairRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The join code the new node shows",
+            "type": "string"
+          },
+          "own_hostname": {
+            "description": "This node's host name (default: the host name)",
+            "type": "string"
+          },
+          "own_link": {
+            "description": "This node's address inside the pair link (default 169.254.59.1)",
+            "type": "string"
+          },
+          "own_loopback": {
+            "description": "This node's own /32 on loop0, announced into OSPF (not the service /32)",
+            "type": "string"
+          },
+          "own_management": {
+            "description": "This node's management address (default: the address the web UI listens on)",
+            "type": "string"
+          },
+          "own_transit": {
+            "description": "This node's transit address (default: the network setting)",
+            "type": "string"
+          },
+          "peer_address": {
+            "description": "The new node's management address",
+            "type": "string"
+          },
+          "peer_link": {
+            "description": "The new node's address inside the pair link (default 169.254.59.2)",
+            "type": "string"
+          },
+          "peer_loopback": {
+            "description": "The new node's own /32 on loop0",
+            "type": "string"
+          },
+          "peer_port": {
+            "description": "The new node's web UI port (default 8443)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "peer_transit": {
+            "description": "The new node's transit address (same transit network, its OSPF router ID)",
+            "type": "string"
+          },
+          "upstream_rid": {
+            "description": "The router ID of the pair's upstream router (an OSPF neighbour on the transit)",
+            "type": "string"
+          },
+          "web_port": {
+            "description": "The web UI port of both nodes (default 8443)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "peer_address",
+          "code",
+          "own_loopback",
+          "peer_transit",
+          "peer_loopback",
+          "upstream_rid"
+        ],
+        "type": "object"
+      },
       "Passkey": {
         "additionalProperties": false,
         "properties": {
@@ -3602,6 +4239,92 @@
         "required": [
           "type",
           "code"
+        ],
+        "type": "object"
+      },
+      "Progress": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pair",
+              "join",
+              "leave"
+            ],
+            "type": "string"
+          },
+          "log": {
+            "description": "The last lines of the step log (no secret is ever in it)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepState"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "steps",
+          "log",
+          "started",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "ProgressRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ProgressRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nonce": {
+            "description": "A random nonce (hex) the caller makes",
+            "maxLength": 64,
+            "minLength": 16,
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce"
         ],
         "type": "object"
       },
@@ -3984,6 +4707,38 @@
         ],
         "type": "object"
       },
+      "Seal": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Seal.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "box": {
+            "description": "AES-256-GCM(JSON), base64, under a key from the join code, bound to both nonces",
+            "type": "string"
+          },
+          "nonce_a": {
+            "description": "The caller's hello nonce",
+            "type": "string"
+          },
+          "nonce_b": {
+            "description": "The joining node's nonce from its hello answer: single use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce_a",
+          "nonce_b",
+          "box"
+        ],
+        "type": "object"
+      },
       "SecurityBody": {
         "additionalProperties": false,
         "properties": {
@@ -4339,6 +5094,32 @@
         ],
         "type": "object"
       },
+      "SignedProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SignedProgress.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mac": {
+            "description": "HMAC-SHA256 under the code's key over the nonce and the progress",
+            "type": "string"
+          },
+          "progress": {
+            "description": "The pairing's progress (the same document as GET /ha/pair/progress)"
+          }
+        },
+        "required": [
+          "progress",
+          "mac"
+        ],
+        "type": "object"
+      },
       "SoftwareVersion": {
         "additionalProperties": false,
         "properties": {
@@ -4524,6 +5305,35 @@
           "neighbors",
           "routes",
           "errors"
+        ],
+        "type": "object"
+      },
+      "StepState": {
+        "additionalProperties": false,
+        "properties": {
+          "disrupts": {
+            "description": "What the step interrupts on a live node, and for how long",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
         ],
         "type": "object"
       },
@@ -6371,6 +7181,498 @@
         "summary": "Make a node of any pair active (switchover), through the packet core",
         "tags": [
           "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/ha/endpoint": {
+      "get": {
+        "description": "The other node of a pair reads it over the pair link, an authenticated tunnel, to keep the pin it tells the products current after a certificate renewal.",
+        "operationId": "getHAEndpoint",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAEndpoint"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's API endpoint record: its certificate's fingerprint (public)",
+        "tags": [
+          "system"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/join/accept": {
+      "post": {
+        "description": "The sealed bundle holds the pair key, the key-encryption key, the database passwords and this node's identity and network. The code works once.",
+        "operationId": "haJoinAccept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Receive the pair's secrets, sealed with the join code (public: the code authenticates it)",
+        "tags": [
+          "system"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/join/code": {
+      "delete": {
+        "operationId": "revokeHAJoinCode",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Revoke this node's join code",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      },
+      "post": {
+        "description": "Valid 15 minutes, works once, five wrong proofs burn it. Only a node that is not paired makes one. The code is shown once.",
+        "operationId": "makeHAJoinCode",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAJoinCode"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a one-time join code so this node can be added to a pair as its second node",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/ha/join/hello": {
+      "post": {
+        "description": "Answers with a proof of the code over the caller's nonce, this node's certificate fingerprint and pair-link public key. The code is never sent.",
+        "operationId": "haJoinHello",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HelloRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelloResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The node that is added proves it knows the join code (public: the code authenticates it)",
+        "tags": [
+          "system"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/join/progress": {
+      "post": {
+        "description": "Allowed for three hours after the code was used.",
+        "operationId": "haJoinProgress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedProgress"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How the join goes on this node, signed with the join code (public: the code authenticates it)",
+        "tags": [
+          "system"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/leave": {
+      "post": {
+        "description": "The other node must be off (or have left too): two single nodes would both announce the service /32. The data stays; the HA controller stops, the identity and keys are removed and the network is rendered for a single node.",
+        "operationId": "leaveHA",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HALeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn this node back into a single node (dissolve the pair from here)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/ha/maintenance": {
+      "post": {
+        "description": "In maintenance mode neither node takes over on its own: use it while one node is upgraded.",
+        "operationId": "setHAMaintenance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HAMaintenanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAStatusView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Turn the pair's maintenance mode on or off",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/ha/pair": {
+      "post": {
+        "description": "Queues the pairing for the root helper: it keeps this node serving, makes it node a, prepares MariaDB for replication, starts the HA controller as active and sends the pair's secrets (sealed with the join code) to the new node, which joins as the standby and is seeded. Watch GET /ha/status (progress).",
+        "operationId": "startHAPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAPairResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add the second node: this node becomes node a of a pair",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/ha/pair/check": {
+      "post": {
+        "description": "Checks the addresses, the new node's proof of the join code (the code itself is never sent), its version and this node's OSPF view.",
+        "operationId": "checkHAPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Check"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Check a second node before adding it (changes nothing)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/ha/role": {
+      "get": {
+        "description": "Answers single, active, standby, promoting, demoting, fault or unknown, with the other node's management address.",
+        "operationId": "getHARole",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HARole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "This node's role (public: the web UI's standby gate reads it)",
+        "tags": [
+          "system"
+        ],
+        "x-public": true
+      }
+    },
+    "/ha/status": {
+      "get": {
+        "description": "A single node answers role single with the suggestions for adding a second node. The controller's status is current when fresh is true.",
+        "operationId": "getHA",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HAStatusView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The pair: this node's role, both nodes, the pair's routing view and the last pairing",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/ha/switchover": {
+      "post": {
+        "description": "Asks this node's controller to hand over: the active node stops serving, the standby takes the service /32 and the data (caught up first). Refused while the standby is not eligible (not seeded, not caught up, not attached to the upstream router) or the pair is in maintenance mode. The browser is cut off for a moment: sign in again on the other node if its session does not follow (the sessions are in the replicated database).",
+        "operationId": "switchHA",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchover"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Planned switchover: the standby becomes the active node (Make Active)",
+        "tags": [
+          "system"
         ],
         "x-permission": "cluster.control"
       }

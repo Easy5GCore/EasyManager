@@ -1,0 +1,7 @@
+# This node's own /32, announced into OSPF area 0.0.0.0 (always, by each node)
+[Match]
+Name=loop0
+
+[Network]
+ConfigureWithoutCarrier=yes
+Address=203.0.113.31/32

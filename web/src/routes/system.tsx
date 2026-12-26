@@ -6,6 +6,7 @@ import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { HATab } from "@/components/system/HATab";
 import { NetworkTab } from "@/components/system/NetworkTab";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
 import { AuditHistoryButton } from "@/components/history/AuditHistory";
@@ -368,7 +369,7 @@ export function SystemPage() {
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
         title="System"
-        description="The EasyManager host: its facts, its network, the GUI's certificate and the software versions."
+        description="The EasyManager host: its facts, its network, its high-availability pair, the GUI's certificate and the software versions."
         actions={
           <AuditHistoryButton
             title="System History"
@@ -386,6 +387,7 @@ export function SystemPage() {
           options={[
             { value: "host", label: "Host" },
             { value: "network", label: "Network" },
+            { value: "ha", label: "High Availability" },
             { value: "tls", label: "Certificate" },
             { value: "about", label: "About" },
           ]}
@@ -393,6 +395,7 @@ export function SystemPage() {
       </div>
       {tab === "host" && <HostTab />}
       {tab === "network" && <NetworkTab write={write} />}
+      {tab === "ha" && <HATab write={write} control={can("cluster.control")} />}
       {tab === "tls" && <TLSTab write={write} />}
       {tab === "about" && <AboutTab />}
     </Page>

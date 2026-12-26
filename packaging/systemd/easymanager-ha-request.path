@@ -1,0 +1,10 @@
+[Unit]
+Description=EasyManager high-availability request (written by the API)
+Documentation=https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/high-availability.md
+
+[Path]
+PathExists=/var/lib/easymanager/ha/request.json
+Unit=easymanager-ha-request.service
+
+[Install]
+WantedBy=multi-user.target
