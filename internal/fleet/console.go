@@ -80,6 +80,11 @@ func claimedLetter(pair *Pair, st *ownState) string {
 			return n.Letter
 		}
 	}
+	// A single node is the only node there is: its owner code named it, also
+	// when the cluster view does not carry its management address.
+	if len(pair.Nodes) == 1 && !pair.Paired {
+		return pair.Nodes[0].Letter
+	}
 	return ""
 }
 

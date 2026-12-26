@@ -148,3 +148,50 @@ func TestEpdgPathAllowed(t *testing.T) {
 		}
 	}
 }
+
+// A single-node cluster has one ePDG node: claimed, it is the whole ePDG, so
+// Owned and not Partly Owned. A pair with only one node claimed stays Partly.
+func TestSingleEpdgNodeIsOwned(t *testing.T) {
+	ctx := context.Background()
+	s, a, _ := epdgNodes(t)
+	if _, err := s.Own(ctx, OwnRequest{Product: "epdg", Node: "a", Code: a.code()}); err != nil {
+		t.Fatal(err)
+	}
+	of := func(pairs []Pair) Ownership {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, o := range s.ownershipsLocked(pairs) {
+			if o.Product == "epdg" {
+				return o
+			}
+		}
+		t.Fatal("no ePDG ownership")
+		return Ownership{}
+	}
+	single := []Pair{{Kind: "epdg", State: "ok", Paired: false, Nodes: []Node{{Letter: "a", Role: "single"}}}}
+	if o := of(single); o.State != OwnerStateOwned || o.Label != "Owned" || len(o.Nodes) != 1 || !o.Nodes[0].Owned || !o.RecordOK {
+		t.Fatalf("single ePDG node claimed: %+v", o)
+	}
+	pair := []Pair{{Kind: "epdg", State: "ok", Paired: true, Nodes: []Node{{Letter: "a"}, {Letter: "b"}}}}
+	if o := of(pair); o.State != OwnerStatePartly || len(o.Nodes) != 2 {
+		t.Fatalf("pair with one node claimed: %+v", o)
+	}
+	if o := of(nil); o.State != OwnerStatePartly {
+		t.Fatalf("pair not known yet: %+v", o)
+	}
+}
+
+// A single node is the node its owner code named, also when the cluster view
+// carries no management address for it: the console opens it.
+func TestClaimedLetterOfASingleNode(t *testing.T) {
+	st := &ownState{nodeURL: "https://192.0.2.50:8443"}
+	if got := claimedLetter(&Pair{Kind: "ims", Nodes: []Node{{Letter: "a"}}}, st); got != "a" {
+		t.Errorf("single node without an address: %q", got)
+	}
+	if got := claimedLetter(&Pair{Kind: "ims", Paired: true, Nodes: []Node{{Letter: "a"}, {Letter: "b", Management: "192.0.2.50"}}}, st); got != "b" {
+		t.Errorf("pair, matched by address: %q", got)
+	}
+	if got := claimedLetter(&Pair{Kind: "ims", Paired: true, Nodes: []Node{{Letter: "a"}, {Letter: "b"}}}, st); got != "" {
+		t.Errorf("pair without addresses guesses nothing: %q", got)
+	}
+}

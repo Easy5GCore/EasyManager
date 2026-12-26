@@ -327,7 +327,7 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 				o.State, o.Label = OwnerStateThroughCore, "Owned Through the Core"
 			}
 		case cluster.KindEPDG:
-			s.epdgOwnershipLocked(&o)
+			s.epdgOwnershipLocked(&o, epdgExpected(pairs))
 		default:
 			if st := s.owners[k]; st != nil {
 				c := st.claimed

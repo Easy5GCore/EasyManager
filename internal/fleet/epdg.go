@@ -14,16 +14,24 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/Easy5GCore/EasyManager/internal/cluster"
 )
 
 // ErrEpdgNodeNotOwned: an ePDG call names a node EasyManager has not claimed.
 var ErrEpdgNodeNotOwned = errors.New("EasyManager has not claimed this ePDG node: adopt it on the Adopt and Own page first")
 
 // epdgOwnershipLocked fills the ePDG's ownership from its two nodes' claims (s.mu is held).
-func (s *Service) epdgOwnershipLocked(o *Ownership) {
+//
+// expect is how many nodes the ePDG has (epdgExpected): one node, once
+// claimed, is the whole ePDG, so it reads Owned, not Partly Owned.
+func (s *Service) epdgOwnershipLocked(o *Ownership, expect int) {
 	n := 0
 	allOK := true
-	for _, l := range []string{"a", "b"} {
+	for i, l := range []string{"a", "b"} {
+		if i >= expect {
+			break
+		}
 		on := OwnedNode{Letter: l}
 		if st := s.owners[EpdgKey(l)]; st != nil {
 			n++
@@ -37,19 +45,31 @@ func (s *Service) epdgOwnershipLocked(o *Ownership) {
 		}
 		o.Nodes = append(o.Nodes, on)
 	}
-	switch n {
-	case 2:
+	switch {
+	case n >= expect:
 		o.State, o.Label, o.RecordOK = OwnerStateOwned, "Owned", allOK
 		for _, x := range o.Nodes {
 			if x.RecordError != "" {
 				o.RecordError = x.RecordError
 			}
 		}
-	case 1:
+	case n >= 1:
 		o.State, o.Label = OwnerStatePartly, "Partly Owned"
 	default:
 		o.State, o.Label = OwnerStateThroughCore, "Through Core"
 	}
+}
+
+// epdgExpected is how many ePDG nodes the cluster has: one for a single
+// node (the pair is not paired and lists one node), else two (also when the
+// ePDG is not known yet: a pair is claimed node by node).
+func epdgExpected(pairs []Pair) int {
+	for _, p := range pairs {
+		if p.Kind == cluster.KindEPDG && !p.Paired && len(p.Nodes) == 1 && p.State != "absent" {
+			return 1
+		}
+	}
+	return 2
 }
 
 // ownersOnly keeps the owner states whose key keep accepts.

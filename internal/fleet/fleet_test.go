@@ -476,3 +476,47 @@ func TestForget(t *testing.T) {
 	// It can be adopted again.
 	adopt(t, s, f)
 }
+
+// singleFixture is the single-node cluster: core, IMS, ePDG and EasyDNS one
+// node each (no pair), L3 on the transit, no second core node.
+func singleFixture() cluster.Model {
+	m := fixture("active")
+	for i := range m.Pairs {
+		p := &m.Pairs[i]
+		p.Paired, p.Active, p.State = false, "a", "ok"
+		p.Nodes = p.Nodes[:1]
+		p.Nodes[0].Role = "single"
+	}
+	return m
+}
+
+// A single-node cluster is adopted like any other: the core is the only core
+// node (no second endpoint to confirm), the four pairs are stored as one node
+// each in L3, and the view says so.
+func TestAdoptASingleNodeCluster(t *testing.T) {
+	s, _ := newService(t)
+	f := newFakeCore(t)
+	f.set(singleFixture(), 200)
+	res := adopt(t, s, f)
+	if res.Pairs != 4 || res.Nodes != 4 {
+		t.Fatalf("pairs %d, nodes %d", res.Pairs, res.Nodes)
+	}
+	v, err := s.View(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Cluster.Mode != ModeL3 {
+		t.Errorf("mode %q", v.Cluster.Mode)
+	}
+	if len(v.Core.Nodes) != 1 || v.Core.Waiting {
+		t.Errorf("one core node, nothing to confirm: %+v", v.Core)
+	}
+	for _, p := range v.Pairs {
+		if p.Paired || len(p.Nodes) != 1 || p.Nodes[0].Letter != "a" || p.Nodes[0].Role != "single" || p.Active != "a" {
+			t.Errorf("%s: %+v", p.Kind, p)
+		}
+	}
+	if v.Live.Model == nil || len(v.Live.Model.Pairs) != 4 {
+		t.Errorf("live model: %+v", v.Live.Model)
+	}
+}
