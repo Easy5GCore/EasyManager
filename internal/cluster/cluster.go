@@ -37,6 +37,21 @@ type Model struct {
 	// BGP is every BGP session of the core nodes with the other pairs'
 	// nodes (empty, never nil, once Normalized).
 	BGP []BGPSession `json:"bgp" required:"false" doc:"Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out)"`
+	// Manager is the cluster's EasyManager, as the core reports it (absent
+	// when none owns the core); passed through to the diagram.
+	Manager *Manager `json:"manager,omitempty" required:"false" doc:"The cluster's EasyManager, present while it owns the core (from its owner record and its last call): the diagram draws it as one node on the management and transit tubes"`
+}
+
+// Manager is the cluster's EasyManager as the core reports it.
+type Manager struct {
+	Name       string     `json:"name" doc:"EasyManager's display name"`
+	Version    string     `json:"version,omitempty" required:"false"`
+	Management string     `json:"management,omitempty" required:"false" doc:"Its management address"`
+	Transit    string     `json:"transit,omitempty" required:"false" doc:"Its transit address"`
+	Address    string     `json:"address,omitempty" required:"false" doc:"Its service /32"`
+	URL        string     `json:"url,omitempty" required:"false" doc:"Where to open EasyManager"`
+	Health     string     `json:"health" enum:"ok,failing,unknown" doc:"ok: the owner token was used in the last 2 minutes; unknown: longer ago; failing: more than 10 minutes ago"`
+	SeenAt     *time.Time `json:"seen_at" nullable:"true" doc:"When EasyManager last called with its owner token"`
 }
 
 // NormalizeBGP gives the sessions their empty form.

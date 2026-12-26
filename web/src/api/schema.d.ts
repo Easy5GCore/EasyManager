@@ -1268,6 +1268,29 @@ export interface components {
             /** @description The standby's data follows the active's */
             replication_ok?: boolean;
         };
+        ClusterManager: {
+            /** @description Its service /32 */
+            address?: string;
+            /**
+             * @description ok: the owner token was used in the last 2 minutes; unknown: longer ago; failing: more than 10 minutes ago
+             * @enum {string}
+             */
+            health: "ok" | "failing" | "unknown";
+            /** @description Its management address */
+            management?: string;
+            /** @description EasyManager's display name */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When EasyManager last called with its owner token
+             */
+            seen_at: string | null;
+            /** @description Its transit address */
+            transit?: string;
+            /** @description Where to open EasyManager */
+            url?: string;
+            version?: string;
+        };
         ClusterModel: {
             /**
              * Format: date-time
@@ -1276,6 +1299,8 @@ export interface components {
             at: string;
             /** @description Every BGP session of the core nodes with the other pairs' nodes (each core node with each node of a pair that takes the UE pools, loopback to loopback), as each core node's FRR reads it; empty when there are none (an older core leaves it out) */
             bgp?: components["schemas"]["ClusterBGPSession"][];
+            /** @description The cluster's EasyManager, present while it owns the core (from its owner record and its last call): the diagram draws it as one node on the management and transit tubes */
+            manager?: components["schemas"]["ClusterManager"];
             /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
             pairs: components["schemas"]["ClusterPair"][];
             /**
