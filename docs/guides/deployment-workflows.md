@@ -19,16 +19,28 @@ Everything is deployed and configured through APIs:
 | The packet core, EasyIMS, EasyDNS | Each product's own API (`https://<management>:8443/api/v1`, OpenAPI in each repository's `api/openapi.json`) |
 | The ePDG nodes | The kit's management API, `easycore-epdg-api` (HTTPS 8443 on the management address), once it is installed |
 
-The goal: once EasyManager runs, nothing on any node needs a shell. A few steps have no API yet. Each is marked
-**SSH: unavoidable today** below, with the reason, and is a gap to close:
+The goal: once EasyManager runs, nothing on any node needs a shell. A few steps have no product API yet. They run
+on the host **through the hypervisor's API**, with the QEMU guest agent (Proxmox `POST /nodes/{node}/qemu/{vmid}/agent/exec`,
+the skill's `proxmox.sh guest-exec`) or vSphere guest operations, which run a command in the VM as root without SSH.
+Each such step is marked **Guest agent** below; it is a gap in the product APIs to close.
 
-| Step | Why there is no API path today |
-|---|---|
-| The first boot of each VM: run the product's installer (`install.sh`) | No product runs yet. Proxmox's built-in cloud-init sets the user, the SSH key and the address but runs no commands, and the Ubuntu cloud image has no guest agent. Once `qemu-guest-agent` is installed, the Proxmox API (`POST /nodes/{node}/qemu/{vmid}/agent/exec`) can run commands in the guest instead of SSH. |
-| Upgrading the core, EasyIMS, EasyDNS or EasyManager (rerun `install.sh` from the new release) | No product has an upgrade API yet; EasyManager's rolling upgrades are a later phase. The ePDG has one (`POST /api/v1/upgrade` on its management API). |
-| The ePDG deploy kit's first install and its pairing (`network.sh`, `install.sh`, `pair.sh keys`, `controller`, `render`, `init`) | The kit is scripts run as root; `easycore-epdg-api` is installed by `install.sh` itself, and it has no pairing call yet. The pair key travels from node A to node B over SSH. |
-| The ePDG's switchover key for the core (`easycore-ha switchover-key` on an ePDG node) | No API returns it: it is read on the node. The hypervisor's guest agent can run it instead of SSH. |
-| An ePDG node's owner code (`easycore-epdg-api owner-code`) | By design it is made on the node itself (as root, or `POST /api/v1/owner/code` from localhost). Where the guest agent runs, the hypervisor API runs it (Proxmox `agent/exec`, vSphere guest operations) without SSH. |
+| Step | Why there is no product API today | Path today |
+|---|---|---|
+| Each product's first install (`install.sh`) | No product runs yet | Guest agent: the VM downloads the tarball over HTTPS from a place it can reach (a release asset, or the operator's machine serving its `make dist` output on the management network), checks its SHA-256, runs `install.sh` |
+| Upgrading the core, EasyIMS, EasyDNS or EasyManager (`install.sh` of the new build) | No upgrade API yet; EasyManager's rolling upgrades are a later phase. The ePDG has one (`POST /api/v1/upgrade` on its management API). | Guest agent, as for the first install |
+| The ePDG kit's first install and pairing (`network.sh`, `install.sh`, `pair.sh keys`, `controller`, `render`, `init`) | `easycore-epdg-api` is installed by the kit's `install.sh` and has no pairing call yet | Guest agent; node A's pair key is read with its output saved to a mode-600 file and given to node B as standard input, never shown |
+| The ePDG's switchover key for the core (`easycore-ha switchover-key`) | No API returns it | Guest agent, output to a mode-600 file |
+| An ePDG node's owner code (`easycore-epdg-api owner-code`) | By design it is made on the node only (as root, or `POST /api/v1/owner/code` from the node itself) | Guest agent, output to a mode-600 file |
+
+**SSH: unavoidable today** is left for two cases:
+
+- **Installing the guest agent itself on Proxmox.** Proxmox's built-in cloud-init sets the user, the SSH key and the
+  address but installs no package, and the Ubuntu cloud image has no `qemu-guest-agent`. One SSH command at first boot
+  installs it; everything after that goes through the API. The API-only alternative, a NoCloud seed ISO uploaded
+  through the Proxmox storage API (`POST /nodes/{node}/storage/{storage}/upload`, content `iso`) that installs the agent,
+  is not in the skill's scripts yet. On VMware, guest operations use `open-vm-tools`, which the cloud-init user data
+  in `guestinfo` can install.
+- **Bare metal or a hypervisor without an API**: there is no guest agent, so the steps above run over SSH.
 
 ## The setups at a glance
 
@@ -89,13 +101,15 @@ through its signed switchover call.
 | Service /24s | core `10.10.51.0/24`, EasyIMS `10.10.50.0/24`, ePDG `10.10.52.0/24`, EasyDNS `10.10.57.0/24`, EasyManager `10.10.59.0/24` |
 | Node B /24s | core `10.10.53.0/24`, EasyIMS `10.10.54.0/24`, ePDG `10.10.55.0/24`, EasyDNS `10.10.58.0/24` |
 | UE pools | `10.45.0.0/24` internet, `10.46.0.0/24` ims, `10.47.0.0/24` xcap (never in OSPF) |
-| BGP AS numbers | core 64512, EasyIMS 64513 |
+| BGP AS numbers | core 65030, EasyIMS 65010, EasyDNS 65020 (the products' defaults; any private AS works) |
 
 ### 1. The VMs (hypervisor API)
 
 Create every VM through the hypervisor's API, EasyManager's first: Proxmox `POST /nodes/{node}/qemu` with an Ubuntu
 26.04 cloud image and cloud-init (user, SSH key, static management address), a second NIC on the transit VLAN; or
-the vSphere API (an OVA import with cloud-init in `guestinfo`). Put node A and node B of a pair on different
+the vSphere API (an OVA import with cloud-init in `guestinfo`). Enable the guest agent (`agent=1` on Proxmox) and,
+at first boot, install `qemu-guest-agent` in each VM (**SSH: unavoidable today** on Proxmox, one command; see
+[the rule](#the-rule-api-first-ssh-only-where-no-api-exists)). Put node A and node B of a pair on different
 hypervisor hosts when you have more than one.
 
 | VM | vCPU | RAM | Disk |
@@ -110,7 +124,7 @@ hypervisor hosts when you have more than one.
 
 ### 2. EasyManager first
 
-1. **Install** with its own L3 network (**SSH: unavoidable today**, the first boot):
+1. **Install** with its own L3 network (**Guest agent**: no API before the install):
    `sudo ./install.sh --yes --l3 --transit-if ens19 --transit 192.0.2.51/24 --gateway 192.0.2.1 --service 10.10.59.30/32`.
    It prints the web address and the one-time setup token.
 2. **First administrator and a token**: `POST /api/v1/setup/admin {setup_token, username, password}`, sign in,
@@ -133,7 +147,7 @@ re-sends the record.
 
 ### 3. The core pair
 
-On each node: install (**SSH: unavoidable today**, the first boot), `sudo ./install.sh --yes --listen <management>`,
+On each node: install (**Guest agent**), `sudo ./install.sh --yes --listen <management>`,
 then the first administrator (`POST /api/v1/setup/admin`) and an API token. On node A, through its API:
 
 1. SUCI keys first when the SIMs exist already (`POST /api/v1/core/suci/keys/import`).
@@ -146,7 +160,7 @@ then the first administrator (`POST /api/v1/setup/admin`) and an API token. On n
 
 ### 4. The EasyDNS pair (through the core)
 
-Install both EasyDNS nodes (**SSH: unavoidable today**, the first boot), the first administrator on each, an owner
+Install both EasyDNS nodes (**Guest agent**), the first administrator on each, an owner
 code on each (`POST /api/v1/owner/code` on EasyDNS). Then one call on the core does the rest:
 `POST /api/v1/easydns/adopt {"codes":{"a":"<code A>","b":"<code B>"},"addresses":{...}}` (the L3 addresses; left out
 or partial, the job reads what it can and waits for `POST /api/v1/easydns/retry` with the rest). The core claims both servers, gives them their
@@ -159,7 +173,7 @@ EasyManager takes EasyDNS over from the core in step 10.
 
 ### 5. The EasyIMS pair
 
-Install both nodes (**SSH: unavoidable today**, the first boot). On node A, through its API: the network model
+Install both nodes (**Guest agent**). On node A, through its API: the network model
 (transit, the service /32s, the BGP loopback, OSPF, BGP to both core loopbacks), the IMS site
 (`PUT /api/v1/ims/site`, `POST /api/v1/ims/deploy`), the packet-core profile and Wi-Fi settings; pair node B
 (`/api/v1/ha/pairing/*`, as for the core). On the core, the EasyIMS BGP neighbours (four sessions, loopback to
@@ -169,9 +183,9 @@ on EasyIMS).
 ### 6. The ePDG pair
 
 The deploy kit of [EasyCore-ePDG](https://github.com/Easy5GCore/EasyCore-ePDG/blob/main/deploy/README.md) builds the
-whole host. **SSH: unavoidable today** for its first install and the pairing: on each node `/etc/epdg/site.env`, then
+whole host. Its first install and the pairing run through the **Guest agent** (no API yet): on each node `/etc/epdg/site.env`, then
 `deploy/network.sh --ha`, `deploy/install.sh --ha` (which also installs `easycore-epdg-api`), `deploy/pair.sh keys`
-(node B gets node A's pair key over SSH), `controller`, `render`, `init`, and `systemctl enable --now easycore-ha` on
+(node B gets node A's pair key as standard input, never shown), `controller`, `render`, `init`, and `systemctl enable --now easycore-ha` on
 A, then B. From here on the node is managed through `easycore-epdg-api`: its settings (the ePDG, the AAA and the
 site file: `PUT /api/v1/settings/{kind}`, then `POST /api/v1/settings/apply` and `/confirm`), services, logs,
 backups, certificates, upgrades and switchover.
@@ -179,7 +193,7 @@ backups, certificates, upgrades and switchover.
 ### 7. Links
 
 - Give the core the ePDG's switchover key once (`PUT /api/v1/ha/cluster/epdg/switchover-key`; the key comes from
-  `easycore-ha switchover-key` on an ePDG node: through the guest agent API, otherwise **SSH: unavoidable today**). Keep it even with EasyManager: Make Active for the ePDG from the
+  `easycore-ha switchover-key` on an ePDG node, through the **Guest agent**). Keep it even with EasyManager: Make Active for the ePDG from the
   core's, EasyIMS's and EasyDNS's diagrams goes through the core.
 - The core's VoWiFi settings (in the core plan): the AAA peers, the ePDG address, the ePDG's DNS names.
 
@@ -212,9 +226,10 @@ All through EasyManager's API (base `https://<EasyManager>:8443/api/v1`) and the
    EasyManager) returns the EasyDNS node's fingerprint; check it, then
    `POST /cluster/own {"product":"dns","fingerprint":"..."}`. The core becomes EasyDNS's delegate.
 5. **The ePDG, node by node.** On each node, the owner code (`easycore-epdg-api owner-code` as root: through the
-   hypervisor's guest agent API, otherwise **SSH: unavoidable today**), then
+   **Guest agent**), then
    `POST /cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}` and the same for node B.
-6. **Check** `GET /cluster`: `ownership[]` is `owned` for `core`, `ims`, `dns` and `epdg`, and `live.ok` is true.
+6. **Check** `GET /cluster`: `ownership[]` is `owned` for `core`, `ims`, `dns` and `epdg`, and `live.ok` is true
+   (the skill's `verify.sh --manager` checks both).
    Every product's HA diagram now draws EasyManager.
 
 Why the hand-over comes last: an owned product refuses configuration writes from its own administrators and tokens
@@ -231,7 +246,7 @@ and the cluster never depends on EasyManager to run.
 | The ePDG's settings, services, logs, backups, certificates, upgrade | `/api/v1/epdg/a/...` and `/api/v1/epdg/b/...` (the node API path) (reads need `cluster.read`, writes `cluster.control`) |
 | EasyManager's own network and pair | `/api/v1/system/network`, `/api/v1/ha/*` |
 | The core's, EasyIMS's and EasyDNS's own pages | The single console: each product's pages inside EasyManager ([The single console](console.md)) |
-| Product upgrades | One node at a time, standby first, then Make Active: rerun the new release's `install.sh` (**SSH: unavoidable today**); the ePDG through `POST /api/v1/epdg/a/api/v1/upgrade` (and `b`), active node first |
+| Product upgrades | One node at a time, standby first, then Make Active: rerun the new build's `install.sh` (**Guest agent**); the ePDG through `POST /api/v1/epdg/a/api/v1/upgrade` (and `b`), active node first |
 | Backups | Each product's own full backup (`POST /api/v1/backups/full`); the ePDG's through its API. A unified cluster backup in EasyManager is being built. |
 
 ## The single-node managed cluster (L3)
@@ -242,13 +257,13 @@ and the same order as the HA cluster, without failover. The address plan is the 
 
 | Step | What changes from the HA cluster |
 |---|---|
-| 0. Plan | One service /24 per product; no node B /24s. `plan.py --mode single --manager`. |
+| 0. Plan | One service /24 per product; no node B /24s. `plan.py --mode single --manager-net 10.10.59.0/24`. |
 | 1. VMs | Five VMs, no `-B` |
 | 2. EasyManager | The same: installed first with `--l3`, first administrator, token. No second node. |
 | 3. The core | The core plan and the BGP loopback; no pairing step. Its cluster view lists the core as a **Single Host**. |
 | 4. EasyDNS | One EasyDNS: one owner code, `POST /api/v1/easydns/adopt {"codes":{"a":"<code>"}}` (a single core takes one code), then the handover |
 | 5. EasyIMS | No pairing step. One eBGP session per peer: core to EasyIMS, core to EasyDNS. |
-| 6. The ePDG | The kit without `--ha`: `deploy/network.sh`, `deploy/install.sh` (it starts `easycore-epdg.service` and installs `easycore-epdg-api`); no `pair.sh`, no EasyCore-HA controller (**SSH: unavoidable today**, as for the pair) |
+| 6. The ePDG | The kit without `--ha`: `deploy/network.sh`, `deploy/install.sh` (it starts `easycore-epdg.service` and installs `easycore-epdg-api`); no `pair.sh`, no EasyCore-HA controller (**Guest agent**, as for the pair) |
 | 7. Links | No ePDG switchover key (there is nothing to switch) |
 | 8, 9 | The same; no Make Active test |
 | 10. Hand-over | The same calls: adopt, own the core, own EasyIMS, transfer EasyDNS, own the ePDG's only node (`"node":"a"`). Every ownership row reads **Owned**. |
@@ -309,7 +324,7 @@ the claims.
 
 | Option | Verdict |
 |---|---|
-| **A. The skill deploys EasyManager first, then the cluster through each product's API, then hands the cluster to EasyManager (steps 0 to 11)** | **Recommended today.** Every step is an existing API call except the few marked SSH steps. EasyManager is up first, as the owner wants, and ends up owning everything. |
+| **A. The skill deploys EasyManager first, then the cluster through each product's API, then hands the cluster to EasyManager (steps 0 to 11)** | **Recommended today.** Every step is an existing API call: the products', EasyManager's, or the hypervisor's (the guest agent, for the steps no product API covers yet). SSH only installs the guest agent on Proxmox. EasyManager is up first, as the owner wants, and ends up owning everything. |
 | B. EasyManager first, and each product claimed as soon as it exists | Not today: owned products refuse configuration writes from everyone but EasyManager, and EasyManager has no token API that forwards calls to the core, EasyIMS or EasyDNS, so the deployment would run through browser sessions. |
 | C. The skill creates only EasyManager and calls EasyManager's deploy API; EasyManager creates the VMs, installs, configures and owns the cluster | **The target (P4, not built yet).** EasyManager becomes the single implementation of the workflow, and the skill stays a thin client of one API. |
 | D. No EasyManager: the skill drives each product, the core is the hub | Supported, for sites that do not want a manager VM. |
