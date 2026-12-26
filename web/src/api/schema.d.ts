@@ -476,10 +476,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Take ownership of the packet core or EasyIMS with its owner code
-         * @description Needs the cluster adopted first. The owner code (from the product's Administration > Owner page) carries the node's address and certificate fingerprint: EasyManager connects pinned to it and runs the claim (ownerclaim: two round trips, the token comes back sealed). It stores the owner token encrypted and never logs it, sends its record to the product (PUT /api/v1/owner: name, version, web URL, its API URL with its certificate pin, caller addresses), and from then on uses the owner token for that product. For the core it also deletes the adoption token once the owner token reads the cluster. A claim is not undone when a later step fails: the response then carries record_error and the poller sends the record again. Runs as the job cluster.own.
+         * Take ownership of the packet core, EasyIMS or EasyDNS with its owner code
+         * @description Needs the cluster adopted first. The owner code (from the product's Administration > Owner page) carries the node's address and certificate fingerprint: EasyManager connects pinned to it and runs the claim (ownerclaim: two round trips, the token comes back sealed). It stores the owner token encrypted and never logs it, sends its record to the product (PUT /api/v1/owner: name, version, web URL, its API URL with its certificate pin, caller addresses), and from then on uses the owner token for that product. For the core it also deletes the adoption token once the owner token reads the cluster. A claim is not undone when a later step fails: the response then carries record_error and the poller sends the record again. Runs as the job cluster.own. EasyDNS: with a local owner code like the others, or without a code after POST /cluster/own/dns/transfer, naming the fingerprint the operator confirmed; EasyDNS then makes EasyManager its owner and the core a delegate (the DNS plan only).
          */
         post: operations["ownProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/own/dns/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the core for EasyDNS's transfer code, so EasyManager can own EasyDNS itself
+         * @description EasyManager owns every subsystem directly; the core owns EasyDNS until this is done. Needs the core owned. EasyManager calls the core's POST /api/v1/owner/dns/transfer with the core's owner token; the core asks EasyDNS (with the owner token it holds) for a one-use code valid one hour. The code stays in EasyManager's memory and is never returned: this returns the certificate fingerprint the EasyDNS node presents, its address and when the code expires. Check the fingerprint against the node, then claim with POST /cluster/own (product dns, no code, that fingerprint): EasyManager pins it, claims EasyDNS directly, and EasyDNS makes EasyManager the owner and the core a delegate (the DNS plan, the appliances and telecom DNS). If EasyDNS has no owner, make a local owner code on it instead and skip this. 409 cluster.owned when EasyManager owns EasyDNS already. Audited as cluster.own_dns_transfer.
+         */
+        post: operations["transferDNS"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1794,6 +1814,31 @@ export interface components {
              */
             url: string;
         };
+        FleetDNSTransfer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetDNSTransfer.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The management address and port the code names
+             * @example 192.0.2.53:8443
+             */
+            address: string;
+            /**
+             * Format: date-time
+             * @description The code expires then (one hour after the core asked); ask again after that
+             */
+            expires_at: string;
+            /** @description The EasyDNS node's HTTPS certificate fingerprint (SHA-256, colon-hex uppercase): check it against the node, then confirm it when you take ownership */
+            fingerprint: string;
+            /**
+             * @description The EasyDNS node that made the code (the pair's active node)
+             * @enum {string}
+             */
+            node: "a" | "b";
+        };
         FleetLive: {
             /** @description Why the last read failed */
             error?: string;
@@ -2484,18 +2529,20 @@ export interface components {
              * @example /api/v1/schemas/OwnRequest.json
              */
             readonly $schema?: string;
-            /** @description The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration > Owner page (the ePDG: run easycore-epdg-api owner-code as root on the node; eepdg-owner1:...). It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires */
-            code: string;
+            /** @description The product's owner code (eo5gs-owner1:..., eims-owner1:..., edns-owner1:... or, for an ePDG node, eepdg-owner1:... from easycore-epdg-api owner-code as root on the node), shown on its Administration > Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires. Required for core, ims and epdg. EasyDNS only: leave it out to claim with the transfer code the core made (POST /cluster/own/dns/transfer), and give fingerprint */
+            code?: string;
+            /** @description EasyDNS without a code: the certificate fingerprint POST /cluster/own/dns/transfer showed, as the operator confirmed it (SHA-256, 64 hex digits, colons allowed). EasyManager claims only if it is the one the node presents */
+            fingerprint?: string;
             /**
              * @description The ePDG node the code belongs to (a or b); only for product epdg
              * @enum {string}
              */
             node?: "" | "a" | "b";
             /**
-             * @description The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core), ims (EasyIMS, covers the IMS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)
+             * @description The product to own: core (EasyOpen5GS, covers the core pair), ims (EasyIMS, covers the IMS pair), dns (EasyDNS, covers the EasyDNS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)
              * @enum {string}
              */
-            product: "core" | "ims" | "epdg";
+            product: "core" | "ims" | "dns" | "epdg";
         };
         OwnResult: {
             /**
@@ -2692,7 +2739,7 @@ export interface components {
             /** @description The product also accepted an owner-initiated release and is standalone again. False: release is a local-admin action, press Release on the product's Administration > Owner page */
             on_node: boolean;
             /** @enum {string} */
-            product: "core" | "ims" | "epdg-a" | "epdg-b";
+            product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
         };
         RenamePasskeyInputBody: {
             /**
@@ -4105,13 +4152,42 @@ export interface operations {
             };
         };
     };
+    transferDNS: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetDNSTransfer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     releaseProduct: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
-                product: "core" | "ims" | "epdg-a" | "epdg-b";
+                /** @description core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
+                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
             };
             cookie?: never;
         };
@@ -4142,8 +4218,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
-                product: "core" | "ims" | "epdg-a" | "epdg-b";
+                /** @description core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
+                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
             };
             cookie?: never;
         };

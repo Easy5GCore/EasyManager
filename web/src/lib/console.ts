@@ -200,10 +200,10 @@ export function pageTitle(productTitle: string, pageTitle: string): string {
   return t ? `${t} - ${productTitle} - EasyManager` : `${productTitle} - EasyManager`;
 }
 
-/** ownedFor: whether EasyManager may open a product (DNS goes through the core). */
+/** ownedFor: whether EasyManager may open a product (EasyDNS: its own owner token, else the core's relay). */
 export function ownedFor(ownership: { product: string; state: string }[] | null | undefined, key: ProductKey): boolean {
-  const need = key === "dns" ? "core" : key;
-  return (ownership ?? []).some((o) => o.product === need && o.state === "owned");
+  const need = key === "dns" ? ["dns", "core"] : [key];
+  return (ownership ?? []).some((o) => need.includes(o.product) && o.state === "owned");
 }
 
 /** mappedRole is the product role an EasyManager user's roles map to (the server's rule: admin, operator, else viewer). */
@@ -248,12 +248,13 @@ export function subsystemEntries(ownership: { product: string; state: string }[]
   const epdg = (ownership ?? []).find((o) => o.product === "epdg");
   const epdgChip: SubsystemEntry["chip"] =
     epdg?.state === "owned" ? { text: "Owned", tone: "ok" } : epdg?.state === "partly_owned" ? { text: "Partly Owned", tone: "warn" } : { text: "Through Core", tone: "info" };
-  const owned = (k: "core" | "ims") => (ownership ?? []).some((o) => o.product === k && o.state === "owned");
+  const owned = (k: "core" | "ims" | "dns") => (ownership ?? []).some((o) => o.product === k && o.state === "owned");
   const chip = (ok: boolean): SubsystemEntry["chip"] => (ok ? { text: "Owned", tone: "ok" } : { text: "Not Owned", tone: "neutral" });
   return [
     { key: "core", title: "Packet Core", to: "/c/core", chip: chip(owned("core")) },
     { key: "ims", title: "IMS", to: "/c/ims", chip: chip(owned("ims")) },
-    { key: "dns", title: "DNS", to: "/c/dns", chip: chip(owned("core")) },
+    // EasyDNS: Owned once EasyManager claimed it; until then the core's relay opens it.
+    { key: "dns", title: "DNS", to: "/c/dns", chip: owned("dns") ? chip(true) : owned("core") ? { text: "Through Core", tone: "info" } : chip(false) },
     { key: "epdg", title: "ePDG", to: "/c/epdg", chip: epdgChip },
   ];
 }

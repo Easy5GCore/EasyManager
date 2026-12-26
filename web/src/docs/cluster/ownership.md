@@ -1,6 +1,6 @@
 ---
 title: Take ownership
-summary: Claiming the packet core, EasyIMS and the ePDG nodes with their owner codes, what EasyManager stores and sends, the Open buttons, rotating the token and releasing a product.
+summary: Claiming the packet core, EasyIMS, EasyDNS and the ePDG nodes with their owner codes, what EasyManager stores and sends, the Open buttons, rotating the token and releasing a product.
 order: 4
 routes: [/adopt]
 tags: [own, ownership, owner code, owner token, claim, release, rotate, SSO, open, managed by EasyManager, EasyDNS, ePDG, caller addresses, cluster.write]
@@ -25,7 +25,7 @@ Adopting a cluster only watches it. **Taking ownership** makes EasyManager the o
 The claim runs as the job **Take ownership**. The core's code covers the core pair (the record is shared by both nodes), EasyIMS's covers the IMS pair.
 
 > [!NOTE]
-> **EasyDNS** stays owned by the core: it shows as **Owned Through the Core**. The **ePDG** takes a code per node (see below); until you claim it, it shows **Through Core** and Make Active goes through the core's switchover key.
+> **EasyDNS** shows as **Owned Through the Core** until you take it over. On **Adopt and Own**, the EasyDNS card has **Ask the Core for a Transfer**: the core asks EasyDNS for a one-use code, EasyManager shows the certificate fingerprint EasyDNS presents, and **This Is the Node: Pin It and Take Ownership** claims EasyDNS directly. EasyDNS then shows **Owned**, makes EasyManager its owner and the core a delegate that keeps only the DNS plan (zones, records, the appliances and telecom DNS); EasyDNS's network, high availability and upgrades are managed here. If EasyDNS has no owner, paste an owner code from its Integrations, Owner page instead. The **ePDG** takes a code per node (see below); until you claim it, it shows **Through Core** and Make Active goes through the core's switchover key.
 
 ## EasyManager's address
 

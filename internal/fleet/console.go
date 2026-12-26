@@ -106,10 +106,7 @@ func (s *Service) ConsoleTarget(ctx context.Context, seg string) (*ConsoleTarget
 	if c == nil {
 		return nil, ErrNotAdopted
 	}
-	needs := product
-	if product == cluster.KindDNS {
-		needs = cluster.KindCore
-	}
+	needs := s.consoleOwner(product)
 	s.mu.Lock()
 	st := s.owners[needs]
 	s.mu.Unlock()
@@ -134,7 +131,13 @@ func (s *Service) ConsoleTarget(ctx context.Context, seg string) (*ConsoleTarget
 		}
 	}
 	s.fillTarget(t, pair, st)
-	if !t.Known && product != cluster.KindDNS {
+	if !t.Known && needs == cluster.KindDNS {
+		// EasyDNS lists no nodes: the core that claimed them names them.
+		if err := s.learnDNSNodes(ctx); err != nil {
+			return nil, err
+		}
+		s.fillTarget(t, pair, st)
+	} else if !t.Known && product != cluster.KindDNS {
 		// A node EasyManager does not know yet: the owned product names both
 		// of its pair's nodes (GET /owner/nodes).
 		if err := s.refreshPeers(ctx, st); err != nil {
@@ -162,7 +165,26 @@ func (s *Service) fillTarget(t *ConsoleTarget, pair *Pair, st *ownState) {
 		if claimedLetter(pair, st) == letter {
 			t.Base, t.Pin, t.Known = st.nodeURL, st.nodePin, true
 		}
+	case product == cluster.KindDNS && st.product == cluster.KindDNS:
+		// EasyManager owns EasyDNS: the claimed node, or one the core named.
+		if claimedLetter(pair, st) == letter {
+			t.Base, t.Pin, t.Known = st.nodeURL, st.nodePin, true
+		}
 	}
+}
+
+// consoleOwner is the product whose owner token opens a console product:
+// EasyDNS's own once EasyManager owns it, else the core's (the relay).
+func (s *Service) consoleOwner(product string) string {
+	if product != cluster.KindDNS {
+		return product
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.owners[cluster.KindDNS] != nil {
+		return cluster.KindDNS
+	}
+	return cluster.KindCore
 }
 
 // ConsoleForget drops what was learned about a node (its certificate
@@ -314,8 +336,9 @@ func hostOf(raw string) string {
 }
 
 // ConsoleSignIn signs the user in to the target node: its own owner SSO,
-// called directly on the node over its pinned certificate (EasyDNS: the
-// core's relay, which also names the DNS node and its fingerprint).
+// called directly on the node over its pinned certificate. EasyDNS the same
+// once EasyManager owns it; before that, the core's relay, which also names
+// the DNS node and its fingerprint.
 func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u ConsoleUser, returnTo string) (*ConsoleTicket, error) {
 	rt, err := SafeReturnTo(returnTo)
 	if err != nil {
@@ -324,10 +347,7 @@ func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u Console
 	if u.Name == "" {
 		return nil, &InputError{"the signed-in user is required"}
 	}
-	needs := t.Product
-	if t.Product == cluster.KindDNS {
-		needs = cluster.KindCore
-	}
+	needs := s.consoleOwner(t.Product)
 	s.mu.Lock()
 	st := s.owners[needs]
 	s.mu.Unlock()
@@ -337,7 +357,8 @@ func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u Console
 	body := map[string]string{"user": u.Name, "display_name": u.DisplayName, "role": ProductRole(u.Roles), "return_to": rt}
 	var r ssoRelay
 	base, pin := t.Base, t.Pin
-	if t.Product == cluster.KindDNS {
+	if t.Product == cluster.KindDNS && needs == cluster.KindCore {
+		// Not claimed by EasyManager yet: the core relays EasyDNS's own SSO.
 		body["node"] = t.Node
 		if err := s.issuerCall(ctx, st, PathDNSSSO, body, &r); err != nil {
 			return nil, err
@@ -380,6 +401,11 @@ func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u Console
 
 // issuerCall runs the core's DNS relay on the core's nodes, the active one first.
 func (s *Service) issuerCall(ctx context.Context, st *ownState, path string, body, out any) error {
+	return s.coreCall(ctx, st, http.MethodPost, path, body, out)
+}
+
+// coreCall calls the core with its owner token on its nodes, the active one first.
+func (s *Service) coreCall(ctx context.Context, st *ownState, method, path string, body, out any) error {
 	s.mu.Lock()
 	tok := st.token
 	var eps []endpoint
@@ -404,7 +430,7 @@ func (s *Service) issuerCall(ctx context.Context, st *ownState, path string, bod
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
-		err = cl.do(cctx, http.MethodPost, path, body, out, 1<<20, "the owner token")
+		err = cl.do(cctx, method, path, body, out, 1<<20, "the owner token")
 		cancel()
 		if err == nil {
 			return nil

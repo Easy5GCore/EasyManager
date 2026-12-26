@@ -131,6 +131,7 @@ func TestClusterOwnOperations(t *testing.T) {
 	}
 	for _, want := range []struct{ path, method, id, perm string }{
 		{"/cluster/own", "post", "ownProduct", "cluster.write"},
+		{"/cluster/own/dns/transfer", "post", "transferDNS", "cluster.write"},
 		{"/cluster/own/{product}/rotate", "post", "rotateOwnerToken", "cluster.write"},
 		{"/cluster/own/{product}", "delete", "releaseProduct", "cluster.write"},
 		{"/cluster/open", "post", "openProduct", ""},

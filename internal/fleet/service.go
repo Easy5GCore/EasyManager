@@ -80,6 +80,9 @@ type Service struct {
 	owners map[string]*ownState
 	// learned are node addresses and pins a product vouched for (console).
 	learned map[string]learnedNode
+	// dnsPending is the EasyDNS transfer code the core made, until it is
+	// claimed with or expires (memory only).
+	dnsPending *pendingTransfer
 	// peerNotes are pin mismatches shown on the Cluster page.
 	peerNotes map[string]string
 	// reading is the URL of the core node reads and switchovers go to

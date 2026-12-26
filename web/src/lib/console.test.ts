@@ -117,7 +117,9 @@ test("titles, ownership and roles", () => {
   assert.equal(pageTitle("IMS", ""), "IMS - EasyManager");
   const own = [{ product: "core", state: "owned" }, { product: "ims", state: "not_owned" }];
   assert.ok(ownedFor(own, "core"));
-  assert.ok(ownedFor(own, "dns"), "EasyDNS is opened through the core");
+  assert.ok(ownedFor(own, "dns"), "EasyDNS is opened through the core until EasyManager owns it");
+  assert.ok(ownedFor([{ product: "dns", state: "owned" }], "dns"), "EasyDNS is opened with its own owner token");
+  assert.ok(!ownedFor([{ product: "dns", state: "through_core" }], "dns"));
   assert.ok(!ownedFor(own, "ims"));
   assert.ok(!ownedFor(undefined, "core"));
   assert.equal(mappedRole(["viewer", "operator"]), "operator");
@@ -156,12 +158,14 @@ test("the sidebar lists one entry per subsystem, with its ownership", () => {
   assert.deepEqual(e.map((x) => [x.title, x.to, x.chip.text]), [
     ["Packet Core", "/c/core", "Owned"],
     ["IMS", "/c/ims", "Not Owned"],
-    ["DNS", "/c/dns", "Owned"],
+    ["DNS", "/c/dns", "Through Core"],
     ["ePDG", "/c/epdg", "Through Core"],
   ]);
   assert.equal(e[0].chip.tone, "ok");
   assert.equal(e[1].chip.tone, "neutral");
   assert.equal(subsystemEntries(undefined)[2].chip.text, "Not Owned");
+  // Taken over from the core: EasyManager owns EasyDNS itself.
+  assert.equal(subsystemEntries([{ product: "core", state: "owned" }, { product: "dns", state: "owned" }])[2].chip.text, "Owned");
 });
 
 test("the ePDG entry says Owned, Partly Owned or Through Core", () => {

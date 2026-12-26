@@ -48,12 +48,13 @@ export function AdoptPage() {
             <p className="mt-1 text-[13px] text-fg-muted">
               Optional. Without it EasyManager only watches and switches pairs. On each product open Administration, Owner, make an owner code and paste it
               here. The code carries the product's address and certificate fingerprint, so EasyManager connects pinned to it. The core's code covers the core
-              pair; EasyIMS's covers the IMS pair; each ePDG node has its own code.
+              pair; EasyIMS's covers the IMS pair; EasyDNS's covers the DNS pair (or take it over from the core); each ePDG node has its own code.
             </p>
           </div>
           <OwnCard v={v} kind="core" canWrite={access.write} />
           <OwnCard v={v} kind="ims" canWrite={access.write} />
           <EpdgOwnCard v={v} canWrite={access.write} />
+          <OwnCard v={v} kind="dns" canWrite={access.write} />
           <ThroughCoreNote v={v} />
         </div>
       )}
