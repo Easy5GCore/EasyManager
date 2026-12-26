@@ -141,6 +141,13 @@ func New(o Options) *Service {
 
 // Load reads the adopted cluster and its token (at start).
 func (s *Service) Load(ctx context.Context) error {
+	if s.o.DB != nil {
+		if b, err := NewPinBook(ctx, SQLPinStore{DB: s.o.DB}); err != nil {
+			s.o.Log.Warn("pins: the pin book could not be read; pins hold the certificate fingerprint only", "err", err)
+		} else {
+			SetPinBook(b)
+		}
+	}
 	if err := s.loadOwnersAndTokens(ctx); err != nil {
 		return err
 	}

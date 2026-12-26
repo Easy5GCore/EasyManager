@@ -67,6 +67,83 @@
         ],
         "type": "object"
       },
+      "ActivateInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ActivateInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "force": {
+            "description": "Switch although the owner has not acknowledged the staged key: it stops trusting this node until it pins it again",
+            "type": "boolean"
+          },
+          "spki": {
+            "description": "The staged key's SPKI (next_spki): a guard against activating another stage than the one the owner acknowledged",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spki"
+        ],
+        "type": "object"
+      },
+      "ActivateOut": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ActivateOut.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ca": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/CertInfo"
+          },
+          "staged": {
+            "$ref": "#/components/schemas/Staged",
+            "description": "A staged certificate: its key is announced as next_spki and served only after POST /system/tls/activate"
+          },
+          "suggested_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suggested_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "Who was left without the new pin (a forced switch)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "warnings",
+          "certificate",
+          "ca",
+          "suggested_names",
+          "suggested_ips"
+        ],
+        "type": "object"
+      },
       "AddPasskeyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -341,6 +418,14 @@
           "issuer": {
             "type": "string"
           },
+          "next_fingerprint": {
+            "description": "SHA-256 of the staged leaf certificate",
+            "type": "string"
+          },
+          "next_spki": {
+            "description": "SHA-256 of the staged public key: pin it before activating",
+            "type": "string"
+          },
           "not_after": {
             "format": "date-time",
             "type": "string"
@@ -357,6 +442,10 @@
             ],
             "type": "string"
           },
+          "spki": {
+            "description": "SHA-256 of the certificate's public key (SubjectPublicKeyInfo): the pin that survives renewals, which keep the key",
+            "type": "string"
+          },
           "subject": {
             "type": "string"
           }
@@ -369,6 +458,7 @@
           "not_before",
           "not_after",
           "fingerprint",
+          "spki",
           "source",
           "chain_length"
         ],
@@ -2931,6 +3021,154 @@
         ],
         "type": "object"
       },
+      "FleetPinRollRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetPinRollRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "activate": {
+            "description": "Also activate the staged certificate once it is acknowledged (default: stop after staging and acknowledging, so you choose the moment)",
+            "type": "boolean"
+          },
+          "certificate": {
+            "description": "For upload: PEM chain",
+            "type": "string"
+          },
+          "dns_names": {
+            "description": "For issue: the names (empty: the served certificate's)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "force": {
+            "description": "Activate even when the acknowledgement failed: EasyManager then stops trusting the node until it is pinned again",
+            "type": "boolean"
+          },
+          "ips": {
+            "description": "For issue: the addresses (empty: the served certificate's)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "For upload: PEM private key (sent to the node, never kept here)",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a or epdg-b",
+            "examples": [
+              "core-a"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "description": "issue (default): a new key from the node's own CA; upload: your certificate and key",
+            "enum": [
+              "issue",
+              "upload",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "node"
+        ],
+        "type": "object"
+      },
+      "FleetPinRollResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetPinRollResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledged": {
+            "description": "The node has EasyManager's acknowledgement",
+            "type": "boolean"
+          },
+          "activated": {
+            "description": "The node serves the new key",
+            "type": "boolean"
+          },
+          "next_fingerprint": {
+            "description": "SHA-256 of the staged leaf certificate",
+            "type": "string"
+          },
+          "next_spki": {
+            "description": "The staged key",
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "recorded": {
+            "description": "EasyManager recorded the next key and accepts it",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "next_spki",
+          "next_fingerprint",
+          "recorded",
+          "acknowledged",
+          "activated",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "FleetPinState": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "The leaf last seen",
+            "type": "string"
+          },
+          "migrated": {
+            "description": "The pin is on the key and survives the node's renewals",
+            "type": "boolean"
+          },
+          "next_spki": {
+            "description": "A staged key the node announced: accepted next to the current one",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The stored fingerprint the node was pinned by",
+            "type": "string"
+          },
+          "spki": {
+            "description": "The pinned key; empty until the first good connection (a pin by certificate fingerprint only)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin",
+          "fingerprint",
+          "migrated"
+        ],
+        "type": "object"
+      },
       "FleetPreseed": {
         "additionalProperties": false,
         "properties": {
@@ -4473,6 +4711,30 @@
           "seq",
           "name",
           "status"
+        ],
+        "type": "object"
+      },
+      "ListClusterPinsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ListClusterPinsResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "pins": {
+            "items": {
+              "$ref": "#/components/schemas/FleetPinState"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pins"
         ],
         "type": "object"
       },
@@ -6560,6 +6822,105 @@
         ],
         "type": "object"
       },
+      "StageInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/StageInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "certificate": {
+            "description": "For upload: PEM, the server certificate, then any intermediates",
+            "type": "string"
+          },
+          "dns_names": {
+            "description": "For issue: the names (empty: those of the served certificate)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ips": {
+            "description": "For issue: the addresses (empty: those of the served certificate)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "For upload: PEM private key; stored on the host only, never returned",
+            "type": "string"
+          },
+          "source": {
+            "description": "issue: a new key and a certificate from the appliance CA; upload: your own certificate and key",
+            "enum": [
+              "issue",
+              "upload"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "Staged": {
+        "additionalProperties": false,
+        "properties": {
+          "acks": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "Who confirmed that they recorded the staged key (owner: the owner EasyManager or the core that owns the node)",
+            "type": "object"
+          },
+          "fingerprint": {
+            "description": "SHA-256 of the staged leaf certificate",
+            "type": "string"
+          },
+          "key_changed": {
+            "description": "False when the staged certificate has the key already served: nobody has to re-pin",
+            "type": "boolean"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "How the staged certificate was made",
+            "enum": [
+              "issue",
+              "upload"
+            ],
+            "type": "string"
+          },
+          "spki": {
+            "description": "SHA-256 of the staged public key: the pin to accept next",
+            "type": "string"
+          },
+          "staged_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "fingerprint",
+          "spki",
+          "not_after",
+          "staged_at",
+          "key_changed",
+          "acks"
+        ],
+        "type": "object"
+      },
       "Stats": {
         "additionalProperties": false,
         "properties": {
@@ -6890,6 +7251,10 @@
           },
           "certificate": {
             "$ref": "#/components/schemas/CertInfo"
+          },
+          "staged": {
+            "$ref": "#/components/schemas/Staged",
+            "description": "A staged certificate: its key is announced as next_spki and served only after POST /system/tls/activate"
           },
           "suggested_ips": {
             "items": {
@@ -9045,6 +9410,82 @@
         "x-permission": "cluster.control"
       }
     },
+    "/cluster/pins": {
+      "get": {
+        "description": "A node is pinned by its certificate fingerprint first (the owner code, or the fingerprint you confirmed). The first good connection teaches EasyManager the node's public key (SPKI), which the nodes' automatic renewals keep: migrated is then true and the pin survives every renewal. next_spki is a key a node staged (POST /system/tls/stage on it) and EasyManager accepts next to the current one until the node serves it.",
+        "operationId": "listClusterPins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListClusterPinsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What EasyManager pins of each node: the key, and a staged next key",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      }
+    },
+    "/cluster/pins/roll": {
+      "post": {
+        "description": "Asks the node to make a next key and certificate (POST /system/tls/stage; the old, trusted connection carries the answer), records the next key as the node's next pin and acknowledges it (POST /owner/pins/ack). With activate it then switches the node (POST /system/tls/activate); EasyManager accepts the old or the new key meanwhile and refuses the old one once it has seen the new one served. Without the acknowledgement the node refuses to activate unless force is sent, and EasyManager says who is left behind. The automatic renewal never changes the key: this is the only way a key changes.",
+        "operationId": "rollClusterPin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetPinRollRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetPinRollResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a node's TLS key deliberately: stage, acknowledge, activate",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
     "/cluster/preseeds": {
       "get": {
         "description": "Never a secret. last_error says why the last claim attempt failed; a node that has not come up yet is not an error.",
@@ -11181,6 +11622,49 @@
         "x-permission": "system.write"
       }
     },
+    "/system/tls/activate": {
+      "post": {
+        "description": "Refused with 409 tls.not_acknowledged while the owner has not acknowledged the staged key (POST /owner/pins/ack), unless force is set; a forced switch answers a warning. Served immediately, no restart. Pinners accept the old or the new key until they have seen the new one; after that the old key is refused.",
+        "operationId": "activateTLS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Serve the staged certificate (after the owner acknowledged its key, or with force)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/system/tls/ca.pem": {
       "get": {
         "operationId": "downloadCA",
@@ -11242,6 +11726,79 @@
           }
         },
         "summary": "Replace the UI certificate with one from the EasyManager CA (served immediately, no restart)",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/system/tls/stage": {
+      "delete": {
+        "operationId": "discardStagedTLS",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Drop the staged certificate",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      },
+      "post": {
+        "description": "A deliberate key change is made in two steps so nobody that pins this node loses it: stage makes the next key and certificate and answers {next_spki, next_fingerprint} over the old, trusted connection; GET /owner/nodes shows next_spki, the owner records it and acknowledges it (POST /owner/pins/ack); POST /system/tls/activate then serves it. The automatic renewal never changes the key.",
+        "operationId": "stageTLS",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TLSState"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make the next certificate and key ahead of use (not served until activated)",
         "tags": [
           "system"
         ],

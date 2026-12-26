@@ -4,6 +4,7 @@ package api
 
 // operationAuth maps operation IDs to the permissions their handlers check.
 var operationAuth = map[string]opAuth{
+	"activateTLS":               {Permissions: []string{"system.write"}},
 	"addPasskey":                {},
 	"adoptCluster":              {Permissions: []string{"cluster.write"}},
 	"applyNetwork":              {Permissions: []string{"system.write"}},
@@ -28,6 +29,7 @@ var operationAuth = map[string]opAuth{
 	"deleteServiceAccount":      {Permissions: []string{"users.manage"}},
 	"deleteUser":                {Permissions: []string{"users.manage"}},
 	"disableTOTP":               {},
+	"discardStagedTLS":          {Permissions: []string{"system.write"}},
 	"downloadCA":                {Permissions: []string{"system.read"}},
 	"downloadClusterBackup":     {Permissions: []string{"backup.full"}},
 	"downloadJobLog":            {Permissions: []string{"jobs.read"}},
@@ -64,6 +66,7 @@ var operationAuth = map[string]opAuth{
 	"listAudit":                 {Permissions: []string{"audit.read"}},
 	"listClusterAlerts":         {Permissions: []string{"cluster.read"}},
 	"listClusterBackups":        {Permissions: []string{"backup.full"}},
+	"listClusterPins":           {Permissions: []string{"cluster.read"}},
 	"listHistory":               {Conditional: []string{"users.manage"}},
 	"listJobs":                  {Permissions: []string{"jobs.read"}},
 	"listPermissions":           {},
@@ -95,12 +98,14 @@ var operationAuth = map[string]opAuth{
 	"revokeHAJoinCode":          {Permissions: []string{"system.write"}},
 	"revokeServiceAccountToken": {Permissions: []string{"users.manage"}},
 	"revokeToken":               {},
+	"rollClusterPin":            {Permissions: []string{"cluster.control"}},
 	"rollbackHistory":           {Conditional: []string{"users.manage"}},
 	"rotateOwnerToken":          {Permissions: []string{"cluster.write"}},
 	"rotateServiceAccountToken": {Permissions: []string{"users.manage"}},
 	"setHAMaintenance":          {Permissions: []string{"cluster.control"}},
 	"setSignInPolicy":           {Permissions: []string{"users.manage"}},
 	"setUserPassword":           {Permissions: []string{"users.manage"}},
+	"stageTLS":                  {Permissions: []string{"system.write"}},
 	"startHAPair":               {Permissions: []string{"system.write"}},
 	"switchHA":                  {Permissions: []string{"cluster.control"}},
 	"switchoverCluster":         {Permissions: []string{"cluster.control"}},

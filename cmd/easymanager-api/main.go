@@ -225,6 +225,9 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	// Claim at birth: nodes prepared with an owner preseed are claimed once they answer.
 	bg.Add(1)
 	go func() { defer bg.Done(); fleetSvc.WatchPreseeds(ctx) }()
+	// A key staged on a node (from its own UI) is recorded and acknowledged, so that its activation does not strand EasyManager.
+	bg.Add(1)
+	go func() { defer bg.Done(); fleetSvc.RunPinSync(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); backupSvc.Run(ctx) }()
 	go func() {
