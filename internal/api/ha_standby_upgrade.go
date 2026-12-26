@@ -68,7 +68,11 @@ func (s *Server) standbyUpgrade(r chi.Router) {
 			writeJSON(w, http.StatusInternalServerError, problem(http.StatusInternalServerError, "", err.Error()))
 			return
 		}
-		writeJSON(w, http.StatusOK, ReleaseList{Releases: l})
+		v := ""
+		if s.d.SelfUpgrade != nil {
+			v = s.d.SelfUpgrade.Version
+		}
+		writeJSON(w, http.StatusOK, StandbyReleaseList{Releases: l, Running: v})
 	})
 	r.Post("/api/v1/system/releases", func(w http.ResponseWriter, req *http.Request) {
 		p := s.standbyWrite(w, req, "release.upload")
@@ -119,7 +123,7 @@ func (s *Server) standbyUpgrade(r chi.Router) {
 			writeJSON(w, http.StatusInternalServerError, problem(http.StatusInternalServerError, "", err.Error()))
 			return
 		}
-		writeJSON(w, http.StatusOK, u)
+		writeJSON(w, http.StatusOK, SystemUpgradeStatus{Running: svc.Version, Last: u})
 	})
 	r.Post("/api/v1/system/upgrade", func(w http.ResponseWriter, req *http.Request) {
 		p := s.standbyWrite(w, req, "system.upgrade")
@@ -134,7 +138,7 @@ func (s *Server) standbyUpgrade(r chi.Router) {
 			writeJSON(w, http.StatusBadRequest, problem(http.StatusBadRequest, "upgrade.invalid", `{"version":"<a staged release's version>","safety_backup":true} is required`))
 			return
 		}
-		s.standbyStart(w, req, p, func(svc *selfupgrade.Service) (string, error) {
+		s.standbyStart(w, req, p, selfupgrade.KindInstall, func(svc *selfupgrade.Service) (string, error) {
 			j, err := svc.Start(in.Version, in.SafetyBackup, hostActor(p, "standby token"), "")
 			if err != nil {
 				return "", err
@@ -148,14 +152,16 @@ func (s *Server) standbyUpgrade(r chi.Router) {
 			return
 		}
 		var in struct {
-			Confirm       bool `json:"confirm"`
-			RestoreBackup bool `json:"restore_backup"`
+			Confirm       bool   `json:"confirm"`
+			RestoreBackup bool   `json:"restore_backup"`
+			ToVersion     string `json:"to_version"`
+			Force         bool   `json:"force"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4<<10)).Decode(&in); err != nil || !in.Confirm {
 			writeJSON(w, http.StatusUnprocessableEntity, problem(http.StatusUnprocessableEntity, "upgrade.confirm", `{"confirm":true} is required`))
 			return
 		}
-		s.standbyStart(w, req, p, func(svc *selfupgrade.Service) (string, error) {
+		s.standbyStart(w, req, p, selfupgrade.KindRollback, func(svc *selfupgrade.Service) (string, error) {
 			j, err := svc.StartRollback(in.RestoreBackup, hostActor(p, "standby token"), "")
 			if err != nil {
 				return "", err
@@ -165,7 +171,7 @@ func (s *Server) standbyUpgrade(r chi.Router) {
 	})
 }
 
-func (s *Server) standbyStart(w http.ResponseWriter, req *http.Request, p *auth.Principal, f func(*selfupgrade.Service) (string, error), action string, details map[string]any) {
+func (s *Server) standbyStart(w http.ResponseWriter, req *http.Request, p *auth.Principal, kind string, f func(*selfupgrade.Service) (string, error), action string, details map[string]any) {
 	svc, err := s.selfOrErr()
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, problem(http.StatusServiceUnavailable, "upgrade.unavailable", err.Error()))
@@ -186,7 +192,7 @@ func (s *Server) standbyStart(w http.ResponseWriter, req *http.Request, p *auth.
 		return
 	}
 	s.standbyLeaveAudit(e)
-	writeJSON(w, http.StatusAccepted, map[string]string{"job_id": id})
+	writeJSON(w, http.StatusAccepted, SystemJob{JobID: id, Kind: kind, Status: "queued"})
 }
 
 // writeJSON answers a standby route (the standby handler has its own copy of this inside its constructor).

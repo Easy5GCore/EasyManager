@@ -4881,6 +4881,18 @@ export interface components {
             /** @description Dump the database first, so a rollback can restore it */
             safety_backup?: boolean;
         };
+        SystemUpgradeStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SystemUpgradeStatus.json
+             */
+            readonly $schema?: string;
+            /** @description The newest install or rollback job, read from its file; absent when there has been none */
+            last?: components["schemas"]["Upgrade"];
+            /** @description The version of the running API (after the install it is the new one) */
+            running_version: string;
+        };
         SystemVersions: {
             /**
              * Format: uri
@@ -4969,12 +4981,6 @@ export interface components {
             unlock?: boolean;
         };
         Upgrade: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example /api/v1/schemas/Upgrade.json
-             */
-            readonly $schema?: string;
             actor: components["schemas"]["Actor"];
             args?: unknown;
             error?: string;
@@ -8325,7 +8331,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Upgrade"];
+                    "application/json": components["schemas"]["SystemUpgradeStatus"];
                 };
             };
             /** @description Error */

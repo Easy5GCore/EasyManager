@@ -548,3 +548,28 @@ func TestSingleManagerHandsTheInstallOver(t *testing.T) {
 		t.Fatalf("%v\n%s", details, f.order())
 	}
 }
+
+// The products answer GET /system/releases and GET /system/upgrade with an envelope and a "last" job (their
+// docs/guides/upgrade.md); a bare list or job (older shapes) reads the same.
+func TestProductReleaseAndUpgradeShapesDecode(t *testing.T) {
+	rows, running, err := decodeReleases([]byte(`{"releases":[{"version":"1.4.0","status":"installed"},{"version":"1.5.0","status":"staged"}],"running_version":"1.4.0","trusted_keys":["k"]}`))
+	if err != nil || running != "1.4.0" || len(rows) != 2 || rows[1].Status != "staged" {
+		t.Fatalf("%v %q %+v", err, running, rows)
+	}
+	if rows, _, err := decodeReleases([]byte(`[{"version":"1.4.0","status":"installed"}]`)); err != nil || len(rows) != 1 {
+		t.Fatalf("bare list: %v %+v", err, rows)
+	}
+	u, run, found := decodeUpgrade([]byte(`{"running_version":"1.5.0","last":{"job_id":"j1","state":"failed","error":"release.health_failed: no. rolled back to 1.4.0"}}`))
+	if !found || run != "1.5.0" || u.JobID != "j1" {
+		t.Fatalf("%+v %q %v", u, run, found)
+	}
+	if j := mapNodeJob(u, "j1"); j.State != "failed" || !j.RolledBack {
+		t.Fatalf("a failed install that rolled itself back: %+v", j)
+	}
+	if _, run, found := decodeUpgrade([]byte(`{"running_version":"1.5.0"}`)); found || run != "1.5.0" {
+		t.Fatalf("no job yet: %q %v", run, found)
+	}
+	if u, _, found := decodeUpgrade([]byte(`{"job_id":"j2","state":"running"}`)); !found || u.JobID != "j2" {
+		t.Fatalf("flat job: %+v", u)
+	}
+}

@@ -235,9 +235,23 @@ func (s *Server) registerReleases() {
 
 // ---- EasyManager's own node
 
+// SystemUpgradeStatus is GET /system/upgrade: the shape the products answer.
+type SystemUpgradeStatus struct {
+	Running string               `json:"running_version" doc:"The version of the running API (after the install it is the new one)"`
+	Last    *selfupgrade.Upgrade `json:"last,omitempty" required:"false" doc:"The newest install or rollback job, read from its file; absent when there has been none"`
+}
+
+// StandbyReleaseList is GET /system/releases on a standby node.
+type StandbyReleaseList struct {
+	Releases []relstore.Release `json:"releases" doc:"The stored EasyManager releases"`
+	Running  string             `json:"running_version" doc:"The version of the running API"`
+}
+
 // SystemJob is a queued install or rollback of this node.
 type SystemJob struct {
-	JobID string `json:"job_id" doc:"The helper job's id: GET /system/upgrade follows it"`
+	JobID  string `json:"job_id" doc:"The helper job's id: GET /system/upgrade follows it"`
+	Kind   string `json:"kind" doc:"release.install or release.rollback"`
+	Status string `json:"status" doc:"queued"`
 }
 
 // SystemRollbackBody asks for the rollback.
@@ -279,7 +293,7 @@ func (s *Server) registerSystemUpgrade() {
 		Summary: "This node's last upgrade or rollback",
 		Description: "The newest install or rollback job of this EasyManager node, read from its job files, so it answers the same before, during and after the API's restart: job_id, state (queued, running, succeeded, failed), " +
 			"step, progress, the log tail, the result (from, to, rolled_back) and the error. Null: none yet. Needs system.read."},
-		func(ctx context.Context, _ *struct{}) (*struct{ Body *selfupgrade.Upgrade }, error) {
+		func(ctx context.Context, _ *struct{}) (*struct{ Body SystemUpgradeStatus }, error) {
 			if _, err := require(ctx, auth.PermSystemRead); err != nil {
 				return nil, err
 			}
@@ -291,7 +305,7 @@ func (s *Server) registerSystemUpgrade() {
 			if err != nil {
 				return nil, err
 			}
-			return &struct{ Body *selfupgrade.Upgrade }{Body: u}, nil
+			return &struct{ Body SystemUpgradeStatus }{Body: SystemUpgradeStatus{Running: svc.Version, Last: u}}, nil
 		})
 	huma.Register(s.api, huma.Operation{OperationID: "startSystemUpgrade", Method: http.MethodPost, Path: "/system/upgrade", Tags: tags, DefaultStatus: http.StatusAccepted,
 		Summary: "Upgrade this EasyManager node to a stored release",

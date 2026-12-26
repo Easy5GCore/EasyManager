@@ -7386,6 +7386,32 @@
         ],
         "type": "object"
       },
+      "SystemUpgradeStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/SystemUpgradeStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/Upgrade",
+            "description": "The newest install or rollback job, read from its file; absent when there has been none"
+          },
+          "running_version": {
+            "description": "The version of the running API (after the install it is the new one)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "running_version"
+        ],
+        "type": "object"
+      },
       "SystemVersions": {
         "additionalProperties": false,
         "properties": {
@@ -7626,15 +7652,6 @@
       "Upgrade": {
         "additionalProperties": false,
         "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "/api/v1/schemas/Upgrade.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
           "actor": {
             "$ref": "#/components/schemas/Actor"
           },
@@ -12211,7 +12228,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Upgrade"
+                  "$ref": "#/components/schemas/SystemUpgradeStatus"
                 }
               }
             },

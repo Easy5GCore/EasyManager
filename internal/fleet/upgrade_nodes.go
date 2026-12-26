@@ -129,24 +129,47 @@ type releaseRow struct {
 	Status  string `json:"status"`
 }
 
-// releases reads GET /system/releases: a list, or an object holding one.
-func (p *productNodes) releases(ctx context.Context, node string) ([]releaseRow, error) {
-	var raw json.RawMessage
-	if err := p.do(ctx, node, http.MethodGet, "/api/v1/system/releases", nil, &raw); err != nil {
-		return nil, err
-	}
-	var list []releaseRow
-	if json.Unmarshal(raw, &list) == nil {
-		return list, nil
+// decodeReleases reads GET /system/releases: {releases, running_version, trusted_keys} (the products' shape), or a bare list.
+func decodeReleases(raw []byte) (rows []releaseRow, running string, err error) {
+	if json.Unmarshal(raw, &rows) == nil {
+		return rows, "", nil
 	}
 	var obj struct {
 		Releases []releaseRow `json:"releases"`
 		Items    []releaseRow `json:"items"`
+		Running  string       `json:"running_version"`
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
-		return nil, fmt.Errorf("the release list is not readable: %w", err)
+		return nil, "", fmt.Errorf("the release list is not readable: %w", err)
 	}
-	return append(obj.Releases, obj.Items...), nil
+	return append(obj.Releases, obj.Items...), obj.Running, nil
+}
+
+// decodeUpgrade reads GET /system/upgrade: {running_version, last} (the products' shape), or the job itself.
+func decodeUpgrade(raw []byte) (u nodeUpgradeRead, running string, found bool) {
+	var w struct {
+		Running string           `json:"running_version"`
+		Last    *nodeUpgradeRead `json:"last"`
+	}
+	if json.Unmarshal(raw, &w) == nil && (w.Running != "" || w.Last != nil) {
+		if w.Last == nil {
+			return nodeUpgradeRead{}, w.Running, false
+		}
+		return *w.Last, w.Running, true
+	}
+	if json.Unmarshal(raw, &u) == nil && u.JobID != "" {
+		return u, "", true
+	}
+	return nodeUpgradeRead{}, "", false
+}
+
+// releases reads GET /system/releases: the rows and the running version.
+func (p *productNodes) releases(ctx context.Context, node string) ([]releaseRow, string, error) {
+	var raw json.RawMessage
+	if err := p.do(ctx, node, http.MethodGet, "/api/v1/system/releases", nil, &raw); err != nil {
+		return nil, "", err
+	}
+	return decodeReleases(raw)
 }
 
 func (p *productNodes) State(ctx context.Context, node, version string) (NodeState, error) {
@@ -158,12 +181,13 @@ func (p *productNodes) State(ctx context.Context, node, version string) (NodeSta
 	if h.Paired {
 		st.Role, st.Eligible, st.NotEligible, st.Maintenance = h.Status.Role, h.Status.Eligible, h.Status.NotEligible, h.Status.Maintenance
 	}
-	rows, err := p.releases(ctx, node)
+	rows, running, err := p.releases(ctx, node)
 	if err != nil {
 		return NodeState{}, err
 	}
+	st.Version = running
 	for _, r := range rows {
-		if r.Status == "installed" {
+		if r.Status == "installed" && st.Version == "" {
 			st.Version = r.Version
 		}
 		if r.Version == version {
@@ -265,13 +289,17 @@ type nodeUpgradeRead struct {
 }
 
 func (p *productNodes) Progress(ctx context.Context, node, jobID string) (NodeJob, error) {
-	var u nodeUpgradeRead
-	if err := p.do(ctx, node, http.MethodGet, "/api/v1/system/upgrade", nil, &u); err != nil {
+	var raw json.RawMessage
+	if err := p.do(ctx, node, http.MethodGet, "/api/v1/system/upgrade", nil, &raw); err != nil {
 		var ne *NodeError
 		if errors.As(err, &ne) && ne.Status == http.StatusNotFound {
 			return NodeJob{State: "unknown"}, nil
 		}
 		return NodeJob{}, err
+	}
+	u, _, found := decodeUpgrade(raw)
+	if !found {
+		return NodeJob{State: "unknown"}, nil
 	}
 	return mapNodeJob(u, jobID), nil
 }
@@ -292,7 +320,7 @@ func mapNodeJob(u nodeUpgradeRead, jobID string) NodeJob {
 		}
 	case "failed", "reverted", "canceled":
 		j.State = "failed"
-		j.RolledBack = u.Result != nil && u.Result.RolledBack
+		j.RolledBack = (u.Result != nil && u.Result.RolledBack) || strings.Contains(u.Error, "rolled back to")
 		if u.State == "reverted" {
 			j.State = "reverted"
 		}

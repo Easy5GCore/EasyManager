@@ -153,9 +153,7 @@ func (m *managerNodes) State(ctx context.Context, node, ver string) (fleet.NodeS
 		return fleet.NodeState{}, err
 	}
 	st := fleet.NodeState{Role: role.Role, Version: role.Version, Eligible: role.Role == "standby" && !role.PeerLost}
-	var rel struct {
-		Releases []relstore.Release `json:"releases"`
-	}
+	var rel StandbyReleaseList
 	if err := m.peerDo(ctx, http.MethodGet, "/api/v1/system/releases", nil, -1, nil, &rel); err != nil {
 		return fleet.NodeState{}, err
 	}
@@ -223,8 +221,12 @@ func (m *managerNodes) Progress(ctx context.Context, node, jobID string) (fleet.
 		if u, err = m.s.d.SelfUpgrade.Last(); err != nil {
 			return fleet.NodeJob{}, err
 		}
-	} else if err := m.peerDo(ctx, http.MethodGet, "/api/v1/system/upgrade", nil, -1, nil, &u); err != nil {
-		return fleet.NodeJob{}, err
+	} else {
+		var st SystemUpgradeStatus
+		if err := m.peerDo(ctx, http.MethodGet, "/api/v1/system/upgrade", nil, -1, nil, &st); err != nil {
+			return fleet.NodeJob{}, err
+		}
+		u = st.Last
 	}
 	if u == nil || (jobID != "" && u.JobID != jobID) {
 		return fleet.NodeJob{State: "unknown"}, nil
