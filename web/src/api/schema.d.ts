@@ -738,6 +738,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cluster/preseeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pending owner preseeds (claims at birth)
+         * @description Never a secret. last_error says why the last claim attempt failed; a node that has not come up yet is not an error.
+         */
+        get: operations["listPreseeds"];
+        put?: never;
+        /**
+         * Make the owner preseed of a node about to be created (claim at birth)
+         * @description EasyManager makes the one-time secret S for the node and keeps it sealed under its key; the answer carries only a verifier of S, the addresses the claim must come from (EasyManager's own), the manager's name and an expiry of two hours, plus the hash of a setup token EasyManager keeps. The node installs with them (answer file keys setup_token_sha256 and owner_preseed), turns the preseed into its owner offer on its first start and shreds it. EasyManager then claims it (POST /cluster/own with via preseed, or by itself within seconds once the node answers). A pending preseed of the same node is replaced. 409 cluster.owned when EasyManager owns the product already. Audited as cluster.preseed_make.
+         */
+        post: operations["makePreseed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/preseeds/{product}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget a pending owner preseed and its setup token
+         * @description EasyManager deletes the secret and the setup token it kept; a node still carrying the preseed can no longer be claimed with it. 404 cluster.no_preseed when none is pending. Audited as cluster.preseed_drop.
+         */
+        delete: operations["dropPreseed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cluster/switchover": {
         parameters: {
             query?: never;
@@ -2973,6 +3017,34 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        FleetPreseed: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description Why the last claim attempt failed (the node is not up yet is not an error) */
+            last_error?: string;
+            /** Format: date-time */
+            last_try?: string;
+            /**
+             * Format: date-time
+             * @description The preseed expires then (two hours at most); the node refuses it after, and EasyManager stops trying
+             */
+            not_after: string;
+            /**
+             * @description The node to be claimed (an ePDG node is epdg-a or epdg-b)
+             * @enum {string}
+             */
+            product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+            /** @enum {string} */
+            state: "pending" | "expired";
+            /** @description The API address EasyManager claims the node at, https://host:port */
+            url: string;
+        };
+        FleetSeedAnswers: {
+            /** @description The owner preseed: the verifier of EasyManager's one-time secret, never the secret */
+            owner_preseed: components["schemas"]["Preseed"];
+            /** @description SHA-256 of the setup token EasyManager keeps: POST /setup/admin accepts it on the new node */
+            setup_token_sha256: string;
+        };
         FleetServiceFeature: {
             /** @description Short facts under the number, such as eNBs: 2 or AMF: Up */
             hints: components["schemas"]["FleetServiceHint"][];
@@ -3727,6 +3799,11 @@ export interface components {
              * @enum {string}
              */
             product: "core" | "ims" | "dns" | "epdg";
+            /**
+             * @description code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns and epdg (with node). Works before the cluster is adopted
+             * @enum {string}
+             */
+            via?: "" | "code" | "preseed";
         };
         OwnResult: {
             /**
@@ -3880,6 +3957,64 @@ export interface components {
             passkey_signin: boolean;
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
+        };
+        Preseed: {
+            caller_addresses?: string[];
+            manager: components["schemas"]["PreseedManager"];
+            /** Format: date-time */
+            not_after: string;
+            product: string;
+            /** Format: int64 */
+            v: number;
+            verifier: string;
+        };
+        PreseedList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PreseedList.json
+             */
+            readonly $schema?: string;
+            preseeds: components["schemas"]["FleetPreseed"][];
+        };
+        PreseedMade: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PreseedMade.json
+             */
+            readonly $schema?: string;
+            /** @description Put these two keys into the node's installer answer file (install.sh --answers FILE, written by cloud-init): the setup token hash and the owner preseed. They hold no secret: the secret and the setup token stay sealed in EasyManager */
+            answers: components["schemas"]["FleetSeedAnswers"];
+            /** @description The pending claim */
+            preseed: components["schemas"]["FleetPreseed"];
+        };
+        PreseedManager: {
+            name: string;
+            url?: string;
+        };
+        PreseedRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PreseedRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Where the node will serve its API: an IP address or host name, with a port (default 8443), or an https URL. EasyManager claims the node there
+             * @example 192.0.2.30
+             */
+            address: string;
+            /**
+             * @description The ePDG node (a or b); only for product epdg
+             * @enum {string}
+             */
+            node?: "" | "a" | "b";
+            /**
+             * @description The product of the node to be created
+             * @enum {string}
+             */
+            product: "core" | "ims" | "dns" | "epdg";
         };
         ProblemDetails: {
             /**
@@ -4232,7 +4367,7 @@ export interface components {
             readonly $schema?: string;
             display_name?: string;
             password: string;
-            /** @description The one-time token written to /var/lib/easymanager/setup-token at install time */
+            /** @description The one-time token written to /var/lib/easymanager/setup-token at install time, or the one whose SHA-256 the installer's answer file preseeded (setup_token_sha256) */
             setup_token: string;
             username: string;
         };
@@ -5913,6 +6048,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EpdgBootstrapStarted"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPreseeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreseedList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    makePreseed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreseedRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreseedMade"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    dropPreseed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
+                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

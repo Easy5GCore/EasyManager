@@ -2931,6 +2931,76 @@
         ],
         "type": "object"
       },
+      "FleetPreseed": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_error": {
+            "description": "Why the last claim attempt failed (the node is not up yet is not an error)",
+            "type": "string"
+          },
+          "last_try": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "not_after": {
+            "description": "The preseed expires then (two hours at most); the node refuses it after, and EasyManager stops trying",
+            "format": "date-time",
+            "type": "string"
+          },
+          "product": {
+            "description": "The node to be claimed (an ePDG node is epdg-a or epdg-b)",
+            "enum": [
+              "core",
+              "ims",
+              "dns",
+              "epdg-a",
+              "epdg-b"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "The API address EasyManager claims the node at, https://host:port",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "url",
+          "created_at",
+          "not_after",
+          "state"
+        ],
+        "type": "object"
+      },
+      "FleetSeedAnswers": {
+        "additionalProperties": false,
+        "properties": {
+          "owner_preseed": {
+            "$ref": "#/components/schemas/Preseed",
+            "description": "The owner preseed: the verifier of EasyManager's one-time secret, never the secret"
+          },
+          "setup_token_sha256": {
+            "description": "SHA-256 of the setup token EasyManager keeps: POST /setup/admin accepts it on the new node",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setup_token_sha256",
+          "owner_preseed"
+        ],
+        "type": "object"
+      },
       "FleetServiceFeature": {
         "additionalProperties": false,
         "properties": {
@@ -4952,6 +5022,15 @@
               "epdg"
             ],
             "type": "string"
+          },
+          "via": {
+            "description": "code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns and epdg (with node). Works before the cluster is adopted",
+            "enum": [
+              "",
+              "code",
+              "preseed"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -5298,6 +5377,155 @@
         "required": [
           "require_2fa",
           "passkey_signin"
+        ],
+        "type": "object"
+      },
+      "Preseed": {
+        "additionalProperties": false,
+        "properties": {
+          "caller_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "manager": {
+            "$ref": "#/components/schemas/PreseedManager"
+          },
+          "not_after": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "v": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "v",
+          "product",
+          "verifier",
+          "not_after",
+          "manager"
+        ],
+        "type": "object"
+      },
+      "PreseedList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PreseedList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "preseeds": {
+            "items": {
+              "$ref": "#/components/schemas/FleetPreseed"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "preseeds"
+        ],
+        "type": "object"
+      },
+      "PreseedMade": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PreseedMade.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "answers": {
+            "$ref": "#/components/schemas/FleetSeedAnswers",
+            "description": "Put these two keys into the node's installer answer file (install.sh --answers FILE, written by cloud-init): the setup token hash and the owner preseed. They hold no secret: the secret and the setup token stay sealed in EasyManager"
+          },
+          "preseed": {
+            "$ref": "#/components/schemas/FleetPreseed",
+            "description": "The pending claim"
+          }
+        },
+        "required": [
+          "preseed",
+          "answers"
+        ],
+        "type": "object"
+      },
+      "PreseedManager": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "PreseedRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PreseedRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "Where the node will serve its API: an IP address or host name, with a port (default 8443), or an https URL. EasyManager claims the node there",
+            "examples": [
+              "192.0.2.30"
+            ],
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "node": {
+            "description": "The ePDG node (a or b); only for product epdg",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "product": {
+            "description": "The product of the node to be created",
+            "enum": [
+              "core",
+              "ims",
+              "dns",
+              "epdg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "address"
         ],
         "type": "object"
       },
@@ -6201,7 +6429,7 @@
             "type": "string"
           },
           "setup_token": {
-            "description": "The one-time token written to /var/lib/easymanager/setup-token at install time",
+            "description": "The one-time token written to /var/lib/easymanager/setup-token at install time, or the one whose SHA-256 the installer's answer file preseeded (setup_token_sha256)",
             "minLength": 1,
             "type": "string"
           },
@@ -8815,6 +9043,125 @@
           "cluster"
         ],
         "x-permission": "cluster.control"
+      }
+    },
+    "/cluster/preseeds": {
+      "get": {
+        "description": "Never a secret. last_error says why the last claim attempt failed; a node that has not come up yet is not an error.",
+        "operationId": "listPreseeds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreseedList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The pending owner preseeds (claims at birth)",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      },
+      "post": {
+        "description": "EasyManager makes the one-time secret S for the node and keeps it sealed under its key; the answer carries only a verifier of S, the addresses the claim must come from (EasyManager's own), the manager's name and an expiry of two hours, plus the hash of a setup token EasyManager keeps. The node installs with them (answer file keys setup_token_sha256 and owner_preseed), turns the preseed into its owner offer on its first start and shreds it. EasyManager then claims it (POST /cluster/own with via preseed, or by itself within seconds once the node answers). A pending preseed of the same node is replaced. 409 cluster.owned when EasyManager owns the product already. Audited as cluster.preseed_make.",
+        "operationId": "makePreseed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreseedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreseedMade"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make the owner preseed of a node about to be created (claim at birth)",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
+      }
+    },
+    "/cluster/preseeds/{product}": {
+      "delete": {
+        "description": "EasyManager deletes the secret and the setup token it kept; a node still carrying the preseed can no longer be claimed with it. 404 cluster.no_preseed when none is pending. Audited as cluster.preseed_drop.",
+        "operationId": "dropPreseed",
+        "parameters": [
+          {
+            "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+            "in": "path",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+              "enum": [
+                "core",
+                "ims",
+                "dns",
+                "epdg-a",
+                "epdg-b"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Forget a pending owner preseed and its setup token",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
       }
     },
     "/cluster/switchover": {
