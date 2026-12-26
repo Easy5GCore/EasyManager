@@ -1,0 +1,10 @@
+[Unit]
+Description=EasyManager network request (written by the API)
+Documentation=https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/network.md
+
+[Path]
+PathExists=/var/lib/easymanager/network/request.json
+Unit=easymanager-network.service
+
+[Install]
+WantedBy=multi-user.target

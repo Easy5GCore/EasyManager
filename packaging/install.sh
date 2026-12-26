@@ -10,6 +10,12 @@
 #
 # Run it from the extracted release directory:
 #   sudo ./install.sh [--listen ADDRESS] [--port PORT] [--yes]
+#   sudo ./install.sh --l3 --transit-if IF --transit CIDR --gateway IP --service IP/32 \
+#        [--mtu N] [--service-networks LIST] [--ospf-area AREA] [--yes]
+#
+# --l3 also gives EasyManager its own routed network (docs/guides/network.md):
+# a transit NIC, a service /32 and OSPF through FRR. Without it the network of
+# an existing host is not touched, and a fresh install is management-only.
 #
 # Running it again upgrades EasyManager in place: configuration, the
 # database and the encryption key are kept; only the EasyManager API
@@ -48,6 +54,7 @@ PORT=8443
 LISTEN=""
 ASSUME_YES=0
 FORCE_OS=0
+L3=0 T_IF="" T_ADDR="" T_GW="" SVC="" T_MTU="" SVC_NETS="" AREA="0.0.0.0"
 
 usage() {
 	cat <<'EOF'
@@ -59,6 +66,20 @@ Usage: sudo ./install.sh [options]
   --port PORT          Web UI port (default 8443).
   --yes                Don't ask for confirmation.
   --force-os           Install on a release other than Ubuntu 26.04 (unsupported).
+
+L3 network (all of --transit-if, --transit, --gateway and --service are needed):
+  --l3                 Give EasyManager its own routed network on the transit.
+  --transit-if IF      The transit NIC (never the management one).
+  --transit CIDR       Its address, for example 198.51.100.2/24.
+  --gateway IP         The transit network's router (default route of table 200).
+  --service IP/32      EasyManager's service /32, announced into OSPF.
+  --mtu N              The transit NIC's MTU (default: leave it).
+  --service-networks LIST
+                       Comma-separated networks whose /32s are imported from OSPF
+                       (default: the /24 of the service address).
+  --ospf-area AREA     The OSPF area (default 0.0.0.0).
+  The change is applied without the 120 s confirm: the installer runs at the
+  console or over SSH on management, so a revert is not needed.
 EOF
 }
 
@@ -68,6 +89,14 @@ while [ $# -gt 0 ]; do
 	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
+	--l3) L3=1; shift ;;
+	--transit-if) T_IF="${2:?--transit-if needs an interface}"; shift 2 ;;
+	--transit) T_ADDR="${2:?--transit needs an address in CIDR form}"; shift 2 ;;
+	--gateway) T_GW="${2:?--gateway needs an address}"; shift 2 ;;
+	--service) SVC="${2:?--service needs an address}"; shift 2 ;;
+	--mtu) T_MTU="${2:?--mtu needs a number}"; shift 2 ;;
+	--service-networks) SVC_NETS="${2:?--service-networks needs a list}"; shift 2 ;;
+	--ospf-area) AREA="${2:?--ospf-area needs an area}"; shift 2 ;;
 	-h | --help) usage; exit 0 ;;
 	*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
 	esac
@@ -117,6 +146,18 @@ mem_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
 free_gb=$(df -P -BG / | awk 'NR==2 {gsub("G","",$4); print $4}')
 [ "$free_gb" -ge 8 ] || die "at least 8 GB free on / is needed; there are ${free_gb} GB"
 case "$PORT" in '' | *[!0-9]*) die "--port must be a number" ;; esac
+if [ "$L3" -eq 1 ]; then
+	[ -n "$T_IF" ] && [ -n "$T_ADDR" ] && [ -n "$T_GW" ] && [ -n "$SVC" ] ||
+		die "--l3 needs --transit-if, --transit, --gateway and --service"
+	ip link show dev "$T_IF" >/dev/null 2>&1 || die "--transit-if $T_IF is not an interface of this host"
+	T_MTU="${T_MTU:-0}"
+	case "$T_MTU" in *[!0-9]*) die "--mtu must be a number" ;; esac
+	case "$SVC" in */*) ;; *) SVC="$SVC/32" ;; esac
+	[ -n "$SVC_NETS" ] || SVC_NETS="${SVC%.*}.0/24"
+	note "L3 network: transit $T_IF $T_ADDR via $T_GW, service $SVC, importing /32s from $SVC_NETS"
+elif [ -n "$T_IF$T_ADDR$T_GW$SVC$T_MTU$SVC_NETS" ]; then
+	die "the transit options need --l3"
+fi
 note "${PRETTY_NAME}, ${arch}, ${mem_mb} MB memory, ${free_gb} GB free"
 
 # The web UI listens on one explicit address: the one given, the one already
@@ -187,12 +228,22 @@ run install -m 0644 "$HERE/packaging/etc/apt-easymanager-os-updates" /etc/apt/ap
 
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
-HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl)
+HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr)
 
-step "Installing host services (MariaDB, chrony)"
+step "Installing host services (MariaDB, chrony, FRR)"
 run apt_update
 run "${APT[@]}" install "${HOST_PKGS[@]}"
 run systemctl enable --now mariadb.service chrony.service
+
+# FRR carries EasyManager's L3 network (OSPF only: ospfd on, the other daemons
+# off). It is installed on every host so the web UI can switch L3 on later; it
+# has no configuration until the network is applied. FRR is restarted, never
+# reloaded, and only when the daemons file changed.
+if [ -f /etc/frr/daemons ] && grep -q '^ospfd=no' /etc/frr/daemons; then
+	run sed -i 's/^ospfd=no/ospfd=yes/' /etc/frr/daemons
+	run systemctl restart frr
+fi
+run systemctl enable frr
 
 # Crashes: systemd-coredump records each one in the journal and keeps the
 # cores compressed, within size caps.
@@ -206,10 +257,18 @@ getent group easymanager >/dev/null || run groupadd --system easymanager
 getent passwd easymanager >/dev/null ||
 	run useradd --system --gid easymanager --home-dir /var/lib/easymanager --shell /usr/sbin/nologin easymanager
 run install -m 0755 "$HERE"/bin/easymanager-api "$HERE"/bin/easymanagerctl /usr/bin/
-run install -m 0644 "$HERE"/packaging/systemd/*.service /etc/systemd/system/
+run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/systemd/*.path /etc/systemd/system/
 run install -d -m 0750 -o root -g easymanager /etc/easymanager
 run install -d -m 0700 /etc/easymanager/credentials
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager
+# The network helper: the API and the helper meet in the first directory; the
+# second one is the helper's alone (what it restores from).
+run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/network
+run install -d -m 0700 -o root -g root /var/lib/easymanager-net
+# The API reads OSPF's state from vtysh without privileges.
+if getent group frrvty >/dev/null; then
+	id -nG easymanager | tr ' ' '\n' | grep -qx frrvty || run usermod -aG frrvty easymanager
+fi
 if [ ! -f "$CONF" ]; then
 	sed "s|^\([[:space:]]*listen:\).*|\1 $listen|" "$HERE/packaging/etc/easymanager.yaml" >"$CONF.new"
 	chown root:easymanager "$CONF.new" && chmod 0640 "$CONF.new" && mv "$CONF.new" "$CONF"
@@ -228,8 +287,42 @@ fi
 chmod 0600 /etc/easymanager/credentials/easymanager-kek.cred
 run sh -c "mariadb < '$HERE/packaging/sql/bootstrap.sql'"
 
+# --l3: write the network section and apply it (no confirm: the installer runs
+# at the console or over SSH on management). The new configuration is checked
+# with the renderer before it replaces the old one.
+if [ "$L3" -eq 1 ]; then
+	step "Giving EasyManager its L3 network (transit $T_IF, service $SVC)"
+	nets=""
+	IFS=, read -r -a _nets <<<"$SVC_NETS"
+	for n in "${_nets[@]}"; do nets="$nets    - ${n// /}"$'\n'; done
+	block="network:
+  mode: l3
+  transit:
+    interface: $T_IF
+    address: $T_ADDR
+    gateway: $T_GW
+    mtu: $T_MTU
+  service_address: $SVC
+  service_networks:
+$nets  ospf:
+    area: $AREA"
+	# everything but an earlier network: section (a top-level key runs until the next one)
+	awk '/^network:/ {skip=1; next} skip && /^[^[:space:]#]/ {skip=0} !skip' "$CONF" >"$CONF.new"
+	printf '\n%s\n' "$block" >>"$CONF.new"
+	chown root:easymanager "$CONF.new" && chmod 0640 "$CONF.new"
+	if ! /usr/bin/easymanagerctl -config "$CONF.new" network render >>"$LOG" 2>&1; then
+		/usr/bin/easymanagerctl -config "$CONF.new" network render 2>&1 | tail -n 5 >&2 || true
+		rm -f "$CONF.new"
+		die "the L3 settings are not valid (nothing was changed)"
+	fi
+	cp -p "$CONF" "$CONF.pre-l3" && mv "$CONF.new" "$CONF"
+	# --adopt: take over an FRR or networkd file this host had (kept as <file>.pre-kit)
+	run /usr/bin/easymanagerctl -config "$CONF" network apply --adopt --no-confirm
+fi
+
 run systemctl daemon-reload
-run systemctl enable easymanager-api.service
+run systemctl enable easymanager-api.service easymanager-network.path
+run systemctl restart easymanager-network.path
 run systemctl restart easymanager-api.service
 
 # ------------------------------------------------------------------- finish
@@ -255,5 +348,11 @@ if [ -s "$token" ]; then
 fi
 echo "  The browser warns about the certificate until you trust the appliance CA:"
 echo "  download it from System > Certificate after signing in."
+if ! grep -Eq '^[[:space:]]*mode:[[:space:]]*l3' "$CONF"; then
+	echo "  Network: management only. For its own routed (L3) network use System > Network, or re-run:"
+	echo "           sudo ./install.sh --l3 --transit-if IF --transit CIDR --gateway IP --service IP/32"
+else
+	echo "  Network: L3 (see System > Network for the OSPF neighbours and the routes learned)."
+fi
 echo "  Install log: $LOG"
 echo "  Next: sign in, then Cluster > Adopt to read an existing cluster through its packet core."
