@@ -7,7 +7,7 @@ one of its nodes is the standby or down, and lists the cluster's alerts.
 |---|---|
 | Packet core, EasyIMS | through the packet core (`POST /api/v1/ha/cluster/switchover` on the core) |
 | ePDG | to the active ePDG node's own management API when EasyManager owns that node (it runs `easycore-ha switchover`); otherwise through the core, which holds the ePDG's switchover key |
-| EasyDNS | through the core while the core owns EasyDNS. Once EasyManager owns EasyDNS, the core refuses to switch it (`EasyDNS Managed By EasyManager`) and EasyManager does not switch EasyDNS itself yet: use the High Availability page of EasyDNS in the console |
+| EasyDNS | through the core while the core owns EasyDNS. Once EasyManager owns EasyDNS, it switches it **itself** with its owner token (`POST /api/v1/cluster/switchover` with pair `dns`: the same Make Active route as the other pairs); the core, now the delegate, may still switch it too, so Make Active works from the core's and EasyIMS's diagrams |
 | EasyManager's own pair | its own controller (`POST /api/v1/ha/switchover`), see [High availability](high-availability.md) |
 
 ## Make Active

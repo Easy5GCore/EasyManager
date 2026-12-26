@@ -23,6 +23,9 @@ const (
 	// packet core and confirms the core's second node's certificate. Admin
 	// and operator. The core checks its own ha.write of the stored token.
 	PermClusterControl Permission = "cluster.control"
+	// PermProductsWrite changes a product's settings through EasyManager's API forwarder (/products/{core|ims|dns}/...), which
+	// calls the product with EasyManager's owner token: for automation (the Claude skill, scripts) with a service-account token.
+	PermProductsWrite Permission = "products.write"
 	// PermBackupFull makes, downloads, inspects, schedules and restores the unified cluster backup. The file holds every
 	// key and subscriber of the cluster, so only admin has it by default.
 	PermBackupFull Permission = "backup.full"
@@ -41,6 +44,7 @@ var AllPermissions = []struct {
 	{PermClusterRead, "View the cluster: its pairs, nodes, roles, versions and the live view read from the packet core"},
 	{PermClusterWrite, "Adopt a cluster (pin the packet core's certificate, store its API token) and forget it"},
 	{PermClusterControl, "Control the cluster: make a node of any pair active (switchover) through the packet core"},
+	{PermProductsWrite, "Change product settings through the API forwarder (/products/{core|ims|dns}/api/v1/...): EasyManager calls the product with its owner token and audits every write; also lets a token read the products' backups, secrets and accounts that way"},
 	{PermBackupFull, "Make, download, inspect, schedule and restore the unified cluster backup (it holds every secret of the cluster: SIM keys, SUCI keys, certificates, owner tokens)"},
 }
 

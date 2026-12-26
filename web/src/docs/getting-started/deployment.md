@@ -5,7 +5,7 @@ order: 4
 tags: [deploy, deployment, workflow, order, HA, standalone, L3, L2, API, SSH, skill, Proxmox, VMware, P4, hand-over]
 ---
 
-EasyManager is the start point of a deployment and ends up owning every pair. Every step is an API call: the hypervisor's API for the VMs, EasyManager's API, then each product's API. The full guide, with the calls, the reasons and the mistakes to avoid, is `docs/guides/deployment-workflows.md` in the EasyManager repository; the Easy5GCore Claude Code skill follows it.
+EasyManager is the start point of a deployment and ends up owning every pair. Every step is an API call: the hypervisor's API for the VMs, EasyManager's API, then each product's API. The full guide, with the calls, the reasons and the mistakes to avoid, is `docs/guides/deployment-workflows.md` in the EasyManager repository; the Easy5GCore Claude Code skill follows it. After the hand-over, automation configures every product through EasyManager's [API forwarder](/docs/cluster/api-forwarder) with a service-account token.
 
 ## The setups
 

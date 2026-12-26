@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -32,6 +33,10 @@ func (j *inlineJobs) Start(ctx context.Context, spec jobs.Spec) (uint64, error) 
 	for _, st := range spec.Steps {
 		sc := &jobs.StepContext{Context: ctx, JobID: j.n, Values: map[string]any{}, Detail: func(string) {}}
 		if err := st.Do(sc); err != nil {
+			var soft *jobs.SoftError
+			if errors.As(err, &soft) {
+				continue
+			}
 			return j.n, err
 		}
 	}

@@ -75,6 +75,8 @@ type Deps struct {
 	// Fleet is the cluster EasyManager holds: adoption, the stored model
 	// and the live view (nil: the /cluster operations answer 503).
 	Fleet *fleet.Service
+	// Products is what the API forwarder (/products/...) sends calls through: the Fleet service when nil (a fake in tests).
+	Products ProductForwarder
 	// Backups is the unified cluster backup (nil: the /backups operations answer 503).
 	Backups *clusterbackup.Service
 	// Network is the exchange directory with the root network helper (nil: the
@@ -232,6 +234,8 @@ func (s *Server) handler() http.Handler {
 		ar.Get("/ws", s.serveWS)
 		// The ePDG nodes' management APIs (internal/fleet/epdg.go), forwarded with the node's owner token.
 		ar.HandleFunc("/epdg/{node}/*", s.epdgProxy)
+		// The API forwarder for automation: the core, EasyIMS and EasyDNS APIs with EasyManager's owner tokens (product_handlers.go).
+		ar.HandleFunc("/products/{product}/*", s.productProxy)
 		ar.Get("/epdg-live/{what}", s.epdgLive)
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline EasyManager can't reach; the web UI has the API reference.

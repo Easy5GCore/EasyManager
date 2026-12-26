@@ -72,7 +72,7 @@ reads are never owned.
 |---|---|---|
 | Packet core (EasyOpen5GS) | The core's owner code (`POST /api/v1/owner/code` on the core, `eo5gs-owner1:...`), one per pair | Through the core |
 | EasyIMS | EasyIMS's owner code (`eims-owner1:...`), one per pair | Through the core |
-| EasyDNS | A transfer from the core: the core adopted EasyDNS first and becomes its **delegate** (`core-delegate`), which keeps feeding the zones | On EasyDNS's own High Availability page in the console. The core no longer switches an EasyDNS that EasyManager owns, so `POST /cluster/switchover` for `dns` is refused until EasyManager switches EasyDNS itself (not built yet) |
+| EasyDNS | A transfer from the core: the core adopted EasyDNS first and becomes its **delegate** (`core-delegate`), which keeps feeding the zones | `POST /cluster/switchover` for `dns`: EasyManager asks the active EasyDNS node itself with its owner token. The core, as delegate, may switch it too (the one HA operation EasyDNS's delegate scope holds), so Make Active also works from the core's and EasyIMS's diagrams |
 | ePDG | Each node's owner code from `easycore-epdg-api` (`eepdg-owner1:...`), one per node; both nodes = **Owned** | The owned active node runs its own switchover; otherwise through the core's switchover key |
 
 **Without EasyManager** the older model applies, and still works unchanged: the packet core is the hub. It owns the
@@ -233,16 +233,19 @@ All through EasyManager's API (base `https://<EasyManager>:8443/api/v1`) and the
    Every product's HA diagram now draws EasyManager.
 
 Why the hand-over comes last: an owned product refuses configuration writes from its own administrators and tokens
-(`409 managed_by_easymanager`), and EasyManager has no token-authenticated API yet that forwards calls to the core,
-EasyIMS or EasyDNS (it has one for the ePDG nodes). Claiming each product as soon as it exists would push steps 3 to 8
-through browser sessions in EasyManager's console. Claiming last keeps every deployment step a plain product API call,
-and the cluster never depends on EasyManager to run.
+(`409 managed_by_easymanager`). The deployment steps before it are plain product API calls, so the cluster never depends
+on EasyManager to be built. **After the hand-over the skill and any automation configure through EasyManager**: the
+[API forwarder](api-forwarder.md) takes an EasyManager service-account token and forwards
+`/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/...` to the product with EasyManager's owner token (the ePDG nodes:
+`/api/v1/epdg/{a|b}/...`), audited as `product.call`. Anything that works as a call to a product API before the
+hand-over works as a call to the forwarder after it, with the product's own path.
 
 ### 11. Day two, through EasyManager
 
 | Task | How |
 |---|---|
-| Make Active | `POST /cluster/switchover` with the pair (`core`, `ims` or `epdg`) and the node (`a` or `b`) at a quiet moment; EasyDNS on its own High Availability page in the console (see [Who owns what](#who-owns-what)) |
+| Make Active | `POST /cluster/switchover` with the pair (`core`, `ims`, `epdg` or `dns`) and the node (`a` or `b`) at a quiet moment; once EasyManager owns EasyDNS it switches it itself |
+| The core's, EasyIMS's and EasyDNS's settings, subscribers, plans, anything their APIs do | `/api/v1/products/{core|ims|dns}[-a|-b]/api/v1/<the product API path>` with a service-account token: reads need `cluster.read`, writes `cluster.control` or `products.write` ([API forwarder](api-forwarder.md)) |
 | The ePDG's settings, services, logs, backups, certificates, upgrade | `/api/v1/epdg/a/...` and `/api/v1/epdg/b/...` (the node API path) (reads need `cluster.read`, writes `cluster.control`) |
 | EasyManager's own network and pair | `/api/v1/system/network`, `/api/v1/ha/*` |
 | The core's, EasyIMS's and EasyDNS's own pages | The single console: each product's pages inside EasyManager ([The single console](console.md)) |
@@ -318,7 +321,7 @@ the claims.
 | Option | Verdict |
 |---|---|
 | **A. The skill deploys EasyManager first, then the cluster through each product's API, then hands the cluster to EasyManager (steps 0 to 11)** | **Recommended today.** Every step is an existing API call: the products', EasyManager's, or the hypervisor's (the guest agent, for the steps no product API covers yet). SSH only installs the guest agent on Proxmox. EasyManager is up first, as the owner wants, and ends up owning everything. |
-| B. EasyManager first, and each product claimed as soon as it exists | Not today: owned products refuse configuration writes from everyone but EasyManager, and EasyManager has no token API that forwards calls to the core, EasyIMS or EasyDNS, so the deployment would run through browser sessions. |
+| B. EasyManager first, and each product claimed as soon as it exists | Possible now through the [API forwarder](api-forwarder.md) (a service-account token, every product call forwarded with the owner token and audited); not yet the recommended order, because the skill's scripts call the products directly and the forwarder adds a hop to every step. |
 | C. The skill creates only EasyManager and calls EasyManager's deploy API; EasyManager creates the VMs, installs, configures and owns the cluster | **The target (P4, not built yet).** EasyManager becomes the single implementation of the workflow, and the skill stays a thin client of one API. |
 | D. No EasyManager: the skill drives each product, the core is the hub | Supported, for sites that do not want a manager VM. |
 
@@ -346,7 +349,7 @@ Until P4 ships, the skill runs option A.
 ## See also
 
 - [Installation](installation.md), [Adopt a cluster](adopt-a-cluster.md), [Ownership](ownership.md),
-  [The L3 network](network.md), [High availability](high-availability.md), [Control](control.md)
+  [The L3 network](network.md), [High availability](high-availability.md), [Control](control.md), [API forwarder](api-forwarder.md)
 - The reference architecture and diagrams:
   [EasyOpen5GS reference architecture](https://github.com/Easy5GCore/EasyOpen5GS/blob/main/docs/guides/reference-architecture.md)
 - [Easy5GCore-Skill](https://github.com/Easy5GCore/Easy5GCore-Skill): this workflow as one Claude Code skill

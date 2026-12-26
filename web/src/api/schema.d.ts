@@ -749,7 +749,7 @@ export interface paths {
         put?: never;
         /**
          * Upgrade the whole ePDG pair in the kit's order, as one job
-         * @description Needs both nodes owned. Steps: check both nodes and the commit; upgrade the active node (its install builds the image, nothing restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. One pair upgrade runs at a time (409). Audited as epdg.upgrade.
+         * @description Needs both nodes owned. Steps: check both nodes and the commit; upgrade the active node (its install builds the image, nothing restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. A single ePDG node (one node by design) is upgraded in place: the node is upgraded, the job waits for the node API's self-restart and the commit, runs the health checks and waits for the clients to reconnect; Wi-Fi Calling is down during it (the view's single is true), and confirm must be true all the same. One upgrade runs at a time (409). Audited as epdg.upgrade.
          */
         post: operations["upgradeEpdgPair"];
         delete?: never;
@@ -2367,7 +2367,7 @@ export interface components {
              * @example /api/v1/schemas/EpdgUpgradeBody.json
              */
             readonly $schema?: string;
-            /** @description Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect */
+            /** @description Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect (a single node: Wi-Fi Calling is down during the upgrade) */
             confirm: boolean;
             /** @description The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main */
             expected_commit: string;
@@ -2640,6 +2640,8 @@ export interface components {
             repo: string;
             /** Format: int64 */
             running_job?: number;
+            /** @description One ePDG node by design: the upgrade runs in place and Wi-Fi Calling is down during it */
+            single: boolean;
             up_to_date: boolean;
         };
         FleetLive: {

@@ -1661,7 +1661,7 @@
             "type": "string"
           },
           "confirm": {
-            "description": "Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect",
+            "description": "Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect (a single node: Wi-Fi Calling is down during the upgrade)",
             "type": "boolean"
           },
           "expected_commit": {
@@ -2310,6 +2310,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "single": {
+            "description": "One ePDG node by design: the upgrade runs in place and Wi-Fi Calling is down during it",
+            "type": "boolean"
+          },
           "up_to_date": {
             "type": "boolean"
           }
@@ -2320,7 +2324,8 @@
           "repo",
           "clients",
           "clients_known",
-          "up_to_date"
+          "up_to_date",
+          "single"
         ],
         "type": "object"
       },
@@ -8651,7 +8656,7 @@
         "x-permission": "cluster.read"
       },
       "post": {
-        "description": "Needs both nodes owned. Steps: check both nodes and the commit; upgrade the active node (its install builds the image, nothing restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. One pair upgrade runs at a time (409). Audited as epdg.upgrade.",
+        "description": "Needs both nodes owned. Steps: check both nodes and the commit; upgrade the active node (its install builds the image, nothing restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. A single ePDG node (one node by design) is upgraded in place: the node is upgraded, the job waits for the node API's self-restart and the commit, runs the health checks and waits for the clients to reconnect; Wi-Fi Calling is down during it (the view's single is true), and confirm must be true all the same. One upgrade runs at a time (409). Audited as epdg.upgrade.",
         "operationId": "upgradeEpdgPair",
         "requestBody": {
           "content": {

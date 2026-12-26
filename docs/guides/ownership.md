@@ -95,7 +95,7 @@ do not give it), Services, Logs, Backups (back up and download, restore), HA (st
 and Upgrade (a pinned ref, or a git bundle with its sha256). Every write runs on the node as one job at a time, is
 audited there (a JSONL file and syslog) and by EasyManager (`epdg.call`, with the path and the status, never the body).
 `GET`s need `cluster.read`; every write needs `cluster.control`. The API is
-`/api/v1/epdg/{a|b}/<the node's API path>`.
+`/api/v1/epdg/{a|b}/<the node's API path>`. The core, EasyIMS and EasyDNS have the same for automation: see [the API forwarder](api-forwarder.md).
 
 **Make Active** for the ePDG: when EasyManager owns the active node, it asks that node to run its own switchover
 (`easycore-ha switchover`) and follows it. If it does not own the active node, it goes through the core, which keeps

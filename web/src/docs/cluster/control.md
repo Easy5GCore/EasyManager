@@ -10,7 +10,7 @@ EasyManager switches the cluster's pairs over and watches the result:
 
 - the **packet core** and **EasyIMS** through the packet core;
 - the **ePDG** through the active ePDG node's own management API when EasyManager owns it, otherwise through the packet core, which holds the ePDG's switchover key;
-- **EasyDNS** through the packet core while the core owns it. Once EasyManager owns EasyDNS the core no longer switches it, and EasyManager does not switch EasyDNS itself yet: use EasyDNS's own High Availability page in the [console](/docs/cluster/console);
+- **EasyDNS** through the packet core while the core owns it. Once EasyManager owns EasyDNS it switches it itself with its owner token (the same Make Active and `POST /api/v1/cluster/switchover`); the core, as EasyDNS's delegate, may still switch it, so Make Active works from every host's diagram;
 - **EasyManager's own pair** with its own controller ([High availability](/docs/operations/high-availability)).
 
 ## Make Active

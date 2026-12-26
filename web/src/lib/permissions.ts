@@ -11,6 +11,9 @@ export const CLUSTER_WRITE = "cluster.write";
 /** Control the cluster: make a node of any pair active (admin and operator). */
 export const CLUSTER_CONTROL = "cluster.control";
 
+/** Change product settings through the API forwarder (/products/...): for automation tokens (admin holds it). */
+export const PRODUCTS_WRITE = "products.write";
+
 /** Make, download, inspect, schedule and restore the unified cluster backup (admin only by default). */
 export const BACKUP_FULL = "backup.full";
 
