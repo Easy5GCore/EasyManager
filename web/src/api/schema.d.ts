@@ -802,6 +802,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cluster/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every product's nodes, installed releases and live load
+         * @description Per product (core, ims, dns, epdg and EasyManager itself): whether EasyManager owns it, each node's role and installed release, the live sessions and registrations from the Overview (the quiet-moment check), the warning to confirm and the stored releases. Nodes of an owned pair are read live; a node that does not answer shows why. Needs cluster.read.
+         */
+        get: operations["getClusterUpgrade"];
+        put?: never;
+        /**
+         * Upgrade one product to a stored release, as a job
+         * @description A pair: preflight (both nodes read and healthy, roles, versions, the release installable: min_upgrade_from, not a downgrade), the quiet-moment check (the live sessions or registrations against max_sessions and max_calls), the release pushed to and staged on every node that needs it (both or none), pair maintenance on, the STANDBY upgraded (the node installs detached and its API restarts; the job waits and reconciles from the installed version), health checks, Make Active on the upgraded node, the traffic back, the other node upgraded, final checks and maintenance off. A release whose manifest says pair_order active-first upgrades the active node first and declares a short outage. A single node is upgraded in place and is down meanwhile. The first failure stops the job and leaves the pair in maintenance with the reason: nothing is switched back by itself. The ePDG takes a release bundle through the kit's own order. EasyManager's own pair (product manager) upgrades the standby, then switches; run it again on the new active node to upgrade the other. One upgrade runs at a time (409). confirm must be true. The job's progress is the websocket topic job:<id>. Audited as cluster.upgrade. Needs cluster.control.
+         */
+        post: operations["upgradeProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/upgrade/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll one product back from a release, as a job
+         * @description The same order as the upgrade, with each node's own POST /system/upgrade/rollback instead of the install: the nodes that run the release go back to their previous release, the standby first. Pair maintenance, health checks and the switchover are the same; a node that has no previous release stops the job. The ePDG rolls back by upgrading to the older bundle or a ref. Audited as cluster.upgrade.rollback. Needs cluster.control.
+         */
+        post: operations["rollbackProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/epdg/upgrade": {
         parameters: {
             query?: never;
@@ -1269,6 +1313,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The release store
+         * @description Every verified release EasyManager holds (the packet core, EasyIMS, EasyDNS, the ePDG bundle and EasyManager itself): version, SHA-256, who signed it (or that it was pinned), its manifest. Needs cluster.read.
+         */
+        get: operations["listReleases"];
+        put?: never;
+        /**
+         * Upload a release
+         * @description The body is the release tarball (make dist), streamed to disk (up to 2 GiB). It is verified with EasyCore-HA's release.Stage: release.json must list every file with its sha256 (a tampered or extra file is refused), and the release must be signed by a key in /etc/easymanager/release-keys.d (the signature is inside the tarball as release.sig, or sent in X-Release-Signature) or, unsigned, carry X-Release-SHA256 equal to the tarball's own sha256. The product comes from the manifest; give ?product= to refuse a release for another one. A version that is stored already: 409. Needs cluster.control.
+         */
+        post: operations["uploadRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a stored release
+         * @description Refused (409) while an upgrade runs, which may be pushing it. Needs cluster.control.
+         */
+        delete: operations["deleteRelease"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -1600,6 +1688,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This node's last upgrade or rollback
+         * @description The newest install or rollback job of this EasyManager node, read from its job files, so it answers the same before, during and after the API's restart: job_id, state (queued, running, succeeded, failed), step, progress, the log tail, the result (from, to, rolled_back) and the error. Null: none yet. Needs system.read.
+         */
+        get: operations["getSystemUpgrade"];
+        put?: never;
+        /**
+         * Upgrade this EasyManager node to a stored release
+         * @description Queues the install through the root helper (easymanager-upgrade.path): the staged release's install.sh --yes --upgrade --offline runs in its own unit, the API restarts, and if it does not come back on the new version the old binaries are put back by themselves. The active node of an EasyManager pair refuses unless force is true (use POST /cluster/upgrade with product manager, which upgrades the standby first). GET /system/upgrade follows it. Audited as system.upgrade. Needs system.write.
+         */
+        post: operations["startSystemUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/upgrade/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put this node's previous EasyManager release back
+         * @description The previous release's binaries are put back and the API restarts; with restore_backup the safety backup's database dump is restored first (migrations the new release ran are undone only that way). No previous release: 409. Audited as system.upgrade.rollback. Needs system.write.
+         */
+        post: operations["rollbackSystemUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/versions": {
         parameters: {
             query?: never;
@@ -1749,6 +1881,11 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username: string;
+        };
+        Actor: {
+            id: string;
+            type: string;
+            via?: string;
         };
         AddPasskeyInputBody: {
             /**
@@ -2357,6 +2494,53 @@ export interface components {
              */
             reason: string;
         };
+        ClusterUpgradeBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterUpgradeBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the upgrade interrupts the live service (the switchover re-attaches devices and ends calls in progress; a single node is down while it is upgraded). GET /cluster/upgrade shows the live load and the warning */
+            confirm: boolean;
+            /**
+             * Format: int64
+             * @description The same for calls in progress, where the product reports them
+             */
+            max_calls?: number;
+            /**
+             * Format: int64
+             * @description Refuse (before anything changes, and again just before the switch) while the live sessions or registrations are above this
+             */
+            max_sessions?: number;
+            /** @description Only for product manager in a pair: an API token with system.write (a service account). It is valid on the standby node too (the database is replicated); it is used for this job only and never stored or logged. Not needed when this call itself carries a bearer token */
+            peer_token?: string;
+            /**
+             * @description The product: core (EasyOpen5GS), ims (EasyIMS), dns (EasyDNS), epdg (the ePDG bundle) or manager (EasyManager's own pair)
+             * @enum {string}
+             */
+            product: "core" | "ims" | "dns" | "epdg" | "manager";
+            /**
+             * @description The release's id in the store (GET /releases). For a rollback: the release being rolled back from
+             * @example ims-1.4.0
+             */
+            release: string;
+        };
+        ClusterUpgradeView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterUpgradeView.json
+             */
+            readonly $schema?: string;
+            /** @description Per product: its nodes with role and installed release, the live load, the warning to confirm and the stored releases */
+            products: components["schemas"]["FleetUpgradeProduct"][];
+            /**
+             * Format: int64
+             * @description The upgrade job that has not ended (one runs at a time)
+             */
+            running_job?: number;
+        };
         CoreNodeRequest: {
             /**
              * Format: uri
@@ -2509,9 +2693,14 @@ export interface components {
             /** @description Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect (a single node: Wi-Fi Calling is down during the upgrade) */
             confirm: boolean;
             /** @description The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main */
-            expected_commit: string;
-            /** @description The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository) */
-            ref: string;
+            expected_commit?: string;
+            /** @description The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository). Give ref with expected_commit, or release */
+            ref?: string;
+            /**
+             * @description Instead of ref: the id of an ePDG release bundle in the release store (POST /releases): the kit, its images and binaries are pushed to the nodes, which need no internet. The bundle's controller (easycore-ha) is restarted on the old active node at the end, when the bundle carries a new one
+             * @example epdg-1.5.0+easycore.0123456789ab
+             */
+            release?: string;
         };
         EpdgUpgradeStarted: {
             /**
@@ -2591,6 +2780,12 @@ export interface components {
              */
             last: number;
             more: boolean;
+        };
+        File: {
+            path: string;
+            sha256: string;
+            /** Format: int64 */
+            size?: number;
         };
         FleetAlert: {
             /** @description A stable key: the same condition has the same key from poll to poll */
@@ -2828,6 +3023,22 @@ export interface components {
              * @description When the core was last asked
              */
             polled_at?: string;
+        };
+        FleetLoad: {
+            /**
+             * Format: int64
+             * @description Calls in progress, when the product reports them
+             */
+            calls: number;
+            /** @description The load could be read: when false the quiet-moment check cannot run and says so */
+            known: boolean;
+            /** @description What is not reported, when something is not */
+            note?: string;
+            /**
+             * Format: int64
+             * @description UEs and data sessions (core), registrations (IMS), tunnels (ePDG)
+             */
+            sessions: number;
         };
         FleetManager: {
             /** @description Its service /32, as it tells the products (owner.address, else the L3 network's service address); empty in management-only mode */
@@ -3126,6 +3337,30 @@ export interface components {
              * @enum {string}
              */
             product: "core" | "ims";
+        };
+        FleetUpgradeNode: {
+            /** @description Why the node could not be read */
+            error?: string;
+            /** @enum {string} */
+            node: "a" | "b";
+            role?: string;
+            /** @description The installed release (the ePDG: the kit commit) */
+            version?: string;
+        };
+        FleetUpgradeProduct: {
+            /** @description The live service now, from the Overview: the quiet-moment check reads it */
+            load: components["schemas"]["FleetLoad"];
+            name: string;
+            nodes: components["schemas"]["FleetUpgradeNode"][];
+            /** @description EasyManager holds the product's owner token (every node, for the ePDG): it can upgrade it */
+            owned: boolean;
+            /** @enum {string} */
+            product: "core" | "ims" | "dns" | "epdg" | "manager";
+            /** @description Ids of the stored releases, newest first */
+            releases: string[];
+            single: boolean;
+            /** @description What the upgrade does to the live service; confirm it */
+            warning: string;
         };
         FleetView: {
             /**
@@ -3625,6 +3860,22 @@ export interface components {
             /** @description Redeem with a passkey or a one-time code */
             ticket: string;
         };
+        Manifest: {
+            /** Format: date-time */
+            built_at: string;
+            commit?: string;
+            files: components["schemas"]["File"][];
+            min_upgrade_from?: string;
+            offline: boolean;
+            pair_order?: string;
+            product: string;
+            requires?: {
+                [key: string]: string;
+            };
+            schema: components["schemas"]["Schema"];
+            standby_compatible: components["schemas"]["Range"];
+            version: string;
+        };
         MeBody: {
             /**
              * Format: uri
@@ -4094,6 +4345,12 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        Range: {
+            /** Format: int64 */
+            max_schema: number;
+            /** Format: int64 */
+            min_schema: number;
+        };
         Record: {
             action: string;
             /** Format: int64 */
@@ -4111,6 +4368,52 @@ export interface components {
             target_type: string;
             /** Format: date-time */
             ts: string;
+        };
+        Release: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Release.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description The release's id: <product>-<version>
+             * @example core-1.4.0
+             */
+            id: string;
+            /** @description release.json: files, minimum version to upgrade from, pair order, schema range */
+            manifest: components["schemas"]["Manifest"];
+            /** @description Accepted unsigned, on a SHA-256 the uploader pinned */
+            pinned: boolean;
+            /**
+             * @description The product the release is for
+             * @enum {string}
+             */
+            product: "core" | "ims" | "dns" | "epdg" | "manager";
+            /** @description The tarball's SHA-256: the nodes check it again */
+            sha256: string;
+            /** @description The name of the trusted key whose signature the release carries */
+            signed_by?: string;
+            /**
+             * Format: int64
+             * @description The tarball's size in bytes
+             */
+            size: number;
+            /** Format: date-time */
+            uploaded_at: string;
+            uploaded_by?: string;
+            /** @example 1.4.0 */
+            version: string;
+        };
+        ReleaseList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ReleaseList.json
+             */
+            readonly $schema?: string;
+            /** @description Every stored release, per product newest first */
+            releases: components["schemas"]["Release"][];
         };
         ReleaseResult: {
             /**
@@ -4186,6 +4489,27 @@ export interface components {
             name: string;
             permissions: string[];
         };
+        RollbackSystemUpgradeRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RollbackSystemUpgradeRequest.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true */
+            confirm: boolean;
+            /** @description Restore the database dump the install made (loses what changed since) */
+            restore_backup: boolean;
+        };
+        RollbackSystemUpgradeResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RollbackSystemUpgradeResponse.json
+             */
+            readonly $schema?: string;
+            job_id: string;
+        };
         RotateInBody: {
             /**
              * Format: uri
@@ -4230,6 +4554,10 @@ export interface components {
             nexthop?: string;
             /** @example 203.0.113.31/32 */
             prefix: string;
+        };
+        Schema: {
+            /** Format: int64 */
+            max_migration: number;
         };
         Seal: {
             /**
@@ -4418,6 +4746,15 @@ export interface components {
             /** @description Its version, as dpkg has it */
             version?: string;
         };
+        StartSystemUpgradeResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/StartSystemUpgradeResponse.json
+             */
+            readonly $schema?: string;
+            job_id: string;
+        };
         Stats: {
             /** Format: int64 */
             commands: number;
@@ -4525,6 +4862,37 @@ export interface components {
             host?: components["schemas"]["HostInfo"];
             version: string;
         };
+        SystemUpgradeBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SystemUpgradeBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the API restarts, its sessions end and the web UI is unavailable for a minute (the cluster keeps running: EasyManager is never in its data path) */
+            confirm: boolean;
+            /** @description This node is the active one of a pair: upgrade it anyway (the standby is upgraded first through /cluster/upgrade, product manager) */
+            force?: boolean;
+            /**
+             * @description The release's id in the store (an EasyManager release)
+             * @example manager-0.4.0
+             */
+            release: string;
+            /** @description Dump the database first, so a rollback can restore it */
+            safety_backup?: boolean;
+        };
+        SystemUpgradeStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SystemUpgradeStatus.json
+             */
+            readonly $schema?: string;
+            /** @description The newest install or rollback job, read from its file; absent when there has been none */
+            last?: components["schemas"]["Upgrade"];
+            /** @description The version of the running API (after the install it is the new one) */
+            running_version: string;
+        };
         SystemVersions: {
             /**
              * Format: uri
@@ -4611,6 +4979,42 @@ export interface components {
             display_name?: string;
             roles?: string[];
             unlock?: boolean;
+        };
+        Upgrade: {
+            actor: components["schemas"]["Actor"];
+            args?: unknown;
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            job_id: string;
+            kind: string;
+            log_tail?: string[];
+            /** Format: int64 */
+            progress: number;
+            result?: components["schemas"]["UpgradeResult"];
+            /** Format: date-time */
+            started?: string;
+            state: string;
+            step?: string;
+        };
+        UpgradeJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/UpgradeJob.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job to follow: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
+        UpgradeResult: {
+            from?: string;
+            rolled_back?: boolean;
+            safety_backup?: string;
+            to: string;
         };
         UploadInBody: {
             /**
@@ -6185,6 +6589,101 @@ export interface operations {
             };
         };
     };
+    getClusterUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterUpgradeView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    upgradeProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterUpgradeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rollbackProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClusterUpgradeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getEpdgUpgrade: {
         parameters: {
             query?: never;
@@ -6998,6 +7497,109 @@ export interface operations {
             };
         };
     };
+    listReleases: {
+        parameters: {
+            query?: {
+                product?: "core" | "ims" | "dns" | "epdg" | "manager";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    uploadRelease: {
+        parameters: {
+            query?: {
+                /** @description The product the release must be for (refused when it is for another) */
+                product?: "core" | "ims" | "dns" | "epdg" | "manager";
+            };
+            header?: {
+                /** @description The tarball's SHA-256 the uploader vouches for: an unsigned release is accepted only on it (a build you made yourself). Without it the release must be signed by a trusted key */
+                "X-Release-SHA256"?: string;
+                /** @description A detached ed25519 signature of release.json (hex or base64), when the tarball carries none */
+                "X-Release-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The release tarball (gzip), as make dist builds it */
+        requestBody: {
+            content: {
+                "application/gzip": string;
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     listRoles: {
         parameters: {
             query?: never;
@@ -7701,6 +8303,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TLSState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemUpgradeStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startSystemUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemUpgradeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartSystemUpgradeResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rollbackSystemUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackSystemUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RollbackSystemUpgradeResponse"];
                 };
             };
             /** @description Error */

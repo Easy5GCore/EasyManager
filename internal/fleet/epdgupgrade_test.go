@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/release"
+
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
+	"github.com/Easy5GCore/EasyManager/internal/relstore"
 )
 
 const (
@@ -132,6 +135,11 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 		if nd.jobCut {
 			return put(map[string]any{"state": "failed", "error": "the API restarted while this job ran, so its result is unknown: check the node"})
 		}
+		return put(map[string]any{"state": "done"})
+	case "POST /api/v1/ha/restart-controller":
+		f.log("restart-controller " + letter)
+		return put(map[string]any{"job_id": "rc-" + letter})
+	case "GET /api/v1/jobs/rc-" + letter:
 		return put(map[string]any{"state": "done"})
 	case "POST /api/v1/ha/switchover":
 		f.log("switchover " + letter)
@@ -440,5 +448,80 @@ func TestSingleNodeRefusals(t *testing.T) {
 	u.Clock = g.clk
 	if err := u.preflight(context.Background(), func(string) {}); err == nil {
 		t.Fatal("an unpinned ref is refused")
+	}
+}
+
+// ---- release bundles
+
+func bundleEntry(commit string) *relstore.Release {
+	m := &release.Manifest{Product: "easycore-epdg", Version: "1.5.0+easycore.222222222222", Commit: commit}
+	return &relstore.Release{ID: "epdg-1.5.0+easycore.222222222222", Product: relstore.KindEPDG, Version: m.Version, SHA256: strings.Repeat("cd", 32), Manifest: m}
+}
+
+func (f *fakePair) runBundle(rel *relstore.Release, push func(string) error) ([]string, error) {
+	u := NewEpdgUpgrade(f, "", "")
+	u.Clock = f.clk
+	u.Bundle, u.RestartController = rel, true
+	u.Push = func(_ context.Context, node string, r *relstore.Release) error {
+		f.log("push " + node + " " + r.Version)
+		return push(node)
+	}
+	var details []string
+	for _, st := range u.Steps() {
+		name := st.Name
+		err := st.Do(&jobs.StepContext{Context: context.Background(), Detail: func(s string) { details = append(details, name+": "+s) }})
+		f.log("step " + name)
+		if err != nil {
+			f.log("FAILED " + name)
+			return details, err
+		}
+	}
+	return details, nil
+}
+
+func TestBundleUpgradeUploadsThenInstallsByRelease(t *testing.T) {
+	f := newPair()
+	_, err := f.runBundle(bundleEntry(newCommit), func(string) error { return nil })
+	if err != nil {
+		t.Fatalf("%v\n%s", err, f.order())
+	}
+	pa, ua, sw, pb, ub, rc := idx(f.calls, "push a"), idx(f.calls, "upgrade a"), idx(f.calls, "switchover a"), idx(f.calls, "push b"), idx(f.calls, "upgrade b"), idx(f.calls, "restart-controller")
+	if !(pa >= 0 && pa < ua && ua < sw && sw < pb && pb < ub && ub < rc) {
+		t.Fatalf("order: push, upgrade the active node, switchover, push, upgrade the other, restart the controller:\n%s", f.order())
+	}
+	if !strings.Contains(f.calls[ua], "release:1.5.0+easycore.222222222222") || strings.Contains(f.calls[ua], "ref") {
+		t.Fatalf("the install names the staged release, not a ref: %s", f.calls[ua])
+	}
+	if !strings.HasPrefix(f.calls[rc], "restart-controller a") {
+		t.Fatalf("the old active node (the standby now) restarts its controller: %s", f.calls[rc])
+	}
+}
+
+func TestBundleRefusals(t *testing.T) {
+	f := newPair()
+	if _, err := f.runBundle(bundleEntry(""), func(string) error { return nil }); err == nil || !strings.Contains(err.Error(), "full 40-character commit") {
+		t.Fatalf("a bundle with no commit: %v", err)
+	}
+	f = newPair()
+	r := bundleEntry(newCommit)
+	r.Product = relstore.KindIMS
+	if _, err := f.runBundle(r, func(string) error { return nil }); err == nil {
+		t.Fatal("a non-ePDG release was accepted")
+	}
+	f = newPair()
+	_, err := f.runBundle(bundleEntry(newCommit), func(string) error { return errors.New("sha256 mismatch") })
+	if err == nil || !strings.Contains(err.Error(), "sha256 mismatch") || idx(f.calls, "upgrade") >= 0 {
+		t.Fatalf("a failed push stops before any install: %v\n%s", err, f.order())
+	}
+}
+
+func TestBundleSingleNodeHasNoControllerRestart(t *testing.T) {
+	f := newPair()
+	f.single = true
+	if _, err := f.runBundle(bundleEntry(newCommit), func(string) error { return nil }); err != nil {
+		t.Fatalf("%v\n%s", err, f.order())
+	}
+	if idx(f.calls, "restart-controller") >= 0 || idx(f.calls, "push a") < 0 {
+		t.Fatalf("\n%s", f.order())
 	}
 }

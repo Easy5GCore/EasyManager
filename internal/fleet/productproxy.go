@@ -55,6 +55,11 @@ func ProductSensitiveRead(path string) bool {
 // active node) with EasyManager's owner token for that product, and returns the raw response; the caller closes the
 // body. Neither the request body nor the response is buffered. The node's status is returned as it is.
 func (s *Service) ProductStream(ctx context.Context, seg, method, path, rawQuery, contentType string, contentLength int64, body io.Reader) (*http.Response, *ConsoleTarget, error) {
+	return s.productStream(ctx, seg, method, path, rawQuery, contentType, contentLength, body, nil)
+}
+
+// productStream is ProductStream with extra request headers (a release upload carries its sha256 and signature).
+func (s *Service) productStream(ctx context.Context, seg, method, path, rawQuery, contentType string, contentLength int64, body io.Reader, hdr http.Header) (*http.Response, *ConsoleTarget, error) {
 	m := consoleSeg.FindStringSubmatch(seg)
 	if m == nil {
 		return nil, nil, &InputError{"unknown product: use core, ims or dns, with -a or -b for a node"}
@@ -91,6 +96,9 @@ func (s *Service) ProductStream(ctx context.Context, seg, method, path, rawQuery
 	}
 	if body != nil && contentLength >= 0 {
 		req.ContentLength = contentLength
+	}
+	for k, v := range hdr {
+		req.Header[k] = v
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
 	if contentType != "" {

@@ -944,3 +944,22 @@ func TestStandbyStream(t *testing.T) {
 		t.Errorf("outside the scope: %v %v", err, got)
 	}
 }
+
+// The release operations of the products' standby scope (the same list in the products).
+func TestStandbyScopeHasTheReleaseOperations(t *testing.T) {
+	for _, ok := range []struct{ m, p string }{
+		{"GET", "/api/v1/system/releases"}, {"POST", "/api/v1/system/releases"}, {"DELETE", "/api/v1/system/releases/1.4.0"},
+		{"GET", "/api/v1/system/upgrade"}, {"POST", "/api/v1/system/upgrade"}, {"POST", "/api/v1/system/upgrade/rollback"},
+	} {
+		if !StandbyPathAllowed(ok.m, ok.p) {
+			t.Errorf("%s %s refused", ok.m, ok.p)
+		}
+	}
+	for _, bad := range []struct{ m, p string }{
+		{"DELETE", "/api/v1/system/upgrade"}, {"PUT", "/api/v1/system/releases"}, {"DELETE", "/api/v1/system/releases/../x"}, {"POST", "/api/v1/system/upgrade/x"},
+	} {
+		if StandbyPathAllowed(bad.m, bad.p) {
+			t.Errorf("%s %s allowed", bad.m, bad.p)
+		}
+	}
+}

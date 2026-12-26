@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  ArrowUpCircle,
   BellRing,
   BookOpen,
   ChevronDown,
@@ -132,7 +133,7 @@ const navSections: { key: string; title?: string; items: string[]; custom?: "sub
   {
     key: "manager",
     title: "EasyManager",
-    items: ["/adopt", "/backups", "/system", "/users", "/service-accounts", "/audit"],
+    items: ["/adopt", "/backups", "/upgrades", "/system", "/users", "/service-accounts", "/audit"],
   },
 ];
 
@@ -335,6 +336,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Backups",
       icon: <DatabaseBackup className="size-4" />,
       perm: "backup.full",
+    },
+    {
+      to: "/upgrades",
+      label: "Upgrades",
+      icon: <ArrowUpCircle className="size-4" />,
+      perm: CLUSTER_READ,
     },
     {
       to: "/system",

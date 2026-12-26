@@ -42,7 +42,18 @@ import (
 // haDeps is the pair as the API sees it (the controller's control socket, the
 // helper's exchange, this node's join code).
 func haDeps(cfg appconfig.Config, ctl hactl.Control, _ *tlsutil.Store) *api.HA {
-	return &api.HA{Control: ctl, Exchange: hapair.ExchangeFor(cfg), Offer: hapair.OfferFor(cfg)}
+	pins := &peerPins{cfg: cfg}
+	return &api.HA{Control: ctl, Exchange: hapair.ExchangeFor(cfg), Offer: hapair.OfferFor(cfg), Peer: func() (string, string) {
+		n, err := hanode.LoadOrNil(nodeFile)
+		if err != nil || n == nil {
+			return "", ""
+		}
+		scheme := "https"
+		if cfg.HTTP.Insecure {
+			scheme = "http"
+		}
+		return scheme + "://" + net.JoinHostPort(n.Peer.Management.String(), portOf(cfg.HTTP.Listen)), pins.get(n)
+	}}
 }
 
 // listeners are the API's listeners: http.listen, and on a node of a pair also

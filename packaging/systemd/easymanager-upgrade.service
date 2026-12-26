@@ -1,0 +1,19 @@
+[Unit]
+Description=EasyManager release-push upgrade helper (starts the install the web UI or the API requested)
+Documentation=https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/upgrades.md
+# Root, on purpose: the install replaces the binaries and restarts the API. The API never runs as root; it only
+# writes a typed request into /var/lib/easymanager/hostjobs (EasyCore-HA hostjob). This sweep starts the job in its
+# own transient unit (easymanager-job-<id>), so the install outlives the API it restarts.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/easymanagerctl hostjob process
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictRealtime=yes
+LockPersonality=yes

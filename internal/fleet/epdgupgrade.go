@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
+	"github.com/Easy5GCore/EasyManager/internal/relstore"
 )
 
 // EpdgKitRepo is the only repository an ePDG node fetches its kit from.
@@ -75,6 +76,15 @@ type EpdgUpgrade struct {
 	// Single: one node, upgraded in place (no standby, no switchover).
 	Single bool
 
+	// Bundle: an offline release bundle from the release store (the kit as a git bundle, the images as docker save
+	// tarballs, the API and controller binaries) instead of a ref the node fetches from GitHub. Commit is then the
+	// bundle's own commit and Ref its version. Push uploads it to a node (POST /releases): nil without a bundle.
+	Bundle *relstore.Release
+	Push   func(ctx context.Context, node string, rel *relstore.Release) error
+	// RestartController: after the final checks the controller (easycore-ha) of the node that is the standby is
+	// restarted, when the bundle carries a new one (a running controller keeps its old binary until it is restarted).
+	RestartController bool
+
 	first, second string // the node upgraded first (the active one), and the other (empty for a single node)
 	clients       int    // the connected clients before the switchover
 }
@@ -110,6 +120,7 @@ func (u *EpdgUpgrade) Steps() []jobs.Step {
 		st("Wait for the clients to reconnect", u.waitClients),
 		st("Upgrade the other node", func(ctx context.Context, d func(string)) error { return u.upgradeNode(ctx, d, u.second) }),
 		st("Final checks on both nodes", u.finalChecks),
+		st("Restart the controller on the standby node", u.restartController),
 	}
 }
 
@@ -237,6 +248,15 @@ func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA
 // ---- steps
 
 func (u *EpdgUpgrade) preflight(ctx context.Context, detail func(string)) error {
+	if u.Bundle != nil {
+		if u.Bundle.Product != relstore.KindEPDG {
+			return fmt.Errorf("release %s is for %s, not the ePDG", u.Bundle.ID, u.Bundle.Product)
+		}
+		u.Ref, u.Commit = u.Bundle.Version, u.Bundle.Manifest.Commit
+		if !fullCommit.MatchString(u.Commit) {
+			return errors.New("the release bundle names no full 40-character commit in its manifest: it cannot be checked after the install")
+		}
+	}
 	if u.Ref == "" || !fullCommit.MatchString(u.Commit) {
 		return errors.New("the upgrade needs a ref and the full 40-character commit it must resolve to")
 	}
@@ -346,7 +366,18 @@ func (u *EpdgUpgrade) upgradeNode(ctx context.Context, detail func(string), node
 	var r struct {
 		JobID string `json:"job_id"`
 	}
-	if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/upgrade", map[string]any{"ref": u.Ref, "expected_commit": u.Commit}, &r); err != nil {
+	body := map[string]any{"ref": u.Ref, "expected_commit": u.Commit}
+	if u.Bundle != nil {
+		if u.Push == nil {
+			return errors.New("no way to push the release bundle to the node")
+		}
+		if err := u.Push(ctx, node, u.Bundle); err != nil {
+			return fmt.Errorf("node %s did not take the release bundle: %w", up(node), err)
+		}
+		detail(fmt.Sprintf("Node %s verified and staged the bundle %s", up(node), u.Bundle.Version))
+		body = map[string]any{"release": u.Bundle.Version}
+	}
+	if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/upgrade", body, &r); err != nil {
 		return fmt.Errorf("node %s refused the upgrade: %w", up(node), err)
 	}
 	detail(fmt.Sprintf("Node %s: job %s started", up(node), r.JobID))
@@ -601,6 +632,51 @@ func (u *EpdgUpgrade) finalChecks(ctx context.Context, detail func(string)) erro
 	return nil
 }
 
+// restartController restarts easycore-ha on the node that is the standby now, when the bundle carries a new one (a
+// running controller keeps its old binary until it is restarted). The active node's controller restarts at its next
+// planned switchover: restarting it now would drop the service.
+func (u *EpdgUpgrade) restartController(ctx context.Context, detail func(string)) error {
+	if u.Bundle == nil || !u.RestartController {
+		detail("Nothing to restart: the controller is not part of this upgrade")
+		return nil
+	}
+	if u.Single {
+		detail("A single node runs no pair controller")
+		return nil
+	}
+	node := u.first // the old active node is the standby now
+	var r struct {
+		JobID string `json:"job_id"`
+	}
+	if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/ha/restart-controller", map[string]any{}, &r); err != nil {
+		return fmt.Errorf("node %s did not restart its controller: %w (the new controller runs after its next restart)", up(node), err)
+	}
+	err := u.until(ctx, u.JobTimeout, func() error {
+		var j struct {
+			State string `json:"state"`
+			Error string `json:"error"`
+		}
+		if err := u.get(ctx, node, "/api/v1/jobs/"+r.JobID, &j); err != nil {
+			return err
+		}
+		switch j.State {
+		case "done":
+			return nil
+		case "failed":
+			return &stopError{fmt.Errorf("node %s: the controller restart failed: %s", up(node), j.Error)}
+		}
+		return errors.New("the restart job is " + j.State)
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := u.nodeHealthy(ctx, node); err != nil {
+		return err
+	}
+	detail(fmt.Sprintf("Node %s restarted its controller and is healthy", up(node)))
+	return nil
+}
+
 // ---- the service: start, version view
 
 // EpdgNodeVersion is one node in the version view.
@@ -701,7 +777,11 @@ func (s *Service) EpdgUpgradeView(ctx context.Context) *EpdgUpgradeView {
 type EpdgUpgradeRequest struct {
 	Ref    string
 	Commit string
-	By     uint64
+	// Release: the id of an ePDG release bundle in the release store (instead of Ref and Commit).
+	Release *relstore.Release
+	// Store holds the bundle to push (nil without Release).
+	Store *relstore.Store
+	By    uint64
 }
 
 // upgradeRunning is the id of the pair upgrade job that has not ended (0: none).
@@ -720,6 +800,12 @@ func (s *Service) upgradeRunning(ctx context.Context) uint64 {
 
 // StartEpdgUpgrade starts the pair upgrade job and returns its id. Both nodes must be owned.
 func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (uint64, error) {
+	if in.Release != nil {
+		if in.Store == nil || in.Release.Product != relstore.KindEPDG {
+			return 0, &InputError{"the release is not an ePDG release bundle"}
+		}
+		in.Commit, in.Ref = in.Release.Manifest.Commit, in.Release.Version
+	}
 	if !fullCommit.MatchString(in.Commit) {
 		return 0, &InputError{"commit is the full 40-character commit the ref must resolve to"}
 	}
@@ -741,13 +827,21 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 	}
 	u := NewEpdgUpgrade(s, in.Ref, in.Commit)
 	u.Single = single
+	input := map[string]any{"ref": in.Ref, "commit": in.Commit}
+	if in.Release != nil {
+		u.Bundle, u.RestartController = in.Release, true
+		u.Push = func(ctx context.Context, node string, rel *relstore.Release) error {
+			return s.epdgPush(ctx, node, rel, in.Store)
+		}
+		input = map[string]any{"release": in.Release.ID, "commit": in.Commit}
+	}
 	title := "Upgrade the ePDG pair to " + short(in.Commit)
 	if u.Single {
 		title = "Upgrade the single ePDG node to " + short(in.Commit)
 	}
 	id, err := s.o.Jobs.Start(ctx, jobs.Spec{
 		Kind: "epdg.upgrade", Title: title, CreatedBy: in.By, Trigger: "ePDG Upgrade page",
-		Input: map[string]any{"ref": in.Ref, "commit": in.Commit}, Steps: u.Steps(),
+		Input: input, Steps: u.Steps(),
 		Result: func(*jobs.StepContext) any { return map[string]any{"commit": in.Commit} },
 	})
 	if err != nil {

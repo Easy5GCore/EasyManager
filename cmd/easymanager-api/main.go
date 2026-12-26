@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyManager/internal/api"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
@@ -33,8 +34,10 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/logging"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
+	"github.com/Easy5GCore/EasyManager/internal/relstore"
 	"github.com/Easy5GCore/EasyManager/internal/secrets"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
+	"github.com/Easy5GCore/EasyManager/internal/selfupgrade"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 	"github.com/Easy5GCore/EasyManager/internal/version"
 	"github.com/Easy5GCore/EasyManager/internal/ws"
@@ -204,7 +207,13 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	if err != nil {
 		return fmt.Errorf("backups: %w", err)
 	}
+	// The release store (verified uploads; the trusted keys are /etc/easymanager/release-keys.d) and this node's own
+	// release-push upgrade (the root helper runs the install; see easymanager-upgrade.path).
+	relStore := &relstore.Store{Root: filepath.Join(cfg.StateDir, "releases"), KeysDir: "/etc/easymanager/release-keys.d"}
+	selfEnv := &selfupgrade.Env{StateDir: filepath.Join(cfg.StateDir, "upgrade"), Releases: relStore.Root}
+	selfSvc := selfupgrade.NewService(selfEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), version.Version)
 	deps := api.Deps{
+		Releases: relStore, SelfUpgrade: selfSvc,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
