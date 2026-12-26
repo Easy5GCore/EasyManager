@@ -49,9 +49,9 @@ type FileSink struct{ Path string }
 // Put writes p.
 func (f FileSink) Put(p Progress) {
 	b, _ := json.MarshalIndent(p, "", "  ")
-	_ = os.MkdirAll(filepath.Dir(f.Path), 0o750)
+	_ = os.MkdirAll(filepath.Dir(f.Path), 0o755)
 	tmp := f.Path + ".tmp"
-	if os.WriteFile(tmp, b, 0o640) == nil {
+	if os.WriteFile(tmp, b, 0o644) == nil {
 		_ = os.Rename(tmp, f.Path)
 	}
 }

@@ -50,6 +50,9 @@ const (
 	// DefaultWebPort is the web UI's port when the configuration names none:
 	// both nodes of a pair serve their web UI on the same port.
 	DefaultWebPort = 8443
+	// PeerPinFile is where each node keeps the fingerprint of its peer's HTTPS
+	// certificate (proven by the join code), relative to the state directory.
+	PeerPinFile = "ha/peer.pin"
 )
 
 // Host settings every HA node carries.
@@ -157,6 +160,10 @@ type Env struct {
 	// GroupID resolves a group name; Chown changes a file's owner.
 	GroupID func(name string) (int, error)
 	Chown   func(path string, uid, gid int) error
+	// Fingerprint is this node's HTTPS certificate fingerprint (nil: none).
+	Fingerprint func() (string, error)
+	// StateDir is /var/lib/easymanager (the peer's pin is kept under it).
+	StateDir string
 	// Version is this build's version: both nodes run the same.
 	Version string
 	// Sink receives the progress of a command (nil: none).
@@ -273,6 +280,19 @@ func (r *run) path(p string) string {
 		return p
 	}
 	return filepath.Join(r.env.Root, p)
+}
+
+// writePin records the peer's certificate fingerprint.
+func (r *run) writePin(fp string) error {
+	if fp == "" {
+		return nil
+	}
+	dir := r.env.StateDir
+	if dir == "" {
+		dir = "/var/lib/easymanager"
+	}
+	_, err := r.write(file{path: filepath.Join(dir, PeerPinFile), data: []byte(fp + "\n"), mode: 0o644})
+	return err
 }
 
 func (r *run) read(p string) ([]byte, error) { return os.ReadFile(r.path(p)) }

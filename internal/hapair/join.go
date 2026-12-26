@@ -104,6 +104,9 @@ func (e *Env) Join(ctx context.Context, in JoinInput) error {
 					return err
 				}
 			}
+			if err := r.writePin(b.PeerFingerprint); err != nil {
+				return err
+			}
 			return r.kek(ctx, b.KEK)
 		}},
 		{name: JoinSteps[2], disrupts: "the transit link and OSPF restart once on this node (it serves nothing yet)", do: func(ctx context.Context, r *run) error {

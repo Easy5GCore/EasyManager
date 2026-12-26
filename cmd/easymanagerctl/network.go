@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
 )
@@ -57,14 +58,7 @@ func networkCmd(cfgPath string, args []string) error {
 	if cfgPath == "" {
 		cfgPath = appconfig.DefaultPath
 	}
-	store := netcfg.NewStore(cfg.StateDir)
-	host, _ := os.Hostname()
-	if i := strings.Index(host, "."); i > 0 {
-		host = host[:i]
-	}
-	h := &netcfg.Helper{Private: netcfg.DefaultPrivateDir, Store: store, Exec: netcfg.OSExec{}, Clock: netcfg.RealClock{}, Hostname: host,
-		Settings: func() (appconfig.Network, error) { return store.Effective(cfg) }, Listen: cfg.HTTP.Listen,
-		Self: "/usr/bin/easymanagerctl", ConfigPath: cfgPath}
+	h, host := newNetworkHelper(cfg, cfgPath)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
@@ -111,7 +105,11 @@ func networkCmd(cfgPath string, args []string) error {
 		if err := n.Validate(nil); err != nil {
 			return err
 		}
-		files := netcfg.Render(n, host)
+		haNode, err := h.HA()
+		if err != nil {
+			return err
+		}
+		files := netcfg.RenderHA(n, host, haNode)
 		if len(files) == 0 {
 			fmt.Println("# management-only: no network files")
 		}
@@ -184,4 +182,18 @@ func networkCmd(cfgPath string, args []string) error {
 		return nil
 	}
 	return networkUsageErr()
+}
+
+// newNetworkHelper is the root helper for the settings of cfg: the node's pair
+// identity (when it has one) decides how the files render.
+func newNetworkHelper(cfg appconfig.Config, cfgPath string) (*netcfg.Helper, string) {
+	store := netcfg.NewStore(cfg.StateDir)
+	host, _ := os.Hostname()
+	if i := strings.Index(host, "."); i > 0 {
+		host = host[:i]
+	}
+	return &netcfg.Helper{Private: netcfg.DefaultPrivateDir, Store: store, Exec: netcfg.OSExec{}, Clock: netcfg.RealClock{}, Hostname: host,
+		Settings: func() (appconfig.Network, error) { return store.Effective(cfg) }, Listen: cfg.HTTP.Listen,
+		Self: "/usr/bin/easymanagerctl", ConfigPath: cfgPath,
+		HA: func() (*netcfg.HA, error) { return netcfg.LoadHA(hanode.Path, hanode.AppliedFile) }}, host
 }

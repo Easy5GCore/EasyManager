@@ -40,6 +40,8 @@ type Bundle struct {
 	// Network is node b's own network settings (its transit address and
 	// loopback; the same service /32 and service networks).
 	Network appconfig.Network `json:"network"`
+	// PeerFingerprint is node a's HTTPS certificate fingerprint (node b records it as the pin of its peer).
+	PeerFingerprint string `json:"peer_fingerprint,omitempty"`
 	// WebPort is the port both nodes serve the web UI and API on.
 	WebPort int `json:"web_port"`
 }

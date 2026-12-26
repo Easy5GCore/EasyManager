@@ -25,19 +25,19 @@ const (
 
 // PairRequest is the form of "Add Second Node" as the API queues it.
 type PairRequest struct {
-	PeerAddress   string `json:"peer_address"`
-	PeerPort      int    `json:"peer_port,omitempty"`
-	Code          string `json:"code"`
-	OwnHostname   string `json:"own_hostname"`
-	OwnManagement string `json:"own_management"`
-	OwnTransit    string `json:"own_transit"`
-	OwnLoopback   string `json:"own_loopback"`
-	OwnLink       string `json:"own_link"`
-	PeerTransit   string `json:"peer_transit"`
-	PeerLoopback  string `json:"peer_loopback"`
-	PeerLink      string `json:"peer_link"`
-	Upstream      string `json:"upstream_rid"`
-	WebPort       int    `json:"web_port,omitempty"`
+	PeerAddress   string `json:"peer_address" doc:"The new node's management address"`
+	PeerPort      int    `json:"peer_port,omitempty" doc:"The new node's web UI port (default 8443)"`
+	Code          string `json:"code" doc:"The join code the new node shows"`
+	OwnHostname   string `json:"own_hostname,omitempty" doc:"This node's host name (default: the host name)"`
+	OwnManagement string `json:"own_management,omitempty" doc:"This node's management address (default: the address the web UI listens on)"`
+	OwnTransit    string `json:"own_transit,omitempty" doc:"This node's transit address (default: the network setting)"`
+	OwnLoopback   string `json:"own_loopback" doc:"This node's own /32 on loop0, announced into OSPF (not the service /32)"`
+	OwnLink       string `json:"own_link,omitempty" doc:"This node's address inside the pair link (default 169.254.59.1)"`
+	PeerTransit   string `json:"peer_transit" doc:"The new node's transit address (same transit network, its OSPF router ID)"`
+	PeerLoopback  string `json:"peer_loopback" doc:"The new node's own /32 on loop0"`
+	PeerLink      string `json:"peer_link,omitempty" doc:"The new node's address inside the pair link (default 169.254.59.2)"`
+	Upstream      string `json:"upstream_rid" doc:"The router ID of the pair's upstream router (an OSPF neighbour on the transit)"`
+	WebPort       int    `json:"web_port,omitempty" doc:"The web UI port of both nodes (default 8443)"`
 }
 
 // JoinRequest is what the joining node's API queues after it opened the

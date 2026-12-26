@@ -98,6 +98,13 @@ type Identity struct {
 	Management string
 	Transit    string
 	Address    string
+	// Nodes are the API nodes of a pair (both, with their pins); empty: this one.
+	Nodes []IdentityNode
+}
+
+// IdentityNode is one node of a pair as the products are told about it.
+type IdentityNode struct {
+	Name, URL, Pin string
 }
 
 // OwnerRecord is the body of PUT /owner: EasyManager's record at the product.
@@ -115,7 +122,12 @@ type OwnerRecord struct {
 
 func (id Identity) record() OwnerRecord {
 	n := []ownerclaim.OwnerNode{}
-	if id.APIURL != "" {
+	switch {
+	case len(id.Nodes) > 0:
+		for _, x := range id.Nodes {
+			n = append(n, ownerclaim.OwnerNode{Name: x.Name, URL: x.URL, Fingerprint: x.Pin})
+		}
+	case id.APIURL != "":
 		n = append(n, ownerclaim.OwnerNode{Name: id.Name, URL: id.APIURL, Fingerprint: id.Pin})
 	}
 	c := id.Callers

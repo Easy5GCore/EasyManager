@@ -236,6 +236,7 @@ func (o *Offer) wrong(r Record) {
 	r.Attempts++
 	if r.Attempts >= MaxAttempts {
 		r.Burnt = true
+		r.WireGuardPrivate = "" // the join request carries it to the helper
 	}
 	_ = o.save(r)
 }
@@ -404,6 +405,7 @@ func (o *Offer) Open(purpose string, s Seal, v any) error {
 func (o *Offer) Used() {
 	if r, err := o.Load(); err == nil {
 		r.Burnt = true
+		r.WireGuardPrivate = "" // the join request carries it to the helper
 		r.ProgressUntil = o.now().Add(3 * time.Hour).UTC()
 		_ = o.save(r)
 	}

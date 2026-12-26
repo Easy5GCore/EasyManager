@@ -223,8 +223,10 @@ func (e *Env) Pair(ctx context.Context, in PairInput) error {
 			if err := r.pairKey(""); err != nil {
 				return err
 			}
-			_, err = r.nodeYAML(node)
-			return err
+			if _, err = r.nodeYAML(node); err != nil {
+				return err
+			}
+			return r.writePin(hello.Fingerprint)
 		}},
 		{name: PairSteps[2], disrupts: "nothing: the address stays on svc0 (the drop-in carries exactly the address the file carries)", do: func(ctx context.Context, r *run) error {
 			return r.markActive(svc)
@@ -364,6 +366,10 @@ func (e *Env) bundle(ctx context.Context, r *run, in PairInput, own, peer Identi
 	}
 	defer clear(kek)
 	nb := n.Normalized()
+	fp := ""
+	if e.Fingerprint != nil {
+		fp, _ = e.Fingerprint()
+	}
 	tp, _ := nb.TransitPrefix()
 	nb.Transit.Address = netip.PrefixFrom(peer.Transit, tp.Bits()).String()
 	nb.Loopback = netip.PrefixFrom(peer.Loopback, 32).String()
@@ -377,7 +383,7 @@ func (e *Env) bundle(ctx context.Context, r *run, in PairInput, own, peer Identi
 	}
 	return hajoin.Bundle{Created: e.now(), PairKey: strings.TrimSpace(string(pk)), KEK: normalizeKEK(kek),
 		ReplPassword: strings.TrimSpace(string(repl)), AdminPassword: strings.TrimSpace(string(adm)),
-		A: ident(own), B: ident(peer), UpstreamRID: in.Upstream.String(), Network: nb, WebPort: port}, nil
+		A: ident(own), B: ident(peer), UpstreamRID: in.Upstream.String(), Network: nb, WebPort: port, PeerFingerprint: fp}, nil
 }
 
 // normalizeKEK is the key-encryption key as hex text.

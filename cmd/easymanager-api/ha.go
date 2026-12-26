@@ -1,0 +1,271 @@
+package main
+
+// EasyManager as a pair: the API's two modes (see run), its listeners (the
+// management address, and the pair link address of a paired node), the
+// standby API, and what the products are told about a pair.
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/Easy5GCore/EasyCore-HA/hactl"
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
+
+	"github.com/Easy5GCore/EasyManager/internal/api"
+	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/fleet"
+	"github.com/Easy5GCore/EasyManager/internal/hapair"
+	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
+)
+
+// haDeps is the pair as the API sees it (the controller's control socket, the
+// helper's exchange, this node's join code).
+func haDeps(cfg appconfig.Config, ctl hactl.Control, _ *tlsutil.Store) *api.HA {
+	return &api.HA{Control: ctl, Exchange: hapair.ExchangeFor(cfg), Offer: hapair.OfferFor(cfg)}
+}
+
+// listeners are the API's listeners: http.listen, and on a node of a pair also
+// the node's pair link address (ha0) on the same port, where its peer reaches
+// it through the authenticated tunnel. The link address may not be up yet (ha0
+// comes with the controller), so it is bound with IP_FREEBIND. A listen
+// address that is unspecified covers the link already.
+func listeners(cfg appconfig.Config, mode hactl.Mode, log *slog.Logger) ([]net.Listener, error) {
+	ln, err := net.Listen("tcp", cfg.HTTP.Listen)
+	if err != nil {
+		return nil, err
+	}
+	out := []net.Listener{ln}
+	link := mode.Node.Link
+	if !mode.Paired || !link.IsValid() {
+		return out, nil
+	}
+	host, port, err := net.SplitHostPort(cfg.HTTP.Listen)
+	if err != nil {
+		return out, nil
+	}
+	if a, err := netip.ParseAddr(host); host == "" || (err == nil && (a.IsUnspecified() || a.Unmap() == link)) {
+		return out, nil
+	}
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		var serr error
+		if err := c.Control(func(fd uintptr) {
+			serr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_FREEBIND, 1)
+		}); err != nil {
+			return err
+		}
+		return serr
+	}}
+	addr := net.JoinHostPort(link.String(), port)
+	l2, err := lc.Listen(context.Background(), "tcp", addr)
+	if err != nil {
+		log.Error("high availability: listening on the pair link address failed", "addr", addr, "err", err)
+		return out, nil
+	}
+	log.Info("high availability: also listening on the pair link", "addr", addr)
+	return append(out, l2), nil
+}
+
+// serve serves srv on every listener (TLS unless http.insecure); the first
+// error of any is sent on the channel.
+func serve(srv *http.Server, lns []net.Listener, cfg appconfig.Config, tlsStore *tlsutil.Store) <-chan error {
+	errCh := make(chan error, len(lns))
+	if !cfg.HTTP.Insecure {
+		if tlsStore == nil {
+			errCh <- errors.New("tls: no certificate store")
+			return errCh
+		}
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: tlsStore.GetCertificate}
+	}
+	for _, ln := range lns {
+		go func(ln net.Listener) {
+			if cfg.HTTP.Insecure {
+				errCh <- srv.Serve(ln)
+				return
+			}
+			errCh <- srv.ServeTLS(ln, "", "")
+		}(ln)
+	}
+	return errCh
+}
+
+// runStandby serves the standby node's API (api.StandbyHandler): no
+// migration, no write to its replica, no background loop. It returns
+// errModeChange when this node becomes active (or leaves the pair).
+func runStandby(parent context.Context, cfg appconfig.Config, log *slog.Logger, ctl hactl.Control) error {
+	log.Info("high availability: this node is the standby; serving the standby API only")
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
+	mode, err := ctl.Mode()
+	if err != nil {
+		return fmt.Errorf("high availability: %w", err)
+	}
+	tlsStore, err := setupTLS(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: haDeps(cfg, ctl, tlsStore)})
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Listen,
+		Handler:           apiSrv.StandbyHandler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	lns, err := listeners(cfg, mode, log)
+	if err != nil {
+		return err
+	}
+	var changed atomic.Bool
+	go func() {
+		if ctl.Watch(ctx, false) {
+			log.Info("high availability: this node is now active or left its pair: starting in normal mode")
+			changed.Store(true)
+			stop()
+		}
+	}()
+	errCh := serve(srv, lns, cfg, tlsStore)
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	}
+	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shCtx)
+	if changed.Load() {
+		return errModeChange
+	}
+	return nil
+}
+
+// nodeFile is the node identity (tests change it).
+var nodeFile = hanode.Path
+
+// withPair adds the pair to what EasyManager tells the products. On a paired
+// node the owner token must work from both nodes, so the callers are both
+// nodes' management and transit addresses, their loopbacks (OSPF-learned
+// routes leave from them) and the service /32 (it floats); the record lists
+// both API nodes with their pins, and its address is the floating /32. The
+// identity is built at every call, so after a switchover the new active node
+// sends the record. A single node's identity is unchanged.
+func withPair(base func() fleet.Identity, cfg appconfig.Config, ctl hactl.Control) func() fleet.Identity {
+	pins := &peerPins{cfg: cfg}
+	return func() fleet.Identity {
+		id := base()
+		n, err := hanode.LoadOrNil(nodeFile)
+		if err != nil || n == nil {
+			return id
+		}
+		for _, a := range []netip.Addr{n.Management, n.Transit, n.Loopback, n.Peer.Management, n.Peer.Transit, n.Peer.Loopback} {
+			if s := a.String(); a.IsValid() && !slices.Contains(id.Callers, s) {
+				id.Callers = append(id.Callers, s)
+			}
+		}
+		if id.Address != "" && !slices.Contains(id.Callers, id.Address) {
+			id.Callers = append(id.Callers, id.Address)
+		}
+		port := portOf(cfg.HTTP.Listen)
+		scheme := "https"
+		if cfg.HTTP.Insecure {
+			scheme = "http"
+		}
+		url := func(a netip.Addr) string { return scheme + "://" + net.JoinHostPort(a.String(), port) }
+		self := fleet.IdentityNode{Name: nonEmpty(n.Hostname, "node-"+string(n.ID)), URL: url(n.Management), Pin: id.Pin}
+		peer := fleet.IdentityNode{Name: nonEmpty(n.Peer.Hostname, "node-"+string(n.Peer.ID)), URL: url(n.Peer.Management), Pin: pins.get(n)}
+		if n.ID == hanode.A {
+			id.Nodes = []fleet.IdentityNode{self, peer}
+		} else {
+			id.Nodes = []fleet.IdentityNode{peer, self}
+		}
+		id.Management, id.Transit = n.Management.String(), n.Transit.String()
+		id.WebURL, id.APIURL = url(n.Management), url(n.Management)
+		_ = ctl
+		return id
+	}
+}
+
+func nonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func portOf(listen string) string {
+	if _, p, err := net.SplitHostPort(listen); err == nil && p != "" {
+		return p
+	}
+	return "8443"
+}
+
+// peerPins keeps the pin of the other node's certificate: recorded at the
+// pairing (proven by the join code), refreshed through the pair link (an
+// authenticated tunnel) so a renewed certificate follows.
+type peerPins struct {
+	cfg appconfig.Config
+
+	mu    sync.Mutex
+	pin   string
+	asked time.Time
+}
+
+func (p *peerPins) file() string { return filepath.Join(p.cfg.StateDir, hapair.PeerPinFile) }
+
+func (p *peerPins) get(n *hanode.Node) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pin == "" {
+		if b, err := os.ReadFile(p.file()); err == nil {
+			p.pin = strings.TrimSpace(string(b))
+		}
+	}
+	if time.Since(p.asked) > 2*time.Minute && !p.cfg.HTTP.Insecure {
+		p.asked = time.Now()
+		if fp := fetchPin(n, portOf(p.cfg.HTTP.Listen)); fp != "" && fp != p.pin {
+			p.pin = fp
+			_ = os.WriteFile(p.file(), []byte(fp+"\n"), 0o644)
+		}
+	}
+	return p.pin
+}
+
+// fetchPin asks the peer's API endpoint over the pair link.
+func fetchPin(n *hanode.Node, port string) string {
+	cl := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{
+		// The pair link is WireGuard: the peer is authenticated by its key.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}, //nolint:gosec
+		DialContext:     (&net.Dialer{Timeout: 2 * time.Second}).DialContext,
+	}}
+	defer cl.CloseIdleConnections()
+	resp, err := cl.Get("https://" + net.JoinHostPort(n.Peer.Link.String(), port) + "/api/v1/ha/endpoint")
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	var e struct {
+		Fingerprint string `json:"fingerprint"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4096)).Decode(&e) != nil {
+		return ""
+	}
+	return e.Fingerprint
+}
