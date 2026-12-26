@@ -28,9 +28,10 @@ export function switchCall(post: (body: { pair: ClusterKind; node: "a" | "b" }) 
 export const FOLLOW_MS = 100_000;
 /** FAST_POLL_MS and SLOW_POLL_MS are the page's refresh intervals while following a switchover and otherwise. */
 export const FAST_POLL_MS = 2_000;
-export const SLOW_POLL_MS = 10_000;
+export const SLOW_POLL_MS = 5_000;
 
-/** pollInterval is the cluster query's refresh: fast until followUntil (epoch ms), slow after. */
-export function pollInterval(followUntil: number, now: number): number {
-  return now < followUntil ? FAST_POLL_MS : SLOW_POLL_MS;
+/** pollInterval is the cluster query's refresh: fast until followUntil (epoch ms); after that none while the live socket is up (the server pushes every change), else every 5 s. */
+export function pollInterval(followUntil: number, now: number, socketUp = false): number | false {
+  if (now < followUntil) return FAST_POLL_MS;
+  return socketUp ? false : SLOW_POLL_MS;
 }

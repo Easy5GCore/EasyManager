@@ -57,7 +57,7 @@ export function ClusterPage() {
       <PageHeader
         icon={<Network className="size-4.5" />}
         title="Cluster"
-        description="Every pair of the stack as the packet core reports it, refreshed every 10 seconds, and EasyManager beside them as its own single node. Make Active on any node switches its pair over, through the core."
+        description="Every pair of the stack as the packet core reports it, refreshed live (about every 3 seconds), and EasyManager beside them as its own single node. Make Active on any node switches its pair over, through the core."
         actions={
           v?.adopted ? (
             <Badge tone={live.tone}>{live.text}</Badge>

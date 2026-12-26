@@ -45,7 +45,7 @@ EasyManager runs the job **Cluster Adoption** (on **Jobs**):
    `dns`), and each node with its letter (`a` or `b`), host name, management, transit, loopback and
    ha0 link addresses, version, role and the API address EasyManager will use for it later (the
    products on port 8443, the ePDG's EasyCore-HA controller on 7846). The token is stored encrypted.
-3. **Start the live view**: EasyManager polls the core every 10 seconds.
+3. **Start the live view**: EasyManager polls the core every 3 seconds.
 
 A full cluster reads as **4 pairs and 8 nodes**. The **Cluster** page then shows the live HA
 diagram, EasyManager's own card and a card per node; the **Overview** shows pairs healthy, nodes up

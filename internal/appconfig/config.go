@@ -35,10 +35,22 @@ type Config struct {
 	// Network is EasyManager's own routed (L3) network: the transit interface,
 	// the service /32 and OSPF. Applied by the root helper (easymanagerctl network).
 	Network Network `yaml:"network"`
+	// Fleet tunes how EasyManager reads the cluster.
+	Fleet Fleet `yaml:"fleet"`
 	// StateDir holds runtime state (snapshots, drafts cache).
 	StateDir string `yaml:"state_dir"`
 	// WebDir, if set, serves the UI from disk instead of the embedded build.
 	WebDir string `yaml:"web_dir"`
+}
+
+// MinServiceInterval is the shortest allowed read interval of the Overview's Radio and Voice card.
+const MinServiceInterval = 2 * time.Second
+
+// Fleet settings.
+type Fleet struct {
+	// ServiceInterval is how often the products are read for the Overview's
+	// Radio and Voice card (default 3 s, minimum 2 s).
+	ServiceInterval time.Duration `yaml:"service_interval"`
 }
 
 // Owner settings: what EasyManager tells the products it owns about itself.
@@ -154,6 +166,7 @@ func Defaults() Config {
 			LockoutFor:      15 * time.Minute,
 			CookieSecure:    true,
 		},
+		Fleet:    Fleet{ServiceInterval: 3 * time.Second},
 		Network:  Network{Mode: NetworkManagementOnly, OSPF: NetworkOSPF{Area: "0.0.0.0"}},
 		StateDir: "/var/lib/easymanager",
 	}
@@ -211,6 +224,9 @@ func applyEnv(c *Config) {
 // Validate checks the configuration for unsafe or incomplete values.
 func (c Config) Validate() error {
 	var errs []error
+	if c.Fleet.ServiceInterval < MinServiceInterval {
+		errs = append(errs, fmt.Errorf("fleet.service_interval %s is below the minimum %s", c.Fleet.ServiceInterval, MinServiceInterval))
+	}
 	host := c.HTTP.Listen
 	if i := strings.LastIndex(host, ":"); i >= 0 {
 		host = host[:i]

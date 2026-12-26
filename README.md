@@ -49,7 +49,7 @@ the one place above them.
 2. EasyManager connects, shows the core's certificate and sends nothing else. You compare the
    SHA-256 fingerprint and confirm it; it is pinned for every later call.
 3. EasyManager reads `GET /api/v1/ha/cluster`, stores the cluster with its pairs and nodes, stores the
-   token encrypted, and polls the core every 10 seconds. It only sends `GET` requests.
+   token encrypted, and polls the core every 3 seconds. It only sends `GET` requests.
 
 See [Adopt a cluster](docs/guides/adopt-a-cluster.md). To let EasyManager configure and open the core and EasyIMS too, take ownership with their owner codes: [Ownership](docs/guides/ownership.md).
 

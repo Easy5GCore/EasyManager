@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNetworkSectionLoads(t *testing.T) {
@@ -32,5 +33,16 @@ func TestNetworkSectionLoads(t *testing.T) {
 	// the default is management-only
 	if d := Defaults(); d.Network.Mode != NetworkManagementOnly || d.Validate() != nil {
 		t.Errorf("%+v", d.Network)
+	}
+}
+
+func TestServiceIntervalMinimum(t *testing.T) {
+	c := Defaults()
+	if c.Fleet.ServiceInterval != 3*time.Second || c.Validate() != nil {
+		t.Fatalf("default %s: %v", c.Fleet.ServiceInterval, c.Validate())
+	}
+	c.Fleet.ServiceInterval = time.Second
+	if c.Validate() == nil {
+		t.Error("1s is below the minimum of 2s")
 	}
 }

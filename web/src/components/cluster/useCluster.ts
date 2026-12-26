@@ -8,6 +8,7 @@ import { useCan } from "@/lib/auth";
 import { FOLLOW_MS, pollInterval } from "@/lib/clusterwiring";
 import { CLUSTER_READ } from "@/lib/permissions";
 import { socket } from "@/lib/ws";
+import { useSocketUp } from "@/lib/useSocketUp";
 
 export const clusterKey = ["cluster"];
 export const alertsKey = ["cluster", "alerts"];
@@ -26,24 +27,35 @@ export function useCluster() {
   const enabled = can(CLUSTER_READ);
   useEffect(() => {
     if (!enabled) return;
-    return socket.subscribe("cluster", () => void qc.invalidateQueries({ queryKey: clusterKey }));
+    const refresh = () => void qc.invalidateQueries({ queryKey: clusterKey });
+    // "cluster" comes with every read of the core (the Live View age), "status:cluster" when something changed.
+    const offs = [socket.subscribe("cluster", refresh), socket.subscribe("status:cluster", refresh)];
+    return () => offs.forEach((off) => off());
   }, [enabled, qc]);
+  const up = useSocketUp();
   return useQuery({
     queryKey: clusterKey,
     queryFn: () => unwrap(api.GET("/cluster")),
     enabled,
-    refetchInterval: () => pollInterval(followUntil, Date.now()),
+    refetchInterval: () => pollInterval(followUntil, Date.now(), up),
   });
 }
 
 /** useAlerts is the cluster's active alerts, refreshed with the poller. */
 export function useAlerts() {
   const can = useCan();
+  const qc = useQueryClient();
+  const up = useSocketUp();
+  const enabled = can(CLUSTER_READ);
+  useEffect(() => {
+    if (!enabled) return;
+    return socket.subscribe("status:cluster", () => void qc.invalidateQueries({ queryKey: alertsKey }));
+  }, [enabled, qc]);
   return useQuery({
     queryKey: alertsKey,
     queryFn: () => unwrap(api.GET("/cluster/alerts")),
-    enabled: can(CLUSTER_READ),
-    refetchInterval: () => pollInterval(followUntil, Date.now()),
+    enabled,
+    refetchInterval: () => pollInterval(followUntil, Date.now(), up),
   });
 }
 
