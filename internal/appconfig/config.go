@@ -30,10 +30,23 @@ type Config struct {
 	Log Log `yaml:"log"`
 	// Auth tunes authentication.
 	Auth Auth `yaml:"auth"`
+	// Owner configures how EasyManager presents itself to the products it owns.
+	Owner Owner `yaml:"owner"`
 	// StateDir holds runtime state (snapshots, drafts cache).
 	StateDir string `yaml:"state_dir"`
 	// WebDir, if set, serves the UI from disk instead of the embedded build.
 	WebDir string `yaml:"web_dir"`
+}
+
+// Owner settings: what EasyManager tells the products it owns about itself.
+type Owner struct {
+	// WebURL is EasyManager's web UI address as the products and users reach
+	// it (https://host:port). Default: the listen address.
+	WebURL string `yaml:"web_url"`
+	// CallerAddresses are the addresses EasyManager calls the products from:
+	// their owner token works only from them. Default: the listen address
+	// (when it is a specific one), else empty (from anywhere).
+	CallerAddresses []string `yaml:"caller_addresses"`
 }
 
 // HTTP listener settings. Listen must be an explicit address: EasyManager never

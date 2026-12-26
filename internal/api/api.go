@@ -228,6 +228,7 @@ func (s *Server) handler() http.Handler {
 		s.registerHistory()
 		s.registerServiceAccounts()
 		s.registerCluster()
+		s.registerClusterOwn()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

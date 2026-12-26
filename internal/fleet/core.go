@@ -105,7 +105,7 @@ func (c *Core) do(ctx context.Context, method, path string, in, out any, max int
 	if err != nil {
 		return fmt.Errorf("reading the core's answer: %w", err)
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode/100 != 2 {
 		var p struct {
 			Detail string `json:"detail"`
 			Code   string `json:"code"`
@@ -115,6 +115,9 @@ func (c *Core) do(ctx context.Context, method, path string, in, out any, max int
 	}
 	if int64(len(raw)) > max {
 		return fmt.Errorf("the core's answer is larger than %d MiB", max>>20)
+	}
+	if out == nil || len(raw) == 0 {
+		return nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return fmt.Errorf("the core's answer is not JSON: %w", err)

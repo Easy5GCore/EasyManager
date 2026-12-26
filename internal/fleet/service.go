@@ -51,6 +51,10 @@ type Options struct {
 	Log     *slog.Logger
 	// Manager describes EasyManager's own node.
 	Manager func() Manager
+	// Identity is what EasyManager tells the products it owns about itself
+	// (name, version, web URL, API URL with its certificate pin, the
+	// addresses it calls from); nil: the host name and version only.
+	Identity func() Identity
 	// Interval is how often the core is read (default 10 s); Timeout
 	// bounds each call to it (default 8 s).
 	Interval time.Duration
@@ -68,6 +72,8 @@ type Service struct {
 	cur     *adoption
 	token   string
 	clients map[string]*Core
+	// owners are the products EasyManager has claimed (core, ims).
+	owners map[string]*ownState
 	// reading is the URL of the core node reads and switchovers go to
 	// first (the active one once known).
 	reading string
@@ -98,12 +104,15 @@ func New(o Options) *Service {
 	if o.Manager == nil {
 		o.Manager = func() Manager { return Manager{} }
 	}
-	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, firstSeen: map[string]time.Time{},
+	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, owners: map[string]*ownState{}, firstSeen: map[string]time.Time{},
 		live: Live{IntervalSeconds: int(o.Interval / time.Second)}}
 }
 
 // Load reads the adopted cluster and its token (at start).
 func (s *Service) Load(ctx context.Context) error {
+	if err := s.loadOwnersAndTokens(ctx); err != nil {
+		return err
+	}
 	a, err := loadAdoption(ctx, s.o.DB)
 	if err != nil || a == nil {
 		return err
@@ -129,6 +138,7 @@ func (s *Service) View(ctx context.Context) (*View, error) {
 	}
 	v := &View{Adopted: c != nil, Cluster: c, Pairs: pairs, Manager: s.o.Manager(), Core: CoreAccess{Nodes: []CoreEndpoint{}}}
 	s.mu.Lock()
+	v.Ownership = s.ownershipsLocked(pairs)
 	v.Live = s.live
 	if c != nil && s.cur != nil {
 		v.Core = s.coreAccessLocked(pairs)
@@ -342,7 +352,18 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 	if err := s.o.Secrets.Delete(ctx, TokenSecret); err != nil {
 		return nil, err
 	}
+	// The owner tokens go too: the products stay owned on their side until
+	// Release is pressed there (the user is told on the Adopt page).
+	if _, err := s.o.DB.ExecContext(ctx, `DELETE FROM ownerships`); err != nil {
+		return nil, err
+	}
+	for _, ref := range []string{OwnerCoreSecret, OwnerIMSSecret} {
+		if err := s.o.Secrets.Delete(ctx, ref); err != nil {
+			return nil, err
+		}
+	}
 	s.mu.Lock()
+	s.owners = map[string]*ownState{}
 	s.cur, s.token, s.reading, s.clients = nil, "", "", map[string]*Core{}
 	s.live = Live{IntervalSeconds: int(s.o.Interval / time.Second)}
 	s.alerts, s.firstSeen = Alerts{}, map[string]time.Time{}
@@ -450,6 +471,7 @@ func (s *Service) Poll(ctx context.Context) {
 			s.o.Log.Error("cluster: storing the live view", "err", err)
 		}
 	}
+	s.syncOwners(ctx)
 	s.publish()
 }
 
