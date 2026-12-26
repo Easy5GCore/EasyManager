@@ -148,3 +148,28 @@ test("a group with no page of its own (path \"\") keeps its children, opens its 
   assert.equal(itemFor(m.sections, "/config/dns")?.label, "dns.yaml");
   assert.ok(holds(comps[0], itemFor(m.sections, "/config/dns")));
 });
+
+import { nodeOptions, nodeRoleOf, standbyText, subsystemEntries } from "./console.ts";
+
+test("the sidebar lists one entry per subsystem, with its ownership", () => {
+  const e = subsystemEntries([{ product: "core", state: "owned" }, { product: "ims", state: "not_owned" }]);
+  assert.deepEqual(e.map((x) => [x.title, x.to, x.chip.text]), [
+    ["Packet Core", "/c/core", "Owned"],
+    ["IMS", "/c/ims", "Not Owned"],
+    ["DNS", "/c/dns", "Owned"],
+    ["ePDG", "/c/epdg", "Through Core"],
+  ]);
+  assert.equal(e[0].chip.tone, "ok");
+  assert.equal(e[1].chip.tone, "neutral");
+  assert.equal(subsystemEntries(undefined)[2].chip.text, "Not Owned");
+});
+
+test("a standby is named in the node switch and explained by a card", () => {
+  const pairs = [{ kind: "core", nodes: [{ letter: "a", role: "standby" }, { letter: "b", role: "active" }] }, { kind: "ims", nodes: [{ letter: "a", role: "active" }, { letter: "b", role: "standby" }] }];
+  assert.deepEqual(nodeOptions(pairs, "core").map((o) => o.label), ["Node A (Standby)", "Node B"]);
+  assert.deepEqual(nodeOptions(pairs, "ims").map((o) => o.label), ["Node A", "Node B (Standby)"]);
+  assert.deepEqual(nodeOptions(null, "core").map((o) => o.label), ["Node A", "Node B"]);
+  assert.equal(nodeRoleOf(pairs, "core", "b"), "active");
+  assert.equal(nodeRoleOf(pairs, "dns", "a"), "");
+  assert.equal(standbyText("a"), "Node A is the standby. A standby serves no pages of its own: the active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.");
+});

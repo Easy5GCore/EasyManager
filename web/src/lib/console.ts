@@ -215,3 +215,42 @@ export function mappedRole(roles: readonly string[] | null | undefined): "admin"
   }
   return best;
 }
+
+interface PairLike {
+  kind: string;
+  nodes?: { letter: string; role: string }[] | null;
+}
+
+/** nodeRoleOf is a node's role in the stored pair ("" when not known). */
+export function nodeRoleOf(pairs: PairLike[] | null | undefined, kind: string, letter: string): string {
+  return (pairs ?? []).find((p) => p.kind === kind)?.nodes?.find((n) => n.letter === letter)?.role ?? "";
+}
+
+/** nodeOptions are the Node A / Node B switch's options: a standby says so, because it serves no pages. */
+export function nodeOptions(pairs: PairLike[] | null | undefined, kind: string): { value: "a" | "b"; label: string }[] {
+  return (["a", "b"] as const).map((l) => ({ value: l, label: `Node ${l.toUpperCase()}${nodeRoleOf(pairs, kind, l) === "standby" ? " (Standby)" : ""}` }));
+}
+
+/** standbyText is what the card says instead of a standby node's page. */
+export function standbyText(letter: string): string {
+  return `Node ${letter.toUpperCase()} is the standby. A standby serves no pages of its own: the active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.`;
+}
+
+/** The main sidebar's subsystem entries: one each, with an ownership chip, linking to the console. */
+export interface SubsystemEntry {
+  key: "core" | "ims" | "dns" | "epdg";
+  title: string;
+  to: string;
+  chip: { text: string; tone: "ok" | "neutral" | "info" };
+}
+
+export function subsystemEntries(ownership: { product: string; state: string }[] | null | undefined): SubsystemEntry[] {
+  const owned = (k: "core" | "ims") => (ownership ?? []).some((o) => o.product === k && o.state === "owned");
+  const chip = (ok: boolean): SubsystemEntry["chip"] => (ok ? { text: "Owned", tone: "ok" } : { text: "Not Owned", tone: "neutral" });
+  return [
+    { key: "core", title: "Packet Core", to: "/c/core", chip: chip(owned("core")) },
+    { key: "ims", title: "IMS", to: "/c/ims", chip: chip(owned("ims")) },
+    { key: "dns", title: "DNS", to: "/c/dns", chip: chip(owned("core")) },
+    { key: "epdg", title: "ePDG", to: "/c/epdg", chip: { text: "Through Core", tone: "info" } },
+  ];
+}

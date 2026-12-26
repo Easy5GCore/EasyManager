@@ -416,6 +416,57 @@
         },
         "type": "object"
       },
+      "ClusterManager": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Its service /32",
+            "type": "string"
+          },
+          "health": {
+            "description": "ok: the owner token was used in the last 2 minutes; unknown: longer ago; failing: more than 10 minutes ago",
+            "enum": [
+              "ok",
+              "failing",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "management": {
+            "description": "Its management address",
+            "type": "string"
+          },
+          "name": {
+            "description": "EasyManager's display name",
+            "type": "string"
+          },
+          "seen_at": {
+            "description": "When EasyManager last called with its owner token",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transit": {
+            "description": "Its transit address",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to open EasyManager",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "health",
+          "seen_at"
+        ],
+        "type": "object"
+      },
       "ClusterModel": {
         "additionalProperties": false,
         "properties": {
@@ -430,6 +481,10 @@
               "$ref": "#/components/schemas/ClusterBGPSession"
             },
             "type": "array"
+          },
+          "manager": {
+            "$ref": "#/components/schemas/ClusterManager",
+            "description": "The cluster's EasyManager, present while it owns the core (from its owner record and its last call): the diagram draws it as one node on the management and transit tubes"
           },
           "pairs": {
             "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
