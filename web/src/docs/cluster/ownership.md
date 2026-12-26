@@ -1,6 +1,6 @@
 ---
 title: Take ownership
-summary: Claiming the packet core and EasyIMS with their owner codes, what EasyManager stores and sends, the Open buttons, rotating the token and releasing a product.
+summary: Claiming the packet core, EasyIMS and the ePDG nodes with their owner codes, what EasyManager stores and sends, the Open buttons, rotating the token and releasing a product.
 order: 4
 routes: [/adopt]
 tags: [own, ownership, owner code, owner token, claim, release, rotate, SSO, open, managed by EasyManager, EasyDNS, ePDG, caller addresses, cluster.write]
@@ -25,7 +25,7 @@ Adopting a cluster only watches it. **Taking ownership** makes EasyManager the o
 The claim runs as the job **Take ownership**. The core's code covers the core pair (the record is shared by both nodes), EasyIMS's covers the IMS pair.
 
 > [!NOTE]
-> **EasyDNS** stays owned by the core: it shows as **Owned Through the Core**. The **ePDG** pair is reached through the core with its switchover key: **Controlled Through the Core**. Neither takes a code.
+> **EasyDNS** stays owned by the core: it shows as **Owned Through the Core**. The **ePDG** takes a code per node (see below); until you claim it, it shows **Through Core** and Make Active goes through the core's switchover key.
 
 ## EasyManager's address
 
@@ -43,6 +43,46 @@ The **Open** buttons on [Cluster](/cluster) (each pair on the Ownership card and
 - **Release** makes EasyManager forget the token. Releasing is a local-admin action on the product: also press **Release** on its Owner page, and it runs on, standalone, with its configuration intact. If the product also lets the owner release it, EasyManager does that first and says so. After releasing the core, EasyManager cannot read it: forget the cluster and adopt it again with a read-only token.
 
 Forgetting the cluster also forgets the owner tokens.
+
+## The ePDG: owned node by node
+
+The ePDG kit (EasyCore-ePDG) runs a small management API on each node, `easycore-epdg-api` (HTTPS on the management
+address, port 8443, a self-signed certificate made at install). EasyManager owns the ePDG through it the way it owns
+the core and EasyIMS, with the same claim protocol (a one-use code carrying the node's address and certificate
+fingerprint). **Each node of the pair has its own code and its own owner token**; nothing is copied between the
+nodes, so a claim never depends on the other node being up.
+
+On each ePDG node, as root:
+
+```sh
+sudo deploy/api.sh status               # the service and the certificate fingerprint (compare with the code's pin)
+sudo easycore-epdg-api owner-code       # the code, eepdg-owner1:..., one use, one hour
+```
+
+On **Adopt and Own**, paste each node's code in its row (or `POST /api/v1/cluster/own` with
+`{"product":"epdg","node":"a","code":"eepdg-owner1:..."}`).
+
+| State | Meaning |
+|---|---|
+| **Owned** (green) | EasyManager holds both nodes' tokens |
+| **Partly Owned** (amber) | One node only: the other is still to claim |
+| **Through Core** (blue) | Not claimed: Make Active goes through the core's switchover key, and the ePDG pages here are read-only |
+
+While an owner exists the kit's scripts on the node (`install.sh`, `network.sh`, `pair.sh keys|controller|render|init`,
+`install.sh --restore`) refuse with *Managed by EasyManager ... Make this change there*, so a hand run cannot undo
+what EasyManager set. Root can take the node back with `--release-owner` or `easycore-epdg-api owner-release`.
+
+Once a node is owned, the **ePDG** group manages it: Overview, Settings (the whole site file, typed and validated,
+with Review and Apply; a change to the host network waits 120 s for your confirm and is reverted by the node if you
+do not give it), Services, Logs, Backups (back up and download, restore), HA (status, check, maintenance), Certificates
+and Upgrade (a pinned ref, or a git bundle with its sha256). Every write runs on the node as one job at a time, is
+audited there (a JSONL file and syslog) and by EasyManager (`epdg.call`, with the path and the status, never the body).
+`GET`s need `cluster.read`; every write needs `cluster.control`. The API is
+`/api/v1/epdg/{a|b}/<the node's API path>`.
+
+**Make Active** for the ePDG: when EasyManager owns the active node, it asks that node to run its own switchover
+(`easycore-ha switchover`) and follows it. If it does not own the active node, it goes through the core, which keeps
+the ePDG's switchover key, so Make Active also works from every other diagram. Both paths stay.
 
 ## Errors
 

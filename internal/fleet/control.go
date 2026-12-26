@@ -213,6 +213,12 @@ func (s *Service) Switchover(ctx context.Context, pair, node string) (*SwitchOut
 	if node != "a" && node != "b" {
 		return nil, &InputError{"the node is a or b"}
 	}
+	if pair == cluster.KindEPDG {
+		// A claimed ePDG switches over through its own API; one EasyManager does not hold goes through the core.
+		if out, handled, err := s.epdgSwitchover(ctx, node); handled {
+			return out, err
+		}
+	}
 	var r *SwitchResult
 	cctx, cancel := context.WithTimeout(ctx, coreCallTimeout)
 	defer cancel()

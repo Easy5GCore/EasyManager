@@ -18,14 +18,22 @@ import { ownedFor } from "@/lib/console";
 import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, PageHeader, Segmented, Spinner, Tip } from "@/components/ui";
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
+import { ownedLetters, type EpdgNode } from "@/lib/epdg";
+import { BackupsTab, CertsTab, HATab, LogsTab, NodePicker, OwnedOverview, ServicesTab, SettingsTab, UpgradeTab } from "@/components/console/EpdgOwned";
 import { roleBadgeTone } from "@/components/cluster/NodeCards";
 
-export type EpdgTab = "overview" | "pair" | "wifi" | "host";
-export const EPDG_TABS: { value: EpdgTab; label: string }[] = [
+export type EpdgTab = "overview" | "settings" | "services" | "logs" | "backups" | "ha" | "certs" | "upgrade" | "pair" | "wifi";
+export const EPDG_TABS: { value: EpdgTab; label: string; owned?: boolean }[] = [
   { value: "overview", label: "Overview" },
+  { value: "settings", label: "Settings", owned: true },
+  { value: "services", label: "Services", owned: true },
+  { value: "logs", label: "Logs", owned: true },
+  { value: "backups", label: "Backups", owned: true },
+  { value: "ha", label: "HA", owned: true },
+  { value: "certs", label: "Certificates", owned: true },
+  { value: "upgrade", label: "Upgrade", owned: true },
   { value: "pair", label: "Pair (Packet Core)" },
   { value: "wifi", label: "Wi-Fi Calling (IMS)" },
-  { value: "host", label: "Host Settings" },
 ];
 
 /** Framed is a product page in a same-origin iframe, without a tree of its own. */
@@ -40,6 +48,10 @@ export function EpdgPage() {
   const navigate = useNavigate();
   const tab: EpdgTab = search.tab ?? "overview";
   const setTab = (t: EpdgTab) => void navigate({ to: "/c/epdg", search: t === "overview" ? {} : { tab: t }, replace: true });
+  const own = v?.ownership?.find((o) => o.product === "epdg");
+  const nodes = ownedLetters(own);
+  const [pick, setPick] = useState<EpdgNode>("a");
+  const node: EpdgNode = nodes.includes(pick) ? pick : (nodes[0] ?? "a");
   const needCore = tab === "pair" && v && !ownedFor(v.ownership, "core");
   const needIms = tab === "wifi" && v && !ownedFor(v.ownership, "ims");
   return (
@@ -47,10 +59,10 @@ export function EpdgPage() {
       <PageHeader
         icon={<Radio className="size-4.5" />}
         title="ePDG"
-        description="The ePDG pair for Wi-Fi calling. It has no web UI of its own: this page gathers what exists, the pair from the cluster view, the packet core's HA page and IMS's Wi-Fi Calling page."
+        description="The ePDG pair for Wi-Fi calling. It has no web UI of its own: once EasyManager owns both nodes (Adopt and Own) these pages manage them through the nodes' management API. The pair and Make Active come from the cluster view, with the packet core's HA page and IMS's Wi-Fi Calling page."
       />
       <div className="mb-4 flex justify-center">
-        <Segmented value={tab} onChange={setTab} options={EPDG_TABS} />
+        <Segmented value={tab} onChange={setTab} options={EPDG_TABS.map((t) => ({ ...t, disabled: t.owned && nodes.length === 0, title: t.owned && nodes.length === 0 ? "EasyManager does not own an ePDG node yet: claim it on Adopt and Own" : undefined }))} />
       </div>
       <ErrorBox error={q.error} className="mb-4" />
       {q.isLoading && <Spinner className="m-6" />}
@@ -64,19 +76,33 @@ export function EpdgPage() {
         </Card>
       )}
       {v?.adopted && tab === "overview" && <Overview v={v} />}
+      {tab === "overview" && nodes.length > 0 && (
+        <div className="mt-4 space-y-4">
+          {nodes.map((n) => (
+            <OwnedOverview key={n} node={n} />
+          ))}
+        </div>
+      )}
       {v?.adopted && tab === "pair" &&
         (needCore ? <NeedOwner what="the packet core" /> : <Framed src="/p/core/ha" title="The packet core's HA page" />)}
       {v?.adopted && tab === "wifi" &&
         (needIms ? <NeedOwner what="EasyIMS" /> : <Framed src="/p/ims/wifi" title="IMS Wi-Fi Calling" />)}
-      {v?.adopted && tab === "host" && (
-        <Card>
-          <CardHeader title="Host Settings" description="The ePDG kit's own settings: site.env, network and the pair." />
-          <div className="px-4 py-4">
-            <Callout tone="info" title="Comes With Deploy">
-              The kit's host settings are changed over SSH, which EasyManager gains when it deploys clusters (phase P4). Until then they stay on the ePDG hosts.
-            </Callout>
-          </div>
-        </Card>
+      {tab !== "overview" && tab !== "pair" && tab !== "wifi" && (
+        nodes.length === 0 ? (
+          <NeedOwner what="an ePDG node" />
+        ) : (
+          <>
+            <NodePicker nodes={nodes} value={node} onChange={setPick} />
+            {own?.state === "partly_owned" && <Callout tone="warn" className="mb-3" title="Partly Owned">EasyManager owns node {nodes[0].toUpperCase()} only. Claim the other node on Adopt and Own to manage the whole pair.</Callout>}
+            {tab === "settings" && <SettingsTab node={node} />}
+            {tab === "services" && <ServicesTab node={node} />}
+            {tab === "logs" && <LogsTab node={node} />}
+            {tab === "backups" && <BackupsTab node={node} />}
+            {tab === "ha" && <HATab node={node} />}
+            {tab === "certs" && <CertsTab node={node} />}
+            {tab === "upgrade" && <UpgradeTab node={node} nodes={nodes} />}
+          </>
+        )
       )}
     </Page>
   );
@@ -131,10 +157,10 @@ function Overview({ v }: { v: FleetViewLike }) {
             <span className="flex flex-wrap items-center gap-2">
               ePDG Pair
               <Badge tone={state === "ok" ? "ok" : state === "degraded" ? "warn" : state === "down" ? "err" : "neutral"}>State: {state}</Badge>
-              <Badge tone="info">Controlled Through the Core</Badge>
+              <Badge tone={v.ownership?.find((o) => o.product === "epdg")?.state === "owned" ? "ok" : v.ownership?.find((o) => o.product === "epdg")?.state === "partly_owned" ? "warn" : "info"}>{v.ownership?.find((o) => o.product === "epdg")?.label ?? "Through Core"}</Badge>
             </span>
           }
-          description={pair?.reason || "Make Active asks the packet core to switch the pair over with the ePDG's switchover key, then follows it until the node reports active."}
+          description={pair?.reason || "Make Active runs the active node's own switchover when EasyManager owns it, and otherwise asks the packet core to switch the pair over with the ePDG's switchover key; either way it follows until the node reports active."}
         />
         <div className="px-4 py-3 text-[13px]">
           <p className="label-caps pb-1">Floating Addresses</p>
@@ -201,7 +227,7 @@ function Overview({ v }: { v: FleetViewLike }) {
         loading={sw.isPending}
         onConfirm={() => ask && sw.mutate(ask)}
       >
-        The ePDG pair switches over through the packet core: Wi-Fi calling sessions on the current node reconnect. The pair checks the target first and says why when it refuses.
+        The ePDG pair switches over: Wi-Fi calling sessions on the current node reconnect. The pair checks the target first and says why when it refuses.
         <ErrorBox error={sw.error ? errorMessage(sw.error) : undefined} className="mt-3" />
       </Confirm>
     </div>

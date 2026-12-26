@@ -12,7 +12,7 @@ import { useMe } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { clusterKey, useCluster } from "@/components/cluster/useCluster";
-import { OwnCard, ThroughCoreNote } from "@/components/cluster/Ownership";
+import { EpdgOwnCard, OwnCard, ThroughCoreNote } from "@/components/cluster/Ownership";
 
 type Step = { at: "form" } | { at: "confirm"; url: string; cert: FleetCertificate } | { at: "done"; result: AdoptResult };
 
@@ -34,7 +34,7 @@ export function AdoptPage() {
       <PageHeader
         icon={<Waypoints className="size-4.5" />}
         title="Adopt and Own"
-        description="Step 1: read an existing Easy5GCore cluster through its packet core (read-only: EasyManager pins the core's certificate and stores the token encrypted). Step 2: take ownership of the core and EasyIMS with their owner codes, so EasyManager can configure them and open them for you."
+        description="Step 1: read an existing Easy5GCore cluster through its packet core (read-only: EasyManager pins the core's certificate and stores the token encrypted). Step 2: take ownership of the core, EasyIMS and the ePDG nodes with their owner codes, so EasyManager can configure them and open them for you."
       />
       {blocked && <Callout tone="warn" className="mb-4">{blocked}</Callout>}
       {q.isLoading && <Spinner className="m-6" />}
@@ -48,11 +48,12 @@ export function AdoptPage() {
             <p className="mt-1 text-[13px] text-fg-muted">
               Optional. Without it EasyManager only watches and switches pairs. On each product open Administration, Owner, make an owner code and paste it
               here. The code carries the product's address and certificate fingerprint, so EasyManager connects pinned to it. The core's code covers the core
-              pair; EasyIMS's covers the IMS pair.
+              pair; EasyIMS's covers the IMS pair; each ePDG node has its own code.
             </p>
           </div>
           <OwnCard v={v} kind="core" canWrite={access.write} />
           <OwnCard v={v} kind="ims" canWrite={access.write} />
+          <EpdgOwnCard v={v} canWrite={access.write} />
           <ThroughCoreNote v={v} />
         </div>
       )}

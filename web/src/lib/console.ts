@@ -241,16 +241,19 @@ export interface SubsystemEntry {
   key: "core" | "ims" | "dns" | "epdg";
   title: string;
   to: string;
-  chip: { text: string; tone: "ok" | "neutral" | "info" };
+  chip: { text: string; tone: "ok" | "neutral" | "info" | "warn" };
 }
 
 export function subsystemEntries(ownership: { product: string; state: string }[] | null | undefined): SubsystemEntry[] {
+  const epdg = (ownership ?? []).find((o) => o.product === "epdg");
+  const epdgChip: SubsystemEntry["chip"] =
+    epdg?.state === "owned" ? { text: "Owned", tone: "ok" } : epdg?.state === "partly_owned" ? { text: "Partly Owned", tone: "warn" } : { text: "Through Core", tone: "info" };
   const owned = (k: "core" | "ims") => (ownership ?? []).some((o) => o.product === k && o.state === "owned");
   const chip = (ok: boolean): SubsystemEntry["chip"] => (ok ? { text: "Owned", tone: "ok" } : { text: "Not Owned", tone: "neutral" });
   return [
     { key: "core", title: "Packet Core", to: "/c/core", chip: chip(owned("core")) },
     { key: "ims", title: "IMS", to: "/c/ims", chip: chip(owned("ims")) },
     { key: "dns", title: "DNS", to: "/c/dns", chip: chip(owned("core")) },
-    { key: "epdg", title: "ePDG", to: "/c/epdg", chip: { text: "Through Core", tone: "info" } },
+    { key: "epdg", title: "ePDG", to: "/c/epdg", chip: epdgChip },
   ];
 }

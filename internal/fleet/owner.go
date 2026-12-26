@@ -31,7 +31,10 @@ import (
 const (
 	OwnerCoreSecret = "fleet.owner.core.token"
 	OwnerIMSSecret  = "fleet.owner.ims.token"
-	instanceSecret  = "fleet.instance_id"
+	// OwnerEpdgASecret and OwnerEpdgBSecret: each ePDG node is claimed with its own code and holds its own owner token.
+	OwnerEpdgASecret = "fleet.owner.epdg-a.token"
+	OwnerEpdgBSecret = "fleet.owner.epdg-b.token"
+	instanceSecret   = "fleet.instance_id"
 )
 
 // The node side's paths (under its API base).
@@ -47,6 +50,7 @@ const (
 	OwnerStateOwned       = "owned"
 	OwnerStateNotOwned    = "not_owned"
 	OwnerStateThroughCore = "through_core"
+	OwnerStatePartly      = "partly_owned"
 	OwnerStateAbsent      = "absent"
 )
 
@@ -74,15 +78,53 @@ func (e *OwnerRefused) Error() string { return e.Msg }
 // Ownership is one product's ownership as EasyManager sees it.
 type Ownership struct {
 	Product     string     `json:"product" enum:"core,ims,epdg,dns" doc:"The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)"`
-	State       string     `json:"state" enum:"owned,not_owned,through_core,absent" doc:"owned: EasyManager holds the product's owner token; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core and the ePDG is controlled through it; absent: the pair is not part of the cluster"`
-	Label       string     `json:"label" example:"Owned Through the Core" doc:"The state in the words the UI shows: Owned, Not Owned, Owned Through the Core (EasyDNS), Controlled Through the Core (the ePDG) or Not Set Up"`
+	State       string     `json:"state" enum:"owned,partly_owned,not_owned,through_core,absent" doc:"owned: EasyManager holds the product's owner token (the ePDG: of both nodes); partly_owned: the ePDG, one node claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster"`
+	Label       string     `json:"label" example:"Owned Through the Core" doc:"The state in the words the UI shows: Owned, Partly Owned (the ePDG), Not Owned, Owned Through the Core (EasyDNS), Through Core (the ePDG) or Not Set Up"`
 	Since       *time.Time `json:"since,omitempty" required:"false" doc:"When EasyManager claimed the product (owned)"`
 	TokenPrefix string     `json:"token_prefix,omitempty" required:"false" doc:"The owner token's prefix as the product reports it; never the token"`
 	Node        string     `json:"node,omitempty" required:"false" doc:"The node's API URL the owner code named (owned)"`
 	RecordOK    bool       `json:"record_ok" doc:"The product accepted EasyManager's owner record (name, version, URL, nodes with pins, caller addresses) as it is now"`
 	RecordAt    *time.Time `json:"record_at,omitempty" required:"false" doc:"When the product last accepted the record"`
 	RecordError string     `json:"record_error,omitempty" required:"false" doc:"Why the last attempt to send the record failed; EasyManager retries at every poll"`
-	PeerNote    string     `json:"peer_note,omitempty" required:"false" doc:"A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept"`
+	// Nodes: the ePDG's two nodes, each claimed on its own.
+	Nodes    []OwnedNode `json:"nodes,omitempty" required:"false" doc:"The ePDG only: each node's claim (an ePDG node is claimed with its own owner code)"`
+	PeerNote string      `json:"peer_note,omitempty" required:"false" doc:"A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept"`
+}
+
+// OwnedNode is one claimed node of the ePDG pair.
+type OwnedNode struct {
+	Letter      string     `json:"letter" enum:"a,b"`
+	Owned       bool       `json:"owned"`
+	Node        string     `json:"node,omitempty" required:"false" doc:"The node's API URL"`
+	TokenPrefix string     `json:"token_prefix,omitempty" required:"false"`
+	Since       *time.Time `json:"since,omitempty" required:"false"`
+	RecordOK    bool       `json:"record_ok"`
+	RecordError string     `json:"record_error,omitempty" required:"false"`
+}
+
+// EpdgSpec is the ePDG kit's owner claim (EasyCore-ePDG's easycore-epdg-api): the same protocol as the core and EasyIMS,
+// with its own code prefix. It must match mgmt.Spec in EasyCore-ePDG.
+var EpdgSpec = ownerclaim.Spec{
+	Product:    "easycore-epdg",
+	CodePrefix: "eepdg-owner1:",
+	Name:       "EasyCore-ePDG",
+	PathHello:  "/api/v1/owner/claim/hello",
+	PathClaim:  "/api/v1/owner/claim",
+	NoCodeHint: " (run `easycore-epdg-api owner-code` as root on the node)",
+}
+
+// EpdgKey is the owner key of an ePDG node ("epdg-a", "epdg-b").
+func EpdgKey(letter string) string { return "epdg-" + letter }
+
+// IsEpdgKey reports an ePDG owner key.
+func IsEpdgKey(k string) bool { return k == "epdg-a" || k == "epdg-b" }
+
+// pairOf is the pair a owner key belongs to.
+func pairOf(k string) string {
+	if IsEpdgKey(k) {
+		return cluster.KindEPDG
+	}
+	return k
 }
 
 // Identity is what EasyManager tells a product about itself.
@@ -147,8 +189,12 @@ func ownerSpec(product string) (ownerclaim.Spec, string, error) {
 		return ownerclaim.EasyOpen5GS, OwnerCoreSecret, nil
 	case cluster.KindIMS:
 		return ownerclaim.EasyIMS, OwnerIMSSecret, nil
+	case "epdg-a":
+		return EpdgSpec, OwnerEpdgASecret, nil
+	case "epdg-b":
+		return EpdgSpec, OwnerEpdgBSecret, nil
 	}
-	return ownerclaim.Spec{}, "", &InputError{fmt.Sprintf("product %q cannot be owned directly: pick core or ims (EasyDNS is owned by the core, the ePDG is controlled through it)", product)}
+	return ownerclaim.Spec{}, "", &InputError{fmt.Sprintf("product %q cannot be owned directly: pick core, ims or epdg (with its node a or b); EasyDNS is owned by the core", product)}
 }
 
 func (s *Service) identity() Identity {
@@ -234,7 +280,7 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 		case cluster.KindDNS:
 			o.State, o.Label = OwnerStateThroughCore, "Owned Through the Core"
 		case cluster.KindEPDG:
-			o.State, o.Label = OwnerStateThroughCore, "Controlled Through the Core"
+			s.epdgOwnershipLocked(&o)
 		default:
 			if st := s.owners[k]; st != nil {
 				c := st.claimed
@@ -245,7 +291,7 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 				o.State, o.Label = OwnerStateNotOwned, "Not Owned"
 			}
 		}
-		if !present[k] && o.State != OwnerStateOwned {
+		if !present[k] && o.State != OwnerStateOwned && o.State != OwnerStatePartly {
 			o.State, o.Label = OwnerStateAbsent, "Not Set Up"
 		}
 		out = append(out, o)
@@ -255,7 +301,9 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 
 // OwnRequest takes ownership of one product with its owner code.
 type OwnRequest struct {
-	Product   string
+	Product string
+	// Node: the ePDG's node (a or b) the code belongs to; each ePDG node is claimed with its own code.
+	Node      string
 	Code      string
 	CreatedBy uint64
 }
@@ -276,6 +324,13 @@ const claimTimeout = 20 * time.Second
 // is not undone when a later step fails: the product is owned from the
 // claim on, and the poller sends the record again.
 func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
+	pair := in.Product
+	if in.Product == cluster.KindEPDG {
+		if in.Node != "a" && in.Node != "b" {
+			return nil, &InputError{"the ePDG is claimed one node at a time: say which node the code belongs to (a or b)"}
+		}
+		in.Product = EpdgKey(in.Node)
+	}
 	spec, ref, err := ownerSpec(in.Product)
 	if err != nil {
 		return nil, err
@@ -286,7 +341,7 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a == nil {
+	if a == nil && !IsEpdgKey(in.Product) {
 		return nil, ErrNotAdopted
 	}
 	s.mu.Lock()
@@ -349,6 +404,10 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 				return nil
 			}},
 			{Name: "Learn the pair's other node", Do: func(sc *jobs.StepContext) error {
+				if IsEpdgKey(in.Product) {
+					sc.Detail("Each ePDG node is claimed with its own owner code: nothing to learn")
+					return nil
+				}
 				if err := s.refreshPeers(sc, st); err != nil {
 					sc.Detail("The product's node list is not available yet; EasyManager asks again when it opens a node it does not know: " + err.Error())
 					return nil
@@ -379,7 +438,7 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	if err != nil {
 		return res, err
 	}
-	res.Ownership = s.ownershipOf(ctx, in.Product)
+	res.Ownership = s.ownershipOf(ctx, pair)
 	s.publish()
 	return res, nil
 }
@@ -432,6 +491,9 @@ func ownerCallError(name string, err error) error {
 func productName(product string) string {
 	if product == cluster.KindCore {
 		return "EasyOpen5GS"
+	}
+	if IsEpdgKey(product) {
+		return "EasyCore-ePDG"
 	}
 	return "EasyIMS"
 }
@@ -594,7 +656,7 @@ func (s *Service) Rotate(ctx context.Context, product string) (*Ownership, error
 		return nil, err
 	}
 	s.publish()
-	o := s.ownershipOf(ctx, product)
+	o := s.ownershipOf(ctx, pairOf(product))
 	return &o, nil
 }
 
@@ -648,6 +710,8 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 	switch {
 	case res.OnNode:
 		res.Note = name + " accepted the release: it is standalone again with its configuration intact."
+	case IsEpdgKey(product):
+		res.Note = "EasyManager forgot the owner token. The ePDG node is released on the node: run easycore-epdg-api owner-release as root there (or any kit script with --release-owner)."
 	case product == cluster.KindCore:
 		res.Note = "EasyManager forgot the owner token. Release is a local-admin action: press Release on the core's Administration > Owner page. The core can no longer be read until you forget this cluster and adopt it again with a read-only token."
 	default:

@@ -1563,6 +1563,44 @@
         ],
         "type": "object"
       },
+      "FleetOwnedNode": {
+        "additionalProperties": false,
+        "properties": {
+          "letter": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's API URL",
+            "type": "string"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "record_error": {
+            "type": "string"
+          },
+          "record_ok": {
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "token_prefix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "letter",
+          "owned",
+          "record_ok"
+        ],
+        "type": "object"
+      },
       "FleetOwnership": {
         "additionalProperties": false,
         "properties": {
@@ -1576,7 +1614,7 @@
             "type": "string"
           },
           "label": {
-            "description": "The state in the words the UI shows: Owned, Not Owned, Owned Through the Core (EasyDNS), Controlled Through the Core (the ePDG) or Not Set Up",
+            "description": "The state in the words the UI shows: Owned, Partly Owned (the ePDG), Not Owned, Owned Through the Core (EasyDNS), Through Core (the ePDG) or Not Set Up",
             "examples": [
               "Owned Through the Core"
             ],
@@ -1585,6 +1623,13 @@
           "node": {
             "description": "The node's API URL the owner code named (owned)",
             "type": "string"
+          },
+          "nodes": {
+            "description": "The ePDG only: each node's claim (an ePDG node is claimed with its own owner code)",
+            "items": {
+              "$ref": "#/components/schemas/FleetOwnedNode"
+            },
+            "type": "array"
           },
           "peer_note": {
             "description": "A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept",
@@ -1619,9 +1664,10 @@
             "type": "string"
           },
           "state": {
-            "description": "owned: EasyManager holds the product's owner token; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core and the ePDG is controlled through it; absent: the pair is not part of the cluster",
+            "description": "owned: EasyManager holds the product's owner token (the ePDG: of both nodes); partly_owned: the ePDG, one node claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster",
             "enum": [
               "owned",
+              "partly_owned",
               "not_owned",
               "through_core",
               "absent"
@@ -3144,17 +3190,27 @@
             "type": "string"
           },
           "code": {
-            "description": "The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration \u003e Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires",
+            "description": "The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration \u003e Owner page (the ePDG: run easycore-epdg-api owner-code as root on the node; eepdg-owner1:...). It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires",
             "maxLength": 512,
             "minLength": 16,
             "type": "string",
             "writeOnly": true
           },
+          "node": {
+            "description": "The ePDG node the code belongs to (a or b); only for product epdg",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
           "product": {
-            "description": "The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core and the ePDG is controlled through it) or ims (EasyIMS, covers the IMS pair)",
+            "description": "The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core), ims (EasyIMS, covers the IMS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)",
             "enum": [
               "core",
-              "ims"
+              "ims",
+              "epdg"
             ],
             "type": "string"
           }
@@ -3611,7 +3667,9 @@
           "product": {
             "enum": [
               "core",
-              "ims"
+              "ims",
+              "epdg-a",
+              "epdg-b"
             ],
             "type": "string"
           }
@@ -6093,15 +6151,17 @@
         "operationId": "releaseProduct",
         "parameters": [
           {
-            "description": "core or ims",
+            "description": "core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
             "in": "path",
             "name": "product",
             "required": true,
             "schema": {
-              "description": "core or ims",
+              "description": "core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
               "enum": [
                 "core",
-                "ims"
+                "ims",
+                "epdg-a",
+                "epdg-b"
               ],
               "type": "string"
             }
@@ -6142,15 +6202,17 @@
         "operationId": "rotateOwnerToken",
         "parameters": [
           {
-            "description": "core or ims",
+            "description": "core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
             "in": "path",
             "name": "product",
             "required": true,
             "schema": {
-              "description": "core or ims",
+              "description": "core, ims, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
               "enum": [
                 "core",
-                "ims"
+                "ims",
+                "epdg-a",
+                "epdg-b"
               ],
               "type": "string"
             }

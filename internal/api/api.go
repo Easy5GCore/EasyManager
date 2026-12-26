@@ -217,6 +217,8 @@ func (s *Server) handler() http.Handler {
 		ar.Use(s.authenticate)
 		ar.Use(s.csrf)
 		ar.Get("/ws", s.serveWS)
+		// The ePDG nodes' management APIs (internal/fleet/epdg.go), forwarded with the node's owner token.
+		ar.HandleFunc("/epdg/{node}/*", s.epdgProxy)
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline EasyManager can't reach; the web UI has the API reference.
 		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {

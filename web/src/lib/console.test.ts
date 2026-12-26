@@ -164,6 +164,14 @@ test("the sidebar lists one entry per subsystem, with its ownership", () => {
   assert.equal(subsystemEntries(undefined)[2].chip.text, "Not Owned");
 });
 
+test("the ePDG entry says Owned, Partly Owned or Through Core", () => {
+  const chip = (state?: string) => subsystemEntries(state ? [{ product: "epdg", state }] : []).find((x) => x.key === "epdg")!.chip;
+  assert.deepEqual(chip("owned"), { text: "Owned", tone: "ok" });
+  assert.deepEqual(chip("partly_owned"), { text: "Partly Owned", tone: "warn" });
+  assert.deepEqual(chip("through_core"), { text: "Through Core", tone: "info" });
+  assert.deepEqual(chip(), { text: "Through Core", tone: "info" });
+});
+
 test("a standby is named in the node switch and explained by a card", () => {
   const pairs = [{ kind: "core", nodes: [{ letter: "a", role: "standby" }, { letter: "b", role: "active" }] }, { kind: "ims", nodes: [{ letter: "a", role: "active" }, { letter: "b", role: "standby" }] }];
   assert.deepEqual(nodeOptions(pairs, "core").map((o) => o.label), ["Node A (Standby)", "Node B"]);

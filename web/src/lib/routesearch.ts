@@ -23,6 +23,10 @@ export function validateClusterSearch(s: Record<string, unknown>): { node?: stri
 }
 
 /** validateEpdgSearch reads the ePDG page's ?tab= (the overview is the default and has none). */
-export function validateEpdgSearch(s: Record<string, unknown>): { tab?: "pair" | "wifi" | "host" } {
-  return s.tab === "pair" || s.tab === "wifi" || s.tab === "host" ? { tab: s.tab } : {};
+export const EPDG_SEARCH_TABS = ["settings", "services", "logs", "backups", "ha", "certs", "upgrade", "pair", "wifi"] as const;
+export type EpdgSearchTab = (typeof EPDG_SEARCH_TABS)[number];
+export function validateEpdgSearch(s: Record<string, unknown>): { tab?: EpdgSearchTab } {
+  // "host" is the old Host Settings tab: it is Settings now
+  if (s.tab === "host") return { tab: "settings" };
+  return (EPDG_SEARCH_TABS as readonly string[]).includes(s.tab as string) ? { tab: s.tab as EpdgSearchTab } : {};
 }

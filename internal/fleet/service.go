@@ -76,7 +76,7 @@ type Service struct {
 	cur     *adoption
 	token   string
 	clients map[string]*Core
-	// owners are the products EasyManager has claimed (core, ims).
+	// owners are the products EasyManager has claimed (core, ims, epdg-a, epdg-b).
 	owners map[string]*ownState
 	// learned are node addresses and pins a product vouched for (console).
 	learned map[string]learnedNode
@@ -374,7 +374,7 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 	}
 	// The owner tokens go too: the products stay owned on their side until
 	// Release is pressed there (the user is told on the Adopt page).
-	if _, err := s.o.DB.ExecContext(ctx, `DELETE FROM ownerships`); err != nil {
+	if _, err := s.o.DB.ExecContext(ctx, `DELETE FROM ownerships WHERE product IN ('core', 'ims')`); err != nil {
 		return nil, err
 	}
 	for _, ref := range []string{OwnerCoreSecret, OwnerIMSSecret} {
@@ -383,7 +383,7 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 		}
 	}
 	s.mu.Lock()
-	s.owners = map[string]*ownState{}
+	s.owners = ownersOnly(s.owners, IsEpdgKey)
 	s.learned, s.peerNotes = map[string]learnedNode{}, map[string]string{}
 	s.cur, s.token, s.reading, s.clients = nil, "", "", map[string]*Core{}
 	s.live = Live{IntervalSeconds: int(s.o.Interval / time.Second)}
