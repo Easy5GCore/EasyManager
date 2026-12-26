@@ -19,7 +19,16 @@ export interface NetworkForm {
   service: string;
   networks: string;
   area: string;
+  /** The OSPF MD5 key ("********" is a saved one; sending it back keeps it; empty turns authentication off). */
+  authKey: string;
+  /** The transit interface's OSPF timers in seconds and cost; empty is the default. */
+  hello: string;
+  dead: string;
+  cost: string;
 }
+
+/** OSPF_KEY_MASK is what the API shows for a saved OSPF key. */
+export const OSPF_KEY_MASK = "********";
 
 export const emptyForm: NetworkForm = {
   mode: "management-only",
@@ -30,6 +39,10 @@ export const emptyForm: NetworkForm = {
   service: "",
   networks: "",
   area: "0.0.0.0",
+  authKey: "",
+  hello: "",
+  dead: "",
+  cost: "",
 };
 
 /** formFrom reads the saved settings into the form. */
@@ -44,6 +57,10 @@ export function formFrom(s: NetworkSettings | undefined): NetworkForm {
     service: s.service_address ?? "",
     networks: (s.service_networks ?? []).join("\n"),
     area: s.ospf?.area || "0.0.0.0",
+    authKey: s.ospf?.auth_key ?? "",
+    hello: s.ospf?.hello ? String(s.ospf.hello) : "",
+    dead: s.ospf?.dead ? String(s.ospf.dead) : "",
+    cost: s.ospf?.cost ? String(s.ospf.cost) : "",
   };
 }
 
@@ -60,7 +77,13 @@ export function settingsFrom(f: NetworkForm): NetworkSettings {
     transit: { interface: f.iface.trim(), address: f.address.trim(), gateway: f.gateway.trim(), mtu: Number.isFinite(mtu) ? mtu : 0 },
     service_address: f.service.trim(),
     service_networks: splitList(f.networks),
-    ospf: { area: f.area.trim() || "0.0.0.0" },
+    ospf: {
+      area: f.area.trim() || "0.0.0.0",
+      ...(f.authKey.trim() ? { auth_key: f.authKey.trim() } : {}),
+      ...(Number.parseInt(f.hello, 10) > 0 ? { hello: Number.parseInt(f.hello, 10) } : {}),
+      ...(Number.parseInt(f.dead, 10) > 0 ? { dead: Number.parseInt(f.dead, 10) } : {}),
+      ...(Number.parseInt(f.cost, 10) > 0 ? { cost: Number.parseInt(f.cost, 10) } : {}),
+    },
   };
 }
 
@@ -129,6 +152,13 @@ export function checkForm(f: NetworkForm, management: string[] = []): FormErrors
     if (!Number.isInteger(m) || m < 576 || m > 9216) e.mtu = "Use 576 to 9216, or leave it empty.";
   }
   if (!AREA.test(f.area.trim() || "0.0.0.0")) e.area = "Use an area number or a dotted area id, like 0.0.0.0.";
+  if (f.authKey.trim() !== "" && f.authKey.trim() !== OSPF_KEY_MASK && !/^[A-Za-z0-9._-]{1,16}$/.test(f.authKey.trim())) e.authKey = "Use 1 to 16 letters, digits, dots, dashes or underscores.";
+  const timer = (v: string) => (v.trim() === "" ? 0 : /^\d{1,5}$/.test(v.trim()) ? Number(v) : -1);
+  const [hello, dead, cost] = [timer(f.hello), timer(f.dead), timer(f.cost)];
+  if (hello < 0 || hello > 65535) e.hello = "Use 1 to 65535 seconds, or leave it empty for 10.";
+  if (dead < 0 || dead > 65535 || (dead === 1)) e.dead = "Use 2 to 65535 seconds, or leave it empty for 40.";
+  else if (hello > 0 && dead > 0 && dead <= hello) e.dead = "The dead interval must be larger than hello.";
+  if (cost < 0 || cost > 65535) e.cost = "Use 1 to 65535, or leave it empty for the default.";
   const mg = management.map(cidr).filter((x): x is NonNullable<ReturnType<typeof cidr>> => !!x);
   const sv = cidr(f.service.includes("/") ? f.service : f.service.trim() + "/32");
   if (!sv || sv.bits !== 32) e.service = "Use an IPv4 address, like 203.0.113.30 (a /32).";
