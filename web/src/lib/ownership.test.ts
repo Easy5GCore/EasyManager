@@ -22,6 +22,10 @@ test("the chips say who owns what", () => {
   assert.equal(ownerChip(ownershipOf(v, "ims")).why, "refused");
   assert.equal(ownerChip(ownershipOf(v, "epdg")).text, "Ownership: Controlled Through the Core");
   assert.equal(ownerChip(ownershipOf(v, "dns")).text, "Ownership: Owned Through the Core");
+  // Taken over from the core: EasyManager owns EasyDNS itself, green Owned.
+  const claimed = { product: "dns", state: "owned", label: "Owned", record_ok: true };
+  assert.deepEqual(ownerChip(claimed), { text: "Ownership: Owned", tone: "ok", why: ownerChip(claimed).why });
+  assert.match(ownerChip(ownershipOf(v, "dns")).why, /take it over/i);
   assert.equal(ownerChip({ product: "ims", state: "not_owned", label: "Not Owned", record_ok: false }).text, "Ownership: Not Owned");
   assert.equal(ownerChip({ product: "ims", state: "absent", label: "Not Set Up", record_ok: false }).text, "Ownership: Not Set Up");
   assert.equal(ownerChip(undefined).tone, "neutral");

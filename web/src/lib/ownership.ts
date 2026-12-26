@@ -5,10 +5,11 @@ import type { FleetViewLike, OwnershipLike } from "./fleet.ts";
 
 export type OwnTone = "ok" | "warn" | "err" | "info" | "neutral";
 
-/** The two products EasyManager claims itself, with the words the page uses for each. */
+/** The products EasyManager claims itself, with the words the page uses for each. */
 export const OWNABLE = [
-  { kind: "core", name: "The Packet Core", short: "Core", codePrefix: "eo5gs-owner1:", where: "the core's Administration > Owner page", covers: "the core pair; EasyDNS stays owned by the core" },
+  { kind: "core", name: "The Packet Core", short: "Core", codePrefix: "eo5gs-owner1:", where: "the core's Administration > Owner page", covers: "the core pair" },
   { kind: "ims", name: "EasyIMS", short: "EasyIMS", codePrefix: "eims-owner1:", where: "EasyIMS's Administration > Owner page", covers: "the IMS pair" },
+  { kind: "dns", name: "EasyDNS", short: "EasyDNS", codePrefix: "edns-owner1:", where: "EasyDNS's Integrations > Owner page", covers: "the EasyDNS pair" },
 ] as const;
 
 /** ownershipOf is a pair's ownership entry (undefined: an older server, or no cluster). */
@@ -25,7 +26,7 @@ export function ownerChip(o: OwnershipLike | undefined): { text: string; tone: O
         return { text: "Ownership: Owned, Record Pending", tone: "warn", why: o.record_error || "The product has not accepted EasyManager's owner record yet; EasyManager sends it again at every poll." };
       return { text: "Ownership: Owned", tone: "ok", why: "EasyManager holds the owner token: it configures and opens this product." };
     case "through_core":
-      return { text: `Ownership: ${o.label}`, tone: "info", why: o.product === "dns" ? "EasyDNS is owned by the core: change it through the core." : "The ePDG pair is reached through the core (the switchover key)." };
+      return { text: `Ownership: ${o.label}`, tone: "info", why: o.product === "dns" ? "The core still owns EasyDNS: take it over under Adopt and Own, so EasyManager owns it itself (the core then keeps only the DNS plan)." : "The ePDG pair is reached through the core (the switchover key)." };
     case "absent":
       return { text: "Ownership: Not Set Up", tone: "neutral", why: "This pair is not part of the cluster." };
     default:

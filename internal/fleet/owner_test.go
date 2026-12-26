@@ -47,6 +47,13 @@ type ownedNode struct {
 	// peers: GET /owner/nodes (both nodes of the pair).
 	peers      []map[string]string
 	nodesCalls int
+	// transfer: the core's POST /owner/dns/transfer answer (nil: 409
+	// easydns.not_adopted); easydnsNodes: its GET /easydns nodes.
+	transfer     map[string]any
+	transfers    int
+	easydnsNodes []map[string]any
+	// putBodies are the raw bodies of PUT /owner (the keys EasyDNS accepts).
+	putBodies []map[string]any
 }
 
 const ownerTok = "eo5gs_abcd1234_ownertokensecret"
@@ -117,8 +124,12 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 			return
 		}
 		var rec OwnerRecord
-		_ = json.NewDecoder(r.Body).Decode(&rec)
+		var raw map[string]any
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &rec)
+		_ = json.Unmarshal(b, &raw)
 		n.mu.Lock()
+		n.putBodies = append(n.putBodies, raw)
 		n.puts, n.putAuth = append(n.puts, rec), append(n.putAuth, r.Header.Get("Authorization"))
 		st := n.putStatus
 		n.mu.Unlock()
@@ -129,7 +140,7 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 		}
 		_, _ = io.WriteString(w, `{"ok":true}`)
 	})
-	mux.HandleFunc("POST /api/v1/owner/rotate", func(w http.ResponseWriter, r *http.Request) {
+	rotate := func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r, false) {
 			return
 		}
@@ -139,6 +150,34 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 		n.mu.Unlock()
 		w.WriteHeader(201)
 		_, _ = io.WriteString(w, `{"token":"eo5gs_ffff0000_rotatedtoken","token_prefix":"ffff0000"}`)
+	}
+	mux.HandleFunc("POST /api/v1/owner/rotate", rotate)
+	// EasyDNS's own path for the rotation.
+	mux.HandleFunc("POST /api/v1/owner/token/rotate", rotate)
+	mux.HandleFunc("POST /api/v1/owner/dns/transfer", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r, false) {
+			return
+		}
+		n.mu.Lock()
+		n.transfers++
+		t := n.transfer
+		n.mu.Unlock()
+		if t == nil {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"code":"easydns.not_adopted","detail":"this core owns no EasyDNS servers"}`)
+			return
+		}
+		w.WriteHeader(201)
+		_ = json.NewEncoder(w).Encode(t)
+	})
+	mux.HandleFunc("GET /api/v1/easydns", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r, false) {
+			return
+		}
+		n.mu.Lock()
+		nodes := n.easydnsNodes
+		n.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": nodes})
 	})
 	mux.HandleFunc("POST /api/v1/owner/sso", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r, false) {

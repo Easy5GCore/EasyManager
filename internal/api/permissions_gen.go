@@ -74,6 +74,7 @@ var operationAuth = map[string]opAuth{
 	"setSignInPolicy":           {Permissions: []string{"users.manage"}},
 	"setUserPassword":           {Permissions: []string{"users.manage"}},
 	"switchoverCluster":         {Permissions: []string{"cluster.control"}},
+	"transferDNS":               {Permissions: []string{"cluster.write"}},
 	"updateRole":                {Permissions: []string{"users.manage"}},
 	"updateServiceAccount":      {Permissions: []string{"users.manage"}},
 	"updateUser":                {Permissions: []string{"users.manage"}},

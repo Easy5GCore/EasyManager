@@ -67,7 +67,7 @@ export function OwnershipCard({ v }: { v: FleetViewLike }) {
     <Card data-node="ownership">
       <CardHeader
         title="Ownership"
-        description="Who configures each pair. EasyManager owns a product once you paste its owner code (Adopt and Own). EasyDNS stays owned by the core, and the ePDG is controlled through the core. Open signs you in to the product as yourself."
+        description="Who configures each pair. EasyManager owns a product once you paste its owner code (Adopt and Own); EasyDNS can also be taken over from the core. The ePDG is controlled through the core. Open signs you in to the product as yourself."
       />
       <ul className="divide-y divide-line/70">
         {(["core", "ims", "epdg", "dns"] as ClusterKind[]).map((k) => {
@@ -95,18 +95,27 @@ export function OwnershipCard({ v }: { v: FleetViewLike }) {
 }
 
 /** OwnCard takes ownership of one product, and shows, rotates and releases it. */
-export function OwnCard({ v, kind, canWrite }: { v: FleetViewLike; kind: "core" | "ims"; canWrite: boolean }) {
+export function OwnCard({ v, kind, canWrite }: { v: FleetViewLike; kind: "core" | "ims" | "dns"; canWrite: boolean }) {
   const qc = useQueryClient();
   const spec = OWNABLE.find((x) => x.kind === kind)!;
   const o = ownershipOf(v, kind);
   const [code, setCode] = useState("");
-  const [ask, setAsk] = useState(false);
+  const [askRelease, setAsk] = useState(false);
   const [note, setNote] = useState("");
   const refresh = () => void qc.invalidateQueries({ queryKey: clusterKey });
+  // EasyDNS owned by the core: the transfer the core made, until the operator confirms its fingerprint.
+  const [transfer, setTransfer] = useState<{ fingerprint: string; address: string; expires_at: string } | null>(null);
+  const coreOwned = ownershipOf(v, "core")?.state === "owned";
+  const ask = useMutation({
+    mutationFn: () => unwrap(api.POST("/cluster/own/dns/transfer")),
+    onSuccess: (r) => setTransfer(r),
+  });
   const own = useMutation({
-    mutationFn: () => unwrap(api.POST("/cluster/own", { body: { product: kind, code: code.trim() } })),
+    mutationFn: () =>
+      unwrap(api.POST("/cluster/own", { body: transfer ? { product: kind, fingerprint: transfer.fingerprint } : { product: kind, code: code.trim() } })),
     onSuccess: (r) => {
       setCode("");
+      setTransfer(null);
       refresh();
       if (r.record_error) toast.warning(`${spec.name} is owned; it has not accepted EasyManager's record yet`);
       else toast.success(`${spec.name} is owned`);
@@ -187,6 +196,50 @@ export function OwnCard({ v, kind, canWrite }: { v: FleetViewLike; kind: "core" 
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-3 px-4 py-4">
+          {kind === "dns" && coreOwned && (
+            <div className="space-y-2 rounded-md border border-line px-3 py-3 text-[13px]" data-part="dns-transfer">
+              <p className="font-medium">Take It Over From the Core</p>
+              <p className="text-fg-muted">
+                The core owns EasyDNS today. EasyManager asks the core for a one-use transfer code, shows the certificate fingerprint EasyDNS presents, and claims
+                EasyDNS directly once you confirm it. EasyManager then owns EasyDNS and the core keeps only the DNS plan (zones, records, the appliances and
+                telecom DNS).
+              </p>
+              {transfer ? (
+                <>
+                  <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                    <div>
+                      <dt className="text-fg-muted">Address</dt>
+                      <dd className="mono">{transfer.address}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-fg-muted">Code Expires</dt>
+                      <dd>{fmtTime(transfer.expires_at)}</dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-fg-muted">Certificate Fingerprint (SHA-256)</dt>
+                      <dd className="mono break-all" data-part="dns-fingerprint">{transfer.fingerprint}</dd>
+                    </div>
+                  </dl>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setTransfer(null)}>
+                      Cancel
+                    </Button>
+                    <Button type="button" variant="primary" loading={own.isPending} disabled={!canWrite} onClick={() => own.mutate()}>
+                      <KeyRound className="size-4" /> This Is the Node: Pin It and Take Ownership
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-end">
+                  <Button type="button" loading={ask.isPending} disabled={!canWrite} onClick={() => ask.mutate()}>
+                    <KeyRound className="size-4" /> Ask the Core for a Transfer
+                  </Button>
+                </div>
+              )}
+              <ErrorBox error={ask.error ? errorMessage(ask.error) : undefined} />
+              <p className="text-fg-muted">Or, if EasyDNS has no owner, paste an owner code made on it below.</p>
+            </div>
+          )}
           <Field label="Owner Code" hint={`Starts with ${spec.codePrefix}. It names the node's address and certificate, works once and expires; it is not stored.`} error={problem || undefined}>
             <textarea
               className="mono min-h-20 w-full rounded-md border border-line bg-surface px-3 py-2 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-accent/40"
@@ -215,7 +268,7 @@ export function OwnCard({ v, kind, canWrite }: { v: FleetViewLike; kind: "core" 
         </div>
       )}
       <Confirm
-        open={ask}
+        open={askRelease}
         onOpenChange={setAsk}
         title={`Release ${spec.name}?`}
         danger
@@ -231,13 +284,14 @@ export function OwnCard({ v, kind, canWrite }: { v: FleetViewLike; kind: "core" 
   );
 }
 
-/** OwnedThroughCore explains the two pairs EasyManager does not claim itself. */
+/** ThroughCoreNote explains the pairs EasyManager does not claim itself: the ePDG, and EasyDNS until it is taken over. */
 export function ThroughCoreNote({ v }: { v: FleetViewLike }) {
+  const kinds = (["dns", "epdg"] as const).filter((k) => k !== "dns" || ownershipOf(v, "dns")?.state !== "owned");
   return (
     <Card data-own="through-core">
-      <CardHeader title="Owned and Controlled Through the Core" description="Nothing to paste for these two." />
+      <CardHeader title="Owned and Controlled Through the Core" description={kinds.includes("dns") ? "The ePDG takes no code; EasyDNS can be taken over above." : "The ePDG takes no code."} />
       <ul className="divide-y divide-line/70 text-[13px]">
-        {(["dns", "epdg"] as const).map((k) => (
+        {kinds.map((k) => (
           <li key={k} className="flex flex-wrap items-center gap-2 px-4 py-2">
             <ShieldCheck className="size-4 text-info" aria-hidden />
             <span className="w-40 font-medium">{CLUSTER_TITLES[k]}</span>

@@ -4,9 +4,11 @@ package fleet
 // owner codes they show (EasyCore-HA ownerclaim), keeps each owner token in
 // the secret store, tells each product who its owner is (PUT /owner), opens
 // a product's web UI for a signed-in user through a one-time SSO URL
-// (POST /owner/sso), and rotates or forgets the token. EasyDNS stays owned
-// by the core and the ePDG is reached through the core: both are only
-// reported here. The contract is docs/design/architecture.md section 8.1.
+// (POST /owner/sso), and rotates or forgets the token. EasyDNS is claimed
+// like the others (dns_own.go: by a local owner code, or by a transfer the
+// core makes); until it is, it shows as owned through the core. The ePDG is
+// reached through the core and is only reported here. The contract is
+// docs/design/architecture.md section 8.1.
 
 import (
 	"context"
@@ -147,8 +149,10 @@ func ownerSpec(product string) (ownerclaim.Spec, string, error) {
 		return ownerclaim.EasyOpen5GS, OwnerCoreSecret, nil
 	case cluster.KindIMS:
 		return ownerclaim.EasyIMS, OwnerIMSSecret, nil
+	case cluster.KindDNS:
+		return ownerclaim.EasyDNS, OwnerDNSSecret, nil
 	}
-	return ownerclaim.Spec{}, "", &InputError{fmt.Sprintf("product %q cannot be owned directly: pick core or ims (EasyDNS is owned by the core, the ePDG is controlled through it)", product)}
+	return ownerclaim.Spec{}, "", &InputError{fmt.Sprintf("product %q cannot be owned directly: pick core, ims or dns (the ePDG is controlled through the core)", product)}
 }
 
 func (s *Service) identity() Identity {
@@ -232,7 +236,14 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 		o := Ownership{Product: k}
 		switch k {
 		case cluster.KindDNS:
-			o.State, o.Label = OwnerStateThroughCore, "Owned Through the Core"
+			if st := s.owners[k]; st != nil {
+				c := st.claimed
+				o.State, o.Label, o.Since, o.TokenPrefix, o.Node = OwnerStateOwned, "Owned", &c, st.prefix, st.nodeURL
+				o.RecordOK, o.RecordAt, o.RecordError = st.recordErr == "" && st.recordHash != "", st.recordAt, st.recordErr
+				o.PeerNote = strings.TrimSpace(s.peerNotes[k+"-a"] + " " + s.peerNotes[k+"-b"])
+			} else {
+				o.State, o.Label = OwnerStateThroughCore, "Owned Through the Core"
+			}
 		case cluster.KindEPDG:
 			o.State, o.Label = OwnerStateThroughCore, "Controlled Through the Core"
 		default:
@@ -255,9 +266,13 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 
 // OwnRequest takes ownership of one product with its owner code.
 type OwnRequest struct {
-	Product   string
-	Code      string
-	CreatedBy uint64
+	Product string
+	// Code is the owner code. EasyDNS only: empty means the transfer the
+	// core made (TransferDNS), claimed once Fingerprint, the one the
+	// operator was shown, matches.
+	Code        string
+	Fingerprint string
+	CreatedBy   uint64
 }
 
 // OwnResult is a claim that ran.
@@ -295,7 +310,13 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	if owned {
 		return nil, ErrOwned
 	}
-	cl, err := spec.NewClient(in.Code, claimTimeout)
+	ownerCode := in.Code
+	if in.Product == cluster.KindDNS && strings.TrimSpace(ownerCode) == "" {
+		if ownerCode, err = s.takePending(in.Fingerprint); err != nil {
+			return nil, err
+		}
+	}
+	cl, err := spec.NewClient(ownerCode, claimTimeout)
 	if err != nil {
 		return nil, &InputError{err.Error()}
 	}
@@ -315,7 +336,7 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 		Input: map[string]any{"product": in.Product, "node": code.Base(), "fingerprint": code.Fingerprint},
 		Steps: []jobs.Step{
 			{Name: "Claim the node with its owner code", Do: func(sc *jobs.StepContext) error {
-				sc.Log.Secret("the owner code", in.Code)
+				sc.Log.Secret("the owner code", ownerCode)
 				sc.Log.Infof("POST %s%s and %s, pinned to %s", code.Base(), spec.PathHello, spec.PathClaim, code.Fingerprint)
 				r, err := cl.Claim(sc, coreIn, ownerIn)
 				if err != nil {
@@ -349,7 +370,12 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 				return nil
 			}},
 			{Name: "Learn the pair's other node", Do: func(sc *jobs.StepContext) error {
-				if err := s.refreshPeers(sc, st); err != nil {
+				refresh := s.refreshPeers
+				if in.Product == cluster.KindDNS {
+					// EasyDNS lists no nodes: the core that claimed them does.
+					refresh = func(ctx context.Context, _ *ownState) error { return s.learnDNSNodes(ctx) }
+				}
+				if err := refresh(sc, st); err != nil {
 					sc.Detail("The product's node list is not available yet; EasyManager asks again when it opens a node it does not know: " + err.Error())
 					return nil
 				}
@@ -358,7 +384,7 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 			}},
 			{Name: "Use the owner token from now on", Do: func(sc *jobs.StepContext) error {
 				if in.Product != cluster.KindCore {
-					sc.Detail("Every call to EasyIMS uses the owner token")
+					sc.Detail("Every call to " + productName(in.Product) + " uses the owner token")
 					return nil
 				}
 				if err := s.switchCoreToOwner(sc, a, st); err != nil {
@@ -378,6 +404,9 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	}
 	if err != nil {
 		return res, err
+	}
+	if in.Product == cluster.KindDNS {
+		s.clearPending()
 	}
 	res.Ownership = s.ownershipOf(ctx, in.Product)
 	s.publish()
@@ -430,8 +459,11 @@ func ownerCallError(name string, err error) error {
 }
 
 func productName(product string) string {
-	if product == cluster.KindCore {
+	switch product {
+	case cluster.KindCore:
 		return "EasyOpen5GS"
+	case cluster.KindDNS:
+		return "EasyDNS"
 	}
 	return "EasyIMS"
 }
@@ -465,7 +497,11 @@ func (s *Service) sendRecord(ctx context.Context, st *ownState, rec OwnerRecord)
 	}
 	cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
 	defer cancel()
-	if err := cl.do(cctx, http.MethodPut, PathOwner, rec, nil, 1<<20, "the owner token"); err != nil {
+	var body any = rec
+	if st.product == cluster.KindDNS {
+		body = rec.forDNS()
+	}
+	if err := cl.do(cctx, http.MethodPut, PathOwner, body, nil, 1<<20, "the owner token"); err != nil {
 		return ownerCallError(productName(st.product), err)
 	}
 	return nil
@@ -574,7 +610,11 @@ func (s *Service) Rotate(ctx context.Context, product string) (*Ownership, error
 		return nil, &InputError{err.Error()}
 	}
 	var r tokenReply
-	if err := cl.do(ctx, http.MethodPost, PathOwnerRotate, map[string]any{}, &r, 1<<20, "the owner token"); err != nil {
+	rotatePath := PathOwnerRotate
+	if product == cluster.KindDNS {
+		rotatePath = PathDNSOwnerRotate
+	}
+	if err := cl.do(ctx, http.MethodPost, rotatePath, map[string]any{}, &r, 1<<20, "the owner token"); err != nil {
 		return nil, ownerCallError(productName(product), err)
 	}
 	if r.Token == "" {
@@ -641,6 +681,10 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 	}
 	s.mu.Lock()
 	delete(s.owners, product)
+	if product == cluster.KindDNS {
+		delete(s.learned, "dns-a")
+		delete(s.learned, "dns-b")
+	}
 	if product == cluster.KindCore && s.cur != nil && s.cur.tokenRef == st.tokenRef {
 		s.token, s.clients = "", map[string]*Core{}
 	}
@@ -648,6 +692,11 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 	switch {
 	case res.OnNode:
 		res.Note = name + " accepted the release: it is standalone again with its configuration intact."
+		if product == cluster.KindDNS {
+			res.Note = "EasyDNS accepted the release. If the core owned it before EasyManager took it over, the core owns it again (its delegate became the owner, with the token it kept); otherwise EasyDNS is standalone. Its configuration is intact."
+		}
+	case product == cluster.KindDNS:
+		res.Note = "EasyManager forgot the owner token, but EasyDNS did not accept the release: release it on EasyDNS's Integrations > Owner page, or run easydnsctl owner release on the node. Until then EasyDNS still names EasyManager as its owner."
 	case product == cluster.KindCore:
 		res.Note = "EasyManager forgot the owner token. Release is a local-admin action: press Release on the core's Administration > Owner page. The core can no longer be read until you forget this cluster and adopt it again with a read-only token."
 	default:
@@ -768,6 +817,24 @@ func (s *Service) Open(ctx context.Context, in OpenRequest) (*OpenResult, error)
 	if in.Product == cluster.KindCore && in.Node != "" {
 		if ep, ok := s.coreEndpoint(in.Node); ok {
 			base, pin = ep.url, ep.pin
+		}
+	}
+	if in.Product == cluster.KindDNS {
+		// The pair's active node (or the one asked for): the claimed node, or
+		// one the core named.
+		pick := in.Node
+		if pick == "" {
+			pick = letter
+		}
+		if pick != "" {
+			pair := findPair(pairs, cluster.KindDNS)
+			if b, p, ok := s.dnsNodeFor(st, pair, pick); ok {
+				base, pin = b, p
+			} else if err := s.learnDNSNodes(ctx); err == nil {
+				if b, p, ok := s.dnsNodeFor(st, pair, pick); ok {
+					base, pin = b, p
+				}
+			}
 		}
 	}
 	s.mu.Lock()

@@ -25,7 +25,7 @@ Adopting a cluster only watches it. **Taking ownership** makes EasyManager the o
 The claim runs as the job **Take ownership**. The core's code covers the core pair (the record is shared by both nodes), EasyIMS's covers the IMS pair.
 
 > [!NOTE]
-> **EasyDNS** stays owned by the core: it shows as **Owned Through the Core**. The **ePDG** pair is reached through the core with its switchover key: **Controlled Through the Core**. Neither takes a code.
+> **EasyDNS** shows as **Owned Through the Core** until you take it over. On **Adopt and Own**, the EasyDNS card has **Ask the Core for a Transfer**: the core asks EasyDNS for a one-use code, EasyManager shows the certificate fingerprint EasyDNS presents, and **This Is the Node: Pin It and Take Ownership** claims EasyDNS directly. EasyDNS then makes EasyManager its owner and the core a delegate that keeps only the DNS plan (zones, records, the appliances and telecom DNS); EasyDNS's network, high availability and upgrades are managed here. If EasyDNS has no owner, paste an owner code from its Integrations, Owner page instead. The **ePDG** pair is reached through the core with its switchover key: **Controlled Through the Core**, and takes no code.
 
 ## EasyManager's address
 

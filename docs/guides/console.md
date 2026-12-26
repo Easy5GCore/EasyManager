@@ -7,7 +7,7 @@ product's UI can do, EasyManager can do, and a page added to a product appears i
 |---|---|
 | Packet Core | the core's own pages, `/p/core/...` |
 | IMS | EasyIMS's own pages, `/p/ims/...` |
-| DNS | EasyDNS's own pages, `/p/dns/...`, opened through the core that owns it |
+| DNS | EasyDNS's own pages, `/p/dns/...`, opened with its own owner SSO once EasyManager owns it, through the core before |
 | ePDG | no web UI: the pair from the cluster view (Make Active), the core's HA page, IMS's Wi-Fi Calling page |
 
 Requires [ownership](ownership.md) of the product (EasyDNS: of the core).
@@ -29,7 +29,9 @@ pair's active node answers; `-a` and `-b` name a node (System, Logs and Services
   product's `GET /api/v1/owner/nodes` (both nodes with their certificate fingerprints), read over the
   pinned connection to the claimed node after the claim and whenever a node is unknown; for the core the
   pin is also stored as the second core node's, unless the user confirmed another one (that pin is kept
-  and the mismatch shown on the Cluster page). EasyDNS goes through the core's
+  and the mismatch shown on the Cluster page). Once EasyManager owns EasyDNS
+  (see [Ownership](ownership.md)) it uses EasyDNS's own `/owner/sso` and learns the second node from the core's
+  `GET /api/v1/easydns`; until then EasyDNS goes through the core's
   `POST /api/v1/owner/dns/sso {..., node}`, which names the DNS node and its fingerprint. A node is
   accepted only at an address of its own pair.
 - Redirects stay on the proxy and never leave for another host; framing is limited to EasyManager
