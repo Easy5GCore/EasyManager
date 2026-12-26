@@ -37,6 +37,12 @@ type fakeCtl struct {
 	switched  int
 	maintOn   *bool
 	switchErr error
+	reseeded  int
+}
+
+func (f *fakeCtl) Reseed(context.Context) (hactl.SwitchoverResult, error) {
+	f.reseeded++
+	return hactl.SwitchoverResult{Accepted: f.accepted, Reason: f.reason}, f.switchErr
 }
 
 func (f *fakeCtl) Role() hactl.Role                     { return f.role }

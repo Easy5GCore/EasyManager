@@ -83,6 +83,7 @@ var operationAuth = map[string]opAuth{
 	"putNetwork":                {Permissions: []string{"system.write"}},
 	"releaseProduct":            {Permissions: []string{"cluster.write"}},
 	"renamePasskey":             {},
+	"reseedHA":                  {Permissions: []string{"system.write"}},
 	"resetUserMFA":              {Permissions: []string{"users.manage"}},
 	"restoreClusterBackup":      {Permissions: []string{"backup.full"}},
 	"revertNetwork":             {Permissions: []string{"system.write"}},

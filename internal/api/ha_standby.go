@@ -17,7 +17,8 @@ import (
 // only what needs neither: /healthz, the role and the status of the pair (the
 // web UI's standby page), the join progress the active node polls while this
 // node is seeded, and the static UI. Everything else under /api/ and /p/
-// answers 503 ha.standby with the other node's address.
+// answers 503 ha.standby with the other node's address, except Leave the pair
+// with an API token (ha_standby_leave.go).
 func (s *Server) StandbyHandler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
@@ -74,6 +75,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, out.Body)
 	})
+	s.standbyLeave(routeFunc{r}, writeJSON)
 	standby := func(w http.ResponseWriter, _ *http.Request) {
 		d := "this node is the standby of a pair: sign in on the active node"
 		if s.d.HA != nil {
@@ -95,3 +97,8 @@ func (s *Server) StandbyHandler() http.Handler {
 	})
 	return r
 }
+
+// routeFunc adapts a chi router to the one-method router standbyLeave takes.
+type routeFunc struct{ r chi.Router }
+
+func (f routeFunc) Post(pattern string, h http.HandlerFunc) { f.r.Post(pattern, h) }

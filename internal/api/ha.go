@@ -40,6 +40,7 @@ type HAControl interface {
 	ReadStatus() (ha.Status, bool, error)
 	Switchover(ctx context.Context) (hactl.SwitchoverResult, error)
 	Maintenance(ctx context.Context, on bool) (ha.Status, error)
+	Reseed(ctx context.Context) (hactl.SwitchoverResult, error)
 }
 
 // HA is what the API needs for the pair (nil in Deps: the operations answer 503).
@@ -536,6 +537,37 @@ func (s *Server) registerHA() {
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "ha.maintenance", TargetType: "ha", Result: audit.ResultSuccess, Details: map[string]any{"on": in.Body.On, "by": p.Username}})
 			return &struct{ Body HAStatusView }{Body: s.d.HA.view()}, nil
+		})
+	huma.Register(s.api, huma.Operation{OperationID: "reseedHA", Method: http.MethodPost, Path: "/ha/reseed", Tags: tags,
+		Summary: "Re-seed the standby's data from the active node",
+		Description: "Asks this node's controller to rebuild the standby's database from the active node: the standby archives what it has first, " +
+			"then the active node seeds it again (the same as easymanagerctl ha reseed). The standby cannot take over until it is seeded again. " +
+			"Refused with 409 ha.reseed_refused when the controller does not accept it (no standby, not paired). Audited as ha.reseed. Needs system.write."},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body HASwitchover }, error) {
+			p, err := require(ctx, auth.PermSystemWrite)
+			if err != nil {
+				return nil, err
+			}
+			if s.d.HA == nil {
+				return nil, s.haUnavailable()
+			}
+			if n, _ := s.d.HA.node(); n == nil {
+				return nil, problem(http.StatusConflict, "ha.single", "this node is not part of a pair")
+			}
+			r, err := s.d.HA.Control.Reseed(ctx)
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "ha.reseed", TargetType: "ha", Result: audit.ResultFailure, Error: err.Error()})
+				return nil, problem(http.StatusBadGateway, "ha.controller", "the HA controller: "+err.Error())
+			}
+			res := audit.ResultSuccess
+			if !r.Accepted {
+				res = audit.ResultFailure
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "ha.reseed", TargetType: "ha", Result: res, Details: map[string]any{"accepted": r.Accepted, "reason": r.Reason, "by": p.Username}})
+			if !r.Accepted {
+				return nil, problem(http.StatusConflict, "ha.reseed_refused", r.Reason)
+			}
+			return &struct{ Body HASwitchover }{Body: HASwitchover{Accepted: true, Reason: r.Reason}}, nil
 		})
 	type leaveIn struct{ Body HALeaveRequest }
 	huma.Register(s.api, huma.Operation{OperationID: "leaveHA", Method: http.MethodPost, Path: "/ha/leave", Tags: tags, DefaultStatus: http.StatusAccepted,

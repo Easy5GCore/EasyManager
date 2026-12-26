@@ -97,6 +97,16 @@ The installer never restarts the controller of a node that is part of a pair by 
 
 `POST /api/v1/ha/leave` (`LEAVE` typed in the page) turns a node back into a single node: it keeps its data, the controller stops and the identity and keys are removed, and the network is rendered for one node (the service /32 back in `svc0`'s own file). Power the other node off first; two single nodes would both announce the service /32 (the page refuses while the other node is still heard, unless forced).
 
+On a standby node the same call takes an API token (a service account with `system.write`) as the bearer token, with the body `{"confirm":"LEAVE"}` (and `"force": true` when the other node is still heard): the standby has no sessions, so no sign-in and no CSRF token are needed. The token is checked against the standby's read-only replica without recording its use; the attempt is audited to the journal and the audit spool, which the API imports once the node can write its database again.
+
+## Re-seeding the standby
+
+`POST /api/v1/ha/reseed` (`system.write`) asks the controller to rebuild the standby's database from the active node: the standby archives its data first, then the active node seeds it again. The standby cannot take over until it is seeded again. Answers 409 `ha.reseed_refused` with the controller's reason when it does not accept (no standby, not attached). Audited as `ha.reseed`.
+
+## A standby node of a product pair
+
+A standby core, EasyIMS or EasyDNS node serves no pages and no sessions, but it answers a defined scope of its API to its owner token (status, services and their logs with restart only, time, host name, reboot, TLS). EasyManager forwards that scope as `/api/v1/standby/{core|ims|dns}/{a|b}/api/v1/...` (reads need `cluster.read`, writes `cluster.control`; audited as `standby.call`), and the console's page for a standby node shows it. See the product's high-availability guide for the scope list.
+
 ## Failure behaviour
 
 | Situation | What happens |

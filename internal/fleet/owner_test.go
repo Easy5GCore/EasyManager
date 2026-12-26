@@ -851,3 +851,70 @@ func TestConsoleDNSThroughTheCore(t *testing.T) {
 		}
 	}
 }
+
+// The standby node scope: only its operations are forwarded, to the named node, with the owner token.
+func TestStandbyStream(t *testing.T) {
+	for _, ok := range []struct{ m, p string }{
+		{"GET", "/api/v1/system"}, {"POST", "/api/v1/system/reboot"}, {"PUT", "/api/v1/system/host"}, {"POST", "/api/v1/services/named.service/action"},
+		{"GET", "/api/v1/services/frr.service/logs"}, {"PUT", "/api/v1/system/tls"},
+	} {
+		if !StandbyPathAllowed(ok.m, ok.p) {
+			t.Errorf("%s %s refused", ok.m, ok.p)
+		}
+	}
+	for _, bad := range []struct{ m, p string }{
+		{"GET", "/api/v1/users"}, {"DELETE", "/api/v1/system/time"}, {"POST", "/api/v1/ha/switchover"}, {"GET", "/api/v1/system/../users"},
+		{"GET", "/api/v1/services/a/b/action"}, {"GET", "/api/v1/system?x=1"}, {"POST", "/api/v1/owner/sso"}, {"GET", "/system"},
+	} {
+		if StandbyPathAllowed(bad.m, bad.p) {
+			t.Errorf("%s %s allowed", bad.m, bad.p)
+		}
+	}
+	ver := "v0.3.0"
+	s := ownService(t, &ver)
+	ctx := context.Background()
+	core := newOwnedNode(t, ownerclaim.EasyOpen5GS, true)
+	adoptNode(t, s, core)
+	nodeB := otherServer(t)
+	var got []string
+	nodeB.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"version":"x"}`)
+	})
+	fpB := Fingerprint(nodeB.Certificate().Raw)
+	core.mu.Lock()
+	core.peers = []map[string]string{
+		{"letter": "a", "name": "core-a", "url": core.srv.URL, "fingerprint": Fingerprint(core.srv.Certificate().Raw)},
+		{"letter": "b", "name": "core-b", "url": nodeB.URL, "fingerprint": strings.ToLower(fpB)},
+	}
+	core.mu.Unlock()
+	for _, q := range []string{`UPDATE nodes SET mgmt_address = '127.0.0.1' WHERE pair_id = (SELECT id FROM pairs WHERE kind = 'core')`,
+		`UPDATE clusters SET core_alt_url = '` + nodeB.URL + `'`} {
+		if _, err := s.o.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.cur.altURL = nodeB.URL
+	// Not owned yet.
+	var no *NotOwnedError
+	if _, err := s.StandbyStream(ctx, "core", "b", "GET", "/api/v1/system", "", "", nil); !errors.As(err, &no) {
+		t.Fatalf("not owned: %v", err)
+	}
+	if _, err := s.Own(ctx, OwnRequest{Product: "core", Code: core.code()}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := s.StandbyStream(ctx, "core", "b", "GET", "/api/v1/system", "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(b), `"version"`) || len(got) != 1 || got[0] != "GET /api/v1/system Bearer "+ownerTok {
+		t.Fatalf("%d %s %v", resp.StatusCode, b, got)
+	}
+	var ie *InputError
+	if _, err := s.StandbyStream(ctx, "core", "b", "GET", "/api/v1/users", "", "", nil); !errors.As(err, &ie) || len(got) != 1 {
+		t.Errorf("outside the scope: %v %v", err, got)
+	}
+}

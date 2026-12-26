@@ -31,8 +31,11 @@ import (
 
 	"github.com/Easy5GCore/EasyManager/internal/api"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/db"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/hapair"
+	"github.com/Easy5GCore/EasyManager/internal/secrets"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 )
 
@@ -121,7 +124,7 @@ func runStandby(parent context.Context, cfg appconfig.Config, log *slog.Logger, 
 	if err != nil {
 		return err
 	}
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: haDeps(cfg, ctl, tlsStore)})
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: haDeps(cfg, ctl, tlsStore), StandbyAuth: &standbyAuth{cfg: cfg}})
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),
@@ -355,4 +358,49 @@ func fetchPin(n *hanode.Node, port string) string {
 		return ""
 	}
 	return e.Fingerprint
+}
+
+// standbyAuth is the standby's token check (Leave the pair): it opens the
+// read-only replica and the key-encryption key on first use (the standby
+// API needs neither otherwise) and again after a failure.
+type standbyAuth struct {
+	cfg  appconfig.Config
+	mu   sync.Mutex
+	auth *auth.Service
+}
+
+func (a *standbyAuth) get(ctx context.Context) (*auth.Service, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.auth != nil {
+		return a.auth, nil
+	}
+	kek, err := secrets.LoadKEK(a.cfg.Secrets.KEKCredential, a.cfg.Secrets.KEKFile)
+	if err != nil {
+		return nil, fmt.Errorf("load key-encryption key: %w", err)
+	}
+	box, err := secrets.New(kek)
+	clear(kek)
+	if err != nil {
+		return nil, err
+	}
+	database, err := db.Open(ctx, a.cfg.Database)
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	// No long-lived connection on a standby: each check opens one and
+	// closes it when done.
+	database.SetMaxIdleConns(0)
+	a.auth = auth.NewService(database, box, a.cfg.Auth)
+	return a.auth, nil
+}
+
+// VerifyStandbyToken checks an API token against the replica, without
+// recording its use.
+func (a *standbyAuth) VerifyStandbyToken(ctx context.Context, tok, ip string) (*auth.Principal, error) {
+	svc, err := a.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return svc.VerifyStandbyToken(ctx, tok, ip)
 }

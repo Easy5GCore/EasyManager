@@ -939,6 +939,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/reseed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-seed the standby's data from the active node
+         * @description Asks this node's controller to rebuild the standby's database from the active node: the standby archives what it has first, then the active node seeds it again (the same as easymanagerctl ha reseed). The standby cannot take over until it is seeded again. Refused with 409 ha.reseed_refused when the controller does not accept it (no standby, not paired). Audited as ha.reseed. Needs system.write.
+         */
+        post: operations["reseedHA"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/role": {
         parameters: {
             query?: never;
@@ -6143,6 +6163,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Check"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reseedHA: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HASwitchover"];
                 };
             };
             /** @description Error */

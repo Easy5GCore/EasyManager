@@ -235,7 +235,7 @@ export function nodeOptions(pairs: PairLike[] | null | undefined, kind: string):
 
 /** standbyText is what the card says instead of a standby node's page. */
 export function standbyText(letter: string): string {
-  return `Node ${letter.toUpperCase()} is the standby. A standby serves no pages of its own: the active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.`;
+  return `Node ${letter.toUpperCase()} is the standby. A standby serves no product pages of its own: EasyManager shows its status, services, time, host name and certificate here and can reboot it. The active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.`;
 }
 
 /** The main sidebar's subsystem entries: one each, with an ownership chip, linking to the console. */

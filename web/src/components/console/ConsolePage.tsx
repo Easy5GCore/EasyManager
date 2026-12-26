@@ -28,9 +28,11 @@ import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, Segmented, Spinner } from "@/components/ui";
 import { api, errorMessage, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
+import type { StandbyProduct } from "@/lib/standby";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { clusterKey, followSwitchover } from "@/components/cluster/useCluster";
 import { useProductNav } from "@/components/console/useConsole";
+import { StandbyNode } from "@/components/console/StandbyNode";
 
 /** The tree of one product: sections, items and one level of children. */
 export function ProductTree({ product, sections, current }: { product: ProductKey; sections: NavSection[]; current: string }) {
@@ -109,6 +111,11 @@ function StandbyCard({ product, letter, title }: { product: ProductKey; letter: 
           </div>
         </div>
       </Card>
+      {product !== "epdg" && (
+        <div className="mt-4">
+          <StandbyNode product={product as StandbyProduct} node={letter} />
+        </div>
+      )}
       <Confirm open={ask} onOpenChange={setAsk} title={`Make Node ${letter.toUpperCase()} Active?`} confirmLabel="Make Active" loading={sw.isPending} onConfirm={() => sw.mutate()}>
         The pair switches over through the packet core. The pair checks the target first and says why when it refuses.
         <ErrorBox error={sw.error ? errorMessage(sw.error) : undefined} className="mt-3" />

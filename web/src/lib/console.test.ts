@@ -183,5 +183,5 @@ test("a standby is named in the node switch and explained by a card", () => {
   assert.deepEqual(nodeOptions(null, "core").map((o) => o.label), ["Node A", "Node B"]);
   assert.equal(nodeRoleOf(pairs, "core", "b"), "active");
   assert.equal(nodeRoleOf(pairs, "dns", "a"), "");
-  assert.equal(standbyText("a"), "Node A is the standby. A standby serves no pages of its own: the active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.");
+  assert.equal(standbyText("a"), "Node A is the standby. A standby serves no product pages of its own: EasyManager shows its status, services, time, host name and certificate here and can reboot it. The active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.");
 });

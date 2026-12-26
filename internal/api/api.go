@@ -88,6 +88,9 @@ type Deps struct {
 	// HA is the pair: its status, the join code and the helper's exchange (nil:
 	// the /ha operations answer 503).
 	HA *HA
+	// StandbyAuth checks an API token on a standby node (Leave the pair; nil:
+	// the standby cannot check one).
+	StandbyAuth StandbyVerifier
 	// Console proxies the products' own web UIs under /p/ (nil: not mounted).
 	Console *console.Proxy
 	Log     *slog.Logger
@@ -236,6 +239,8 @@ func (s *Server) handler() http.Handler {
 		ar.HandleFunc("/epdg/{node}/*", s.epdgProxy)
 		// The API forwarder for automation: the core, EasyIMS and EasyDNS APIs with EasyManager's owner tokens (product_handlers.go).
 		ar.HandleFunc("/products/{product}/*", s.productProxy)
+		// A standby node's own scope (fleet.StandbyPathAllowed), forwarded with the product's owner token.
+		ar.HandleFunc("/standby/{product}/{node}/*", s.standbyProxy)
 		ar.Get("/epdg-live/{what}", s.epdgLive)
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline EasyManager can't reach; the web UI has the API reference.

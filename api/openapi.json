@@ -9090,6 +9090,39 @@
         "x-permission": "system.write"
       }
     },
+    "/ha/reseed": {
+      "post": {
+        "description": "Asks this node's controller to rebuild the standby's database from the active node: the standby archives what it has first, then the active node seeds it again (the same as easymanagerctl ha reseed). The standby cannot take over until it is seeded again. Refused with 409 ha.reseed_refused when the controller does not accept it (no standby, not paired). Audited as ha.reseed. Needs system.write.",
+        "operationId": "reseedHA",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HASwitchover"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Re-seed the standby's data from the active node",
+        "tags": [
+          "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/ha/role": {
       "get": {
         "description": "Answers single, active, standby, promoting, demoting, fault or unknown, with the other node's management address.",

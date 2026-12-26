@@ -301,6 +301,16 @@ func (s *Service) AuthenticateAPITokenFrom(ctx context.Context, tok, ip string) 
 	return s.authenticateAPIToken(ctx, tok, ip, true)
 }
 
+// VerifyStandbyToken resolves an API token against an HA standby's read-only
+// replica: its use is not recorded, and failed attempts are rate limited per
+// source address like a sign-in (ErrRateLimited).
+func (s *Service) VerifyStandbyToken(ctx context.Context, tok, ip string) (*Principal, error) {
+	if !s.allow("standby-token:" + ip) {
+		return nil, ErrRateLimited
+	}
+	return s.authenticateAPIToken(ctx, tok, ip, false)
+}
+
 // authenticateAPIToken resolves a bearer token; touch records its use
 // (never on an HA standby, whose database is a read-only replica).
 func (s *Service) authenticateAPIToken(ctx context.Context, tok, ip string, touch bool) (*Principal, error) {

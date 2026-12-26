@@ -38,4 +38,8 @@ The owner record lists both nodes with their certificate pins, the service /32 a
 
 ## Leaving the pair
 
-**Leave the Pair** turns a node back into a single node and keeps its data. Power the other node off first: two single nodes would both announce the service /32.
+**Leave the Pair** turns a node back into a single node and keeps its data. Power the other node off first: two single nodes would both announce the service /32. On the standby, the API does it with an API token that holds `system.write` as the bearer token and the body `{"confirm":"LEAVE"}`; no sign-in is needed there.
+
+**Re-seed** (`POST /api/v1/ha/reseed`, `system.write`) rebuilds the standby's data from the active node: the standby archives its data first, and cannot take over until it is seeded again.
+
+**A standby core, IMS or DNS node.** The console's page for a standby node of a product pair shows what the node serves to its owner: status, services (restart only), time and host name, certificate, and a reboot. EasyManager calls that scope with the product's owner token.
