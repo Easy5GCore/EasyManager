@@ -65,7 +65,7 @@ On **Adopt and Own**, paste each node's code in its row (or `POST /api/v1/cluste
 | State | Meaning |
 |---|---|
 | **Owned** (green) | EasyManager holds both nodes' tokens |
-| **Partly Owned** (amber) | One node only: the other is still to claim |
+| **Partly Owned** (amber) | One node of a pair only: the other is still to claim (a single ePDG with its node claimed reads **Owned**) |
 | **Through Core** (blue) | Not claimed: Make Active goes through the core's switchover key, and the ePDG pages here are read-only |
 
 While an owner exists the kit's scripts on the node (`install.sh`, `network.sh`, `pair.sh keys|controller|render|init`,

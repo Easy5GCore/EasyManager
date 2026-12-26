@@ -247,7 +247,7 @@ and the cluster never depends on EasyManager to run.
 | EasyManager's own network and pair | `/api/v1/system/network`, `/api/v1/ha/*` |
 | The core's, EasyIMS's and EasyDNS's own pages | The single console: each product's pages inside EasyManager ([The single console](console.md)) |
 | Product upgrades | One node at a time, standby first, then Make Active: rerun the new build's `install.sh` (**Guest agent**); the ePDG through `POST /api/v1/epdg/a/api/v1/upgrade` (and `b`), active node first |
-| Backups | Each product's own full backup (`POST /api/v1/backups/full`); the ePDG's through its API. A unified cluster backup in EasyManager is being built. |
+| Backups | The unified cluster backup: `POST /api/v1/backups` makes one encrypted file with every product's own full backup (the ePDG per node) and EasyManager's database; restore with `POST /api/v1/backups/{id}/restore`. See [Backup and restore](backup-restore.md). |
 
 ## The single-node managed cluster (L3)
 
@@ -273,13 +273,6 @@ Pairing later: install the second node of any product, pair it through that prod
 `/api/v1/ha/pairing/*`; EasyDNS: the core's adoption of the second node; the ePDG: the kit's HA path, which
 replaces `easycore-epdg.service` with the controller), then claim the new ePDG node with its own code. Plan the node B
 /24s at the start if you expect to pair.
-
-**Known gaps (December 2026).** These do not match the intended behaviour above and are being fixed:
-
-- EasyManager labels an ePDG with its only node owned **Partly Owned**: it counts two nodes for every ePDG.
-- A single ePDG runs no EasyCore-HA controller, so the core's cluster view cannot read its role (port 7846): the ePDG
-  shows as unknown in every product's diagram, although EasyManager's own ePDG pages, which use the management API,
-  work.
 
 ## Mistakes the reference lab made, and how to avoid them
 

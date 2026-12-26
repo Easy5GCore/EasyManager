@@ -30,7 +30,7 @@ EasyManager is the ninth host (the tenth with an EasyManager pair), drawn on its
 - **Alerts** ([/alerts](/alerts)): what the core's nodes raise and what the cluster view shows.
 - **Its own network and pair** ([System](/system)): EasyManager's routed (L3) network and its second node. See [The L3 network](/docs/operations/network) and [High availability](/docs/operations/high-availability).
 
-In a new deployment EasyManager is installed first and takes ownership last, once the cluster is deployed and verified: the deployment workflows guide in the EasyManager repository gives the order. Creating the cluster's VMs from EasyManager is not built yet. A unified cluster backup is being built.
+In a new deployment EasyManager is installed first and takes ownership last, once the cluster is deployed and verified: the deployment workflows guide in the EasyManager repository gives the order. Creating the cluster's VMs from EasyManager is not built yet. The unified cluster backup (EasyManager > Backups) backs up the whole cluster in one encrypted file.
 
 You don't have to use EasyManager: every product keeps its own web interface and API, and a cluster deployed without EasyManager (the packet core is then its hub) can be adopted at any time.
 
