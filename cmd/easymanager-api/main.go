@@ -130,6 +130,9 @@ func run(cfgPath string) error {
 		log.Error("cluster: loading the adopted cluster", "err", err)
 	}
 
+	consoleProxy := api.NewConsole(fleetSvc, log)
+	go consoleProxy.Run(ctx)
+
 	setup, err := newSetupToken(ctx, cfg.StateDir, authSvc, log)
 	if err != nil {
 		return err
@@ -137,7 +140,7 @@ func run(cfgPath string) error {
 
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
-		Secrets: store, Fleet: fleetSvc, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		Secrets: store, Fleet: fleetSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	}
 	handler := api.NewServer(deps).Handler()
 

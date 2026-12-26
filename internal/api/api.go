@@ -4,7 +4,9 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -22,6 +24,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/console"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
@@ -29,6 +32,29 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/version"
 	"github.com/Easy5GCore/EasyManager/internal/ws"
 )
+
+// consoleSession is the browser session a /p/ request belongs to.
+func (s *Server) consoleSession(r *http.Request) (*console.Session, bool) {
+	p := principalFrom(r.Context())
+	if p == nil || p.Via != "session" || p.SessionHash == nil {
+		return nil, false
+	}
+	return &console.Session{Key: hex.EncodeToString(p.SessionHash), CSRF: p.CSRFToken, User: p.Username, DisplayName: p.DisplayName, Roles: p.Roles}, true
+}
+
+// NewConsole builds the proxy of the products' UIs for the API's sessions.
+func NewConsole(f *fleet.Service, log *slog.Logger) *console.Proxy {
+	return console.New(console.Options{Backend: f, Log: log,
+		Session: func(r *http.Request) (*console.Session, bool) { return sessionOf(r) },
+		CSRFOK: func(s *console.Session, h string) bool {
+			return h != "" && subtle.ConstantTimeCompare([]byte(h), []byte(s.CSRF)) == 1
+		}})
+}
+
+// sessionOf reads the session the authenticate middleware put on the request.
+func sessionOf(r *http.Request) (*console.Session, bool) {
+	return (&Server{}).consoleSession(r)
+}
 
 // SessionCookie is the session cookie name.
 const SessionCookie = "easymanager_session"
@@ -46,7 +72,9 @@ type Deps struct {
 	// Fleet is the cluster EasyManager holds: adoption, the stored model
 	// and the live view (nil: the /cluster operations answer 503).
 	Fleet *fleet.Service
-	Log   *slog.Logger
+	// Console proxies the products' own web UIs under /p/ (nil: not mounted).
+	Console *console.Proxy
+	Log     *slog.Logger
 	// SetupToken is non-empty while no administrator exists.
 	SetupToken func() string
 	// SetupDone is called after the first administrator is created.
@@ -172,6 +200,12 @@ func (s *Server) handler() http.Handler {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 
+	if s.d.Console != nil {
+		// The products' own pages (design section 10): a browser session is
+		// required, and the proxy applies its own CSRF rules to writes.
+		r.With(s.authenticate).Handle("/p/*", s.d.Console)
+	}
+
 	r.Route("/api/v1", func(ar chi.Router) {
 		ar.Use(s.authenticate)
 		ar.Use(s.csrf)
@@ -239,13 +273,23 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/p/") {
+			// A product's page: its own policy passes through (the proxy makes
+			// it frameable by EasyManager only).
+			h.Set("Referrer-Policy", "no-referrer")
+			if r.TLS != nil {
+				h.Set("Strict-Transport-Security", "max-age=31536000")
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		// Inline styles: the UI's components and the cluster diagram set
 		// them; nothing is framed.
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		if r.TLS != nil {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}

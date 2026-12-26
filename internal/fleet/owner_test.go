@@ -41,6 +41,9 @@ type ownedNode struct {
 	releaseSt  int // 0: 200
 	hellos     int
 	failSwitch bool // the cluster view refuses the owner token
+	// vouch: the node the SSO answers name (owner/sso and owner/dns/sso).
+	vouch   *struct{ Name, URL, Fingerprint string }
+	dnsBody []map[string]string
 }
 
 const ownerTok = "eo5gs_abcd1234_ownertokensecret"
@@ -144,7 +147,29 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 		n.ssoBodies = append(n.ssoBodies, b)
 		u := n.ssoURL
 		n.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(map[string]string{"url": u})
+		out := map[string]any{"url": u}
+		n.mu.Lock()
+		if n.vouch != nil {
+			out["node"] = map[string]string{"name": n.vouch.Name, "url": n.vouch.URL, "fingerprint": n.vouch.Fingerprint}
+		}
+		n.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(out)
+	})
+	mux.HandleFunc("POST /api/v1/owner/dns/sso", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r, false) {
+			return
+		}
+		var b map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		n.mu.Lock()
+		n.dnsBody = append(n.dnsBody, b)
+		v := n.vouch
+		n.mu.Unlock()
+		if v == nil {
+			w.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"url": "/sso?ticket=d1", "node": map[string]string{"name": v.Name, "url": v.URL, "fingerprint": v.Fingerprint}})
 	})
 	mux.HandleFunc("POST /api/v1/owner/release", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r, false) {
@@ -545,4 +570,121 @@ func TestOwnerTokenIsNotInTheJobLog(t *testing.T) {
 		t.Fatal("the job log holds a secret")
 	}
 	_ = cluster.KindCore
+}
+
+func TestConsoleTargetsAndSignIn(t *testing.T) {
+	ver := "v0.3.0"
+	s := ownService(t, &ver)
+	ctx := context.Background()
+	core := newOwnedNode(t, ownerclaim.EasyOpen5GS, true)
+	adoptNode(t, s, core)
+	// Without ownership nothing is opened: the core, and EasyDNS through it.
+	var no *NotOwnedError
+	for _, seg := range []string{"core", "ims-b", "dns"} {
+		if _, err := s.ConsoleTarget(ctx, seg); !errors.As(err, &no) {
+			t.Errorf("%s: %v", seg, err)
+		}
+	}
+	if !strings.Contains((&NotOwnedError{Product: "dns", Needs: "core"}).Error(), "through the packet core") {
+		t.Error("the DNS wording")
+	}
+	var ie *InputError
+	for _, bad := range []string{"epdg", "core-c", "../core", "", "core-a/x"} {
+		if _, err := s.ConsoleTarget(ctx, bad); !errors.As(err, &ie) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if _, err := s.Own(ctx, OwnRequest{Product: "core", Code: core.code()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.o.DB.ExecContext(ctx, `UPDATE nodes SET mgmt_address = '127.0.0.1' WHERE pair_id = (SELECT id FROM pairs WHERE kind = 'core') AND letter = 'a'`); err != nil {
+		t.Fatal(err)
+	}
+	// The core's adopted node is known; its active node is the one a path without a letter means.
+	tg, err := s.ConsoleTarget(ctx, "core")
+	if err != nil || tg.Product != "core" || tg.Node != "a" || !tg.Known || tg.Base != core.srv.URL || tg.Pin != Fingerprint(core.srv.Certificate().Raw) {
+		t.Fatalf("core target %+v %v", tg, err)
+	}
+	tk, err := s.ConsoleSignIn(ctx, tg, ConsoleUser{Name: "ana", DisplayName: "Ana", Roles: []string{"admin"}}, "")
+	if err != nil || tk.Path != "/sso?ticket=t1" || tk.Base != core.srv.URL {
+		t.Fatalf("ticket %+v %v", tk, err)
+	}
+	if b := core.ssoBodies[0]; b["user"] != "ana" || b["role"] != "admin" || b["node"] != "a" || b["return_to"] != "/" {
+		t.Errorf("sso body %+v", b)
+	}
+	// The other core node's certificate is not pinned: unknown until the core vouches for it.
+	tb, _ := s.ConsoleTarget(ctx, "core-b")
+	if tb.Known {
+		t.Fatalf("core-b is known: %+v", tb)
+	}
+	if _, err := s.ConsoleSignIn(ctx, tb, ConsoleUser{Name: "ana"}, ""); err == nil {
+		t.Error("signed in to an unpinned node that nobody vouched for")
+	}
+	other := otherServer(t) // distinct certificate; the pair's second node
+	fp := Fingerprint(other.Certificate().Raw)
+	core.mu.Lock()
+	core.vouch = &struct{ Name, URL, Fingerprint string }{"core-b", "https://127.0.0.1:1", fp}
+	core.mu.Unlock()
+	// A node outside the pair's addresses is refused, whatever the product says.
+	core.mu.Lock()
+	core.vouch.URL = "https://198.51.100.99:8443"
+	core.mu.Unlock()
+	if _, err := s.ConsoleSignIn(ctx, tb, ConsoleUser{Name: "ana"}, ""); err == nil || !strings.Contains(err.Error(), "not one of the pair's addresses") {
+		t.Errorf("a node outside the pair: %v", err)
+	}
+}
+
+func TestConsoleDNSThroughTheCore(t *testing.T) {
+	ver := "v0.3.0"
+	s := ownService(t, &ver)
+	ctx := context.Background()
+	core := newOwnedNode(t, ownerclaim.EasyOpen5GS, true)
+	adoptNode(t, s, core)
+	if _, err := s.Own(ctx, OwnRequest{Product: "core", Code: core.code()}); err != nil {
+		t.Fatal(err)
+	}
+	// EasyDNS's node, as the core vouches for it: an address of the DNS pair (the model's EasyDNS nodes).
+	dns := otherServer(t)
+	fp := Fingerprint(dns.Certificate().Raw)
+	if _, err := s.o.DB.ExecContext(ctx, `UPDATE nodes SET mgmt_address = '127.0.0.1' WHERE pair_id = (SELECT id FROM pairs WHERE kind = 'dns') AND letter = 'a'`); err != nil {
+		t.Fatal(err)
+	}
+	core.mu.Lock()
+	core.vouch = &struct{ Name, URL, Fingerprint string }{"EASYDNS-00101", dns.URL, fp}
+	core.mu.Unlock()
+	tg, err := s.ConsoleTarget(ctx, "dns-a")
+	if err != nil || tg.Known || tg.Product != "dns" {
+		t.Fatalf("dns target %+v %v", tg, err)
+	}
+	tk, err := s.ConsoleSignIn(ctx, tg, ConsoleUser{Name: "ana", DisplayName: "Ana", Roles: []string{"operator"}}, "")
+	if err != nil || tk.Base != dns.URL || tk.Pin != fp || tk.Path != "/sso?ticket=d1" {
+		t.Fatalf("ticket %+v %v", tk, err)
+	}
+	core.mu.Lock()
+	b := core.dnsBody[0]
+	core.mu.Unlock()
+	if b["user"] != "ana" || b["role"] != "operator" || b["node"] != "a" {
+		t.Errorf("relay body %+v", b)
+	}
+	// The pin was learned from the core's answer: the next path knows the node.
+	if tg, _ = s.ConsoleTarget(ctx, "dns-a"); !tg.Known || tg.Pin != fp {
+		t.Errorf("dns-a after the sign-in: %+v", tg)
+	}
+	// ...until the node's certificate fails: it is forgotten.
+	s.ConsoleForget(tg)
+	if tg, _ = s.ConsoleTarget(ctx, "dns-a"); tg.Known {
+		t.Error("still known after ConsoleForget")
+	}
+	// A ticket on another host is refused.
+	if _, err := ticketPath("https://evil.example/sso?ticket=x", "https://192.0.2.40:8443"); err == nil {
+		t.Error("a ticket on another host was accepted")
+	}
+	if p, err := ticketPath("https://192.0.2.40:8443/sso?ticket=x", "https://192.0.2.40:8443"); err != nil || p != "/sso?ticket=x" {
+		t.Errorf("same host: %q %v", p, err)
+	}
+	for _, bad := range []string{"//evil.example/x", "sso?ticket=1", ""} {
+		if _, err := ticketPath(bad, "https://192.0.2.40:8443"); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
 }

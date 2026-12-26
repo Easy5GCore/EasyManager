@@ -74,6 +74,8 @@ type Service struct {
 	clients map[string]*Core
 	// owners are the products EasyManager has claimed (core, ims).
 	owners map[string]*ownState
+	// learned are node addresses and pins a product vouched for (console).
+	learned map[string]learnedNode
 	// reading is the URL of the core node reads and switchovers go to
 	// first (the active one once known).
 	reading string
@@ -104,7 +106,7 @@ func New(o Options) *Service {
 	if o.Manager == nil {
 		o.Manager = func() Manager { return Manager{} }
 	}
-	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, owners: map[string]*ownState{}, firstSeen: map[string]time.Time{},
+	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, owners: map[string]*ownState{}, learned: map[string]learnedNode{}, firstSeen: map[string]time.Time{},
 		live: Live{IntervalSeconds: int(o.Interval / time.Second)}}
 }
 
@@ -364,6 +366,7 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 	}
 	s.mu.Lock()
 	s.owners = map[string]*ownState{}
+	s.learned = map[string]learnedNode{}
 	s.cur, s.token, s.reading, s.clients = nil, "", "", map[string]*Core{}
 	s.live = Live{IntervalSeconds: int(s.o.Interval / time.Second)}
 	s.alerts, s.firstSeen = Alerts{}, map[string]time.Time{}
