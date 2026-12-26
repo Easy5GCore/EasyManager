@@ -14,7 +14,8 @@ import {
   stackMismatch, stateTone, type ClientDiag, type ClientRow, type CounterSample, type SessionDetail, type StackView,
 } from "@/lib/epdgdata";
 import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Input, PageActionBar, Select, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
-import { DiffViewer } from "@/components/monaco/editors";
+import { DiffViewer, RawEditor } from "@/components/monaco/editors";
+import { rawLanguage } from "@/lib/rawedit";
 import { JobTail } from "@/components/console/EpdgOwned";
 
 function Live({ up, error }: { up: boolean; error: string | null }) {
@@ -521,11 +522,12 @@ export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
       {advanced ? (
         <div className="space-y-3">
           <Box title="Overrides File" description={<>The raw overrides of {what} ({kind === "epdg" ? "YAML, section and key" : "section.key = value lines"}). Saving replaces the whole file on both nodes.</>}>
-            <Textarea aria-label="Overrides file" rows={14} className="mono text-[12px]" disabled={!can} value={rawText ?? primary.overrides_text} onChange={(e) => setRawText(e.target.value)} placeholder="Nothing is overridden: the kit's own values are in effect." />
+            <RawEditor label="Overrides file" language={rawLanguage(kind)} readOnly={!can} value={rawText ?? primary.overrides_text} onChange={setRawText} />
+            {(rawText ?? primary.overrides_text) === "" && <p className="pt-2 text-[12px] text-fg-muted">Nothing is overridden: the kit's own values are in effect.</p>}
           </Box>
           <Box title="Kit Values Against Effective Values" description="Left: what the kit renders from its template and the site file. Right: what is rendered with your overrides merged in.">
             <div className="h-96 overflow-hidden rounded-md border border-line">
-              <DiffViewer original={diffBase} modified={primary.effective_text} language={kind === "epdg" ? "json" : "json"} path={`/epdg-config/${kind}`} />
+              <DiffViewer original={diffBase} modified={primary.effective_text} language={rawLanguage(kind)} path={`/epdg-config/${kind}`} />
             </div>
           </Box>
         </div>

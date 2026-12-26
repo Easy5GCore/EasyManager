@@ -169,13 +169,6 @@ func (u *EpdgUpgrade) adminHealth(ctx context.Context, node string) (clients int
 
 func up(n string) string { return strings.ToUpper(n) }
 
-func other(n string) string {
-	if n == "a" {
-		return "b"
-	}
-	return "a"
-}
-
 // until calls f every Poll until it returns nil or the timeout passes; the last error is the reason.
 func (u *EpdgUpgrade) until(ctx context.Context, timeout time.Duration, f func() error) error {
 	deadline := u.Clock.Now().Add(timeout)
@@ -548,11 +541,10 @@ type EpdgUpgradeView struct {
 var EpdgLatestURL = "https://api.github.com/repos/Easy5GCore/EasyCore-ePDG/commits/main"
 
 type latestCache struct {
-	mu   sync.Mutex
-	at   time.Time
-	sha  string
-	hc   *http.Client
-	fail string
+	mu  sync.Mutex
+	at  time.Time
+	sha string
+	hc  *http.Client
 }
 
 func (c *latestCache) get(ctx context.Context, now time.Time) (string, error) {

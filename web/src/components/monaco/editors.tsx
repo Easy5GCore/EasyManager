@@ -1,7 +1,7 @@
 // The read-only diff viewer the settings history opens. Monaco is bundled
 // locally (the UI's CSP allows no CDNs); see setup.ts.
 import { useEffect, useRef, useState } from "react";
-import { DiffEditor, type DiffOnMount } from "@monaco-editor/react";
+import Editor, { DiffEditor, type DiffOnMount } from "@monaco-editor/react";
 import { monaco } from "./setup";
 import { Spinner } from "@/components/ui";
 import { useTheme } from "@/lib/theme";
@@ -98,5 +98,55 @@ export function DiffViewer({
         renderOverviewRuler: true,
       }}
     />
+  );
+}
+
+let rawEditors = 0;
+
+/**
+ * RawEditor is the Advanced raw view of a settings file (the ePDG's YAML, the AAA's Erlang terms): the products'
+ * Monaco editor in EasyManager's theme. Each one owns its model under its own URI, so two editors on a page never
+ * share text; the text is the caller's (value/onChange), so saving and the stale-hash handling stay with the page.
+ */
+export function RawEditor({
+  value,
+  onChange,
+  language,
+  readOnly = false,
+  label,
+  height = 340,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  language: string;
+  readOnly?: boolean;
+  /** The accessible name of the editor. */
+  label: string;
+  height?: number;
+}) {
+  const [theme] = useTheme();
+  const [path] = useState(() => `inmemory://easymanager-raw/${++rawEditors}`);
+  return (
+    <div className="overflow-hidden rounded-md border border-line" style={{ height }} role="group" aria-label={label}>
+      <Editor
+        value={value}
+        path={path}
+        language={language}
+        theme={theme === "dark" ? "easymanager-dark" : "easymanager-light"}
+        onChange={(v) => onChange(v ?? "")}
+        loading={<Spinner />}
+        options={{
+          ...common,
+          readOnly,
+          ariaLabel: label,
+          tabSize: 2,
+          insertSpaces: true,
+          minimap: { enabled: false },
+          renderValidationDecorations: "off",
+          guides: { indentation: true, bracketPairs: true },
+          fixedOverflowWidgets: true,
+        }}
+      />
+    </div>
   );
 }

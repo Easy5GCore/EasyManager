@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
+import { PairUpgrade } from "@/components/console/EpdgUpgrade";
 import type { CertsView, HAView, JobView, NodeStatus, ServicesView, SettingsView, VersionView } from "@/lib/epdgnorm";
 import { epdgDownload, epdgFetch, groupFields, GROUP_TITLES, changedValues, kitCommitShort, looksLikeCommit, secondsLeft, touchesNetwork, type EpdgNode } from "@/lib/epdg";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Field, Input, PageActionBar, Select, Spinner, Switch, Table, Td, Th } from "@/components/ui";
@@ -598,6 +599,7 @@ export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] 
   const d = q.data!;
   return (
     <div className="space-y-4">
+      {nodes.length === 2 && <PairUpgrade />}
       <Section title={`Kit Version, Node ${node.toUpperCase()}`}>
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div><dt className="text-fg-muted">Kit Commit</dt><dd className="mono">{kitCommitShort(d.kit.commit)}{d.kit.dirty ? " (modified)" : ""} {d.kit.describe}</dd></div>
@@ -606,7 +608,7 @@ export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] 
           <div><dt className="text-fg-muted">EasyCore-HA Installed</dt><dd className="mono">{d.easycore_ha_installed || "—"}</dd></div>
         </dl>
       </Section>
-      <Section title="Upgrade The Kit" description="Fetches the ref from github.com/Easy5GCore/EasyCore-ePDG (or reads an uploaded git bundle whose sha256 you give), checks it resolves to the commit you pin, then runs the kit's upgrade: install.sh, pair.sh controller, pair.sh render. Nothing is started or stopped on a pair node.">
+      <Section title={nodes.length === 2 ? `Upgrade Node ${node.toUpperCase()} Only` : "Upgrade The Kit"} description="Fetches the ref from github.com/Easy5GCore/EasyCore-ePDG (or reads an uploaded git bundle whose sha256 you give), checks it resolves to the commit you pin, then runs the kit's upgrade: install.sh, pair.sh controller, pair.sh render. Nothing is started or stopped on a pair node.">
         <div className="grid max-w-2xl gap-3">
           <Field label="Ref (A Tag or Commit)"><Input value={ref} onChange={(e) => setRef(e.target.value)} className="mono" placeholder="v1.2.3" /></Field>
           <Field label="Expected Commit" hint="The full 40-character commit the ref must resolve to. Required unless the ref is itself a full commit."><Input value={commit} onChange={(e) => setCommit(e.target.value)} className="mono" /></Field>
@@ -621,9 +623,8 @@ export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] 
         {job && <div className="pt-4"><JobTail node={node} id={job} /></div>}
       </Section>
       {nodes.length === 2 && (
-        <Callout tone="info" title="Upgrading A Pair">
-          The kit's documented order: upgrade the active node first (it builds the new image; the standby receives the files and the image by sync and shows Image Missing until it has them), Make Active the other node, then upgrade the
-          old active node. Use the node switch above for each step and Make Active on the Overview.
+        <Callout tone="info" title="Upgrading One Node Of A Pair">
+          Use Pair Upgrade above to upgrade both nodes in the kit's order in one step. Upgrading a single node by hand follows the same order: the active node first, then Make Active on the standby, then the old active node.
         </Callout>
       )}
       <Confirm open={ask !== null} onOpenChange={(o) => !o && setAsk(null)} title={`Upgrade Node ${node.toUpperCase()}?`} confirmLabel="Upgrade" loading={up.isPending} onConfirm={() => up.mutate(false)}>

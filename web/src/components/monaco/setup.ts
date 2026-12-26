@@ -6,6 +6,7 @@ import "./env";
 import * as monaco from "monaco-editor";
 import { loader } from "@monaco-editor/react";
 import "./themes";
+import "./languages";
 
 loader.config({ monaco });
 
