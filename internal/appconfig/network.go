@@ -1,0 +1,153 @@
+package appconfig
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+var (
+	ifaceRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,15}$`)
+	areaRe  = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`)
+)
+
+// Normalized returns the settings with the defaults filled in: the mode, the
+// OSPF area, a bare service address as a /32, and service networks in their
+// canonical (masked) form.
+func (n Network) Normalized() Network {
+	if n.Mode == "" {
+		n.Mode = NetworkManagementOnly
+	}
+	if n.OSPF.Area == "" {
+		n.OSPF.Area = "0.0.0.0"
+	}
+	n.Transit.Interface = strings.TrimSpace(n.Transit.Interface)
+	n.Transit.Address = strings.TrimSpace(n.Transit.Address)
+	n.Transit.Gateway = strings.TrimSpace(n.Transit.Gateway)
+	n.ServiceAddress = strings.TrimSpace(n.ServiceAddress)
+	if a, err := netip.ParseAddr(n.ServiceAddress); err == nil {
+		n.ServiceAddress = netip.PrefixFrom(a, 32).String()
+	}
+	nets := make([]string, 0, len(n.ServiceNetworks))
+	for _, s := range n.ServiceNetworks {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(s); err == nil {
+			s = p.Masked().String()
+		}
+		nets = append(nets, s)
+	}
+	n.ServiceNetworks = nets
+	return n
+}
+
+// TransitPrefix is the transit address with its prefix length.
+func (n Network) TransitPrefix() (netip.Prefix, error) { return netip.ParsePrefix(n.Transit.Address) }
+
+// TransitIP is the transit address without its prefix.
+func (n Network) TransitIP() string {
+	if p, err := n.TransitPrefix(); err == nil {
+		return p.Addr().String()
+	}
+	return ""
+}
+
+// ServiceIP is the service address without its /32.
+func (n Network) ServiceIP() string {
+	if p, err := netip.ParsePrefix(n.ServiceAddress); err == nil {
+		return p.Addr().String()
+	}
+	return ""
+}
+
+// Validate checks the network settings. mgmt are the host's management
+// prefixes (every address that is not the transit interface's): the service
+// address and the service networks must stay outside them. Pass nil when they
+// are not known. Management-only needs nothing else set.
+func (n Network) Validate(mgmt []netip.Prefix) error {
+	n = n.Normalized()
+	switch n.Mode {
+	case NetworkManagementOnly:
+		return nil
+	case NetworkL3:
+	default:
+		return fmt.Errorf("network.mode %q: use %s or %s", n.Mode, NetworkL3, NetworkManagementOnly)
+	}
+	var errs []error
+	bad := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	if !ifaceRe.MatchString(n.Transit.Interface) {
+		bad("network.transit.interface %q is not an interface name", n.Transit.Interface)
+	}
+	tp, err := n.TransitPrefix()
+	switch {
+	case err != nil || !tp.Addr().Is4():
+		bad("network.transit.address %q is not an IPv4 address in CIDR form (198.51.100.2/24)", n.Transit.Address)
+	case tp.Bits() < 8 || tp.Bits() > 30:
+		bad("network.transit.address %q: the prefix length must be 8 to 30", n.Transit.Address)
+	}
+	gw, gerr := netip.ParseAddr(n.Transit.Gateway)
+	switch {
+	case gerr != nil || !gw.Is4():
+		bad("network.transit.gateway %q is not an IPv4 address", n.Transit.Gateway)
+	case err == nil && tp.Addr().Is4():
+		if !tp.Masked().Contains(gw) {
+			bad("network.transit.gateway %s is not inside the transit network %s", gw, tp.Masked())
+		} else if gw == tp.Addr() {
+			bad("network.transit.gateway %s is the transit address itself", gw)
+		}
+	}
+	if m := n.Transit.MTU; m != 0 && (m < 576 || m > 9216) {
+		bad("network.transit.mtu %d: use 576 to 9216, or 0 to leave it", m)
+	}
+	if !areaRe.MatchString(n.OSPF.Area) {
+		bad("network.ospf.area %q is not an area number or a dotted area id", n.OSPF.Area)
+	}
+	sp, serr := netip.ParsePrefix(n.ServiceAddress)
+	switch {
+	case serr != nil || !sp.Addr().Is4() || sp.Bits() != 32:
+		bad("network.service_address %q is not an IPv4 /32 (203.0.113.30/32)", n.ServiceAddress)
+	default:
+		if err == nil && tp.Addr().Is4() && tp.Masked().Contains(sp.Addr()) {
+			bad("network.service_address %s is inside the transit network %s", sp.Addr(), tp.Masked())
+		}
+		for _, m := range mgmt {
+			if m.Masked().Contains(sp.Addr()) {
+				bad("network.service_address %s is inside the management network %s", sp.Addr(), m.Masked())
+			}
+		}
+	}
+	if len(n.ServiceNetworks) == 0 {
+		bad("network.service_networks needs at least one network to import /32s from")
+	}
+	seen := map[string]bool{}
+	for _, s := range n.ServiceNetworks {
+		p, perr := netip.ParsePrefix(s)
+		switch {
+		case perr != nil || !p.Addr().Is4():
+			bad("network.service_networks: %q is not an IPv4 network in CIDR form", s)
+			continue
+		case p.Bits() < 8 || p.Bits() > 30:
+			bad("network.service_networks: %s: the prefix length must be 8 to 30 (never a default route)", s)
+			continue
+		}
+		if seen[s] {
+			bad("network.service_networks: %s is listed twice", s)
+		}
+		seen[s] = true
+		if err == nil && tp.Addr().Is4() && overlaps(p, tp.Masked()) {
+			bad("network.service_networks: %s overlaps the transit network %s", s, tp.Masked())
+		}
+		for _, m := range mgmt {
+			if overlaps(p, m.Masked()) {
+				bad("network.service_networks: %s overlaps the management network %s", s, m.Masked())
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func overlaps(a, b netip.Prefix) bool { return a.Contains(b.Addr()) || b.Contains(a.Addr()) }

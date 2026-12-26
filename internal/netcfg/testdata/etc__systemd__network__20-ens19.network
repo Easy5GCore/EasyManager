@@ -1,0 +1,33 @@
+# Transit: the OSPF link (ens19)
+[Match]
+Name=ens19
+
+[Network]
+Address=198.51.100.2/24
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+# Traffic sourced from the service /32 leaves on transit (table 200), except to the service networks and transit (main: OSPF routes)
+[Route]
+Gateway=198.51.100.1
+Table=200
+
+[RoutingPolicyRule]
+To=203.0.113.0/25
+Table=main
+Priority=90
+
+[RoutingPolicyRule]
+To=203.0.113.128/25
+Table=main
+Priority=90
+
+[RoutingPolicyRule]
+To=198.51.100.0/24
+Table=main
+Priority=91
+
+[RoutingPolicyRule]
+From=203.0.113.30/32
+Table=200
+Priority=100

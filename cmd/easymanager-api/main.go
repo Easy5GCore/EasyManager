@@ -29,6 +29,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/logging"
+	"github.com/Easy5GCore/EasyManager/internal/netcfg"
 	"github.com/Easy5GCore/EasyManager/internal/secrets"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
@@ -123,9 +124,10 @@ func run(cfgPath string) error {
 	if err != nil {
 		return err
 	}
+	netStore := netcfg.NewStore(cfg.StateDir)
 	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log,
 		Manager:  func() fleet.Manager { return manager },
-		Identity: managerIdentity(cfg, manager, tlsStore)})
+		Identity: managerIdentity(cfg, manager, tlsStore, netStore)})
 	if err := fleetSvc.Load(ctx); err != nil {
 		log.Error("cluster: loading the adopted cluster", "err", err)
 	}
@@ -140,7 +142,7 @@ func run(cfgPath string) error {
 
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
-		Secrets: store, Fleet: fleetSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		Secrets: store, Network: netStore, Fleet: fleetSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	}
 	handler := api.NewServer(deps).Handler()
 
@@ -223,7 +225,7 @@ func managerNode(listen string) fleet.Manager {
 // and version, the web UI's address, its API with its certificate's pin
 // (read at every call: a renewed certificate follows), and the addresses
 // it calls from.
-func managerIdentity(cfg appconfig.Config, m fleet.Manager, tlsStore *tlsutil.Store) func() fleet.Identity {
+func managerIdentity(cfg appconfig.Config, m fleet.Manager, tlsStore *tlsutil.Store, netStore *netcfg.Store) func() fleet.Identity {
 	web := strings.TrimRight(cfg.Owner.WebURL, "/")
 	if web == "" {
 		scheme := "https"
@@ -240,7 +242,8 @@ func managerIdentity(cfg appconfig.Config, m fleet.Manager, tlsStore *tlsutil.St
 	}
 	return func() fleet.Identity {
 		id := fleet.Identity{Name: m.Hostname, Version: m.Version, WebURL: web, APIURL: web, Callers: callers,
-			Management: m.Management, Transit: cfg.Owner.Transit, Address: cfg.Owner.Address}
+			Management: m.Management}
+		id.Transit, id.Address = ownerAddresses(cfg, netStore)
 		if tlsStore != nil {
 			if ci, err := tlsStore.Info(); err == nil {
 				id.Pin = ci.Fingerprint
@@ -248,6 +251,31 @@ func managerIdentity(cfg appconfig.Config, m fleet.Manager, tlsStore *tlsutil.St
 		}
 		return id
 	}
+}
+
+// ownerAddresses are EasyManager's transit address and service /32 as the
+// products' diagrams show them: owner.transit and owner.address when set, else
+// the network section's, when EasyManager is on the L3 network (the settings
+// saved in the GUI, else the configuration file's). Read at every call, so a
+// saved change follows.
+func ownerAddresses(cfg appconfig.Config, netStore *netcfg.Store) (transit, address string) {
+	transit, address = cfg.Owner.Transit, cfg.Owner.Address
+	n := cfg.Network
+	if netStore != nil {
+		if eff, err := netStore.Effective(cfg); err == nil {
+			n = eff
+		}
+	}
+	if n.Normalized().Mode != appconfig.NetworkL3 {
+		return transit, address
+	}
+	if transit == "" {
+		transit = n.TransitIP()
+	}
+	if address == "" {
+		address = n.ServiceIP()
+	}
+	return transit, address
 }
 
 // setupToken guards first-run administrator creation: while no user exists
