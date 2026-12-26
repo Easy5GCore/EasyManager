@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -234,6 +235,7 @@ type syncRunner struct {
 type syncRun struct {
 	Spec    jobs.Spec
 	Details map[string][]string
+	Status  map[string]string // a step's own end state (failed, skipped) when it ended softly
 	Err     error
 	Failed  string
 }
@@ -242,7 +244,7 @@ func (s *syncRunner) Start(ctx context.Context, spec jobs.Spec) (uint64, error) 
 	s.mu.Lock()
 	s.next++
 	id := s.next
-	run := &syncRun{Spec: spec, Details: map[string][]string{}}
+	run := &syncRun{Spec: spec, Details: map[string][]string{}, Status: map[string]string{}}
 	s.Runs = append(s.Runs, run)
 	s.mu.Unlock()
 	var done []jobs.Step
@@ -251,6 +253,12 @@ func (s *syncRunner) Start(ctx context.Context, spec jobs.Spec) (uint64, error) 
 		name := st.Name
 		sc.Detail = func(m string) { run.Details[name] = append(run.Details[name], m) }
 		if err := st.Do(sc); err != nil {
+			var soft *jobs.SoftError
+			if errors.As(err, &soft) {
+				run.Status[name] = soft.Status
+				done = append(done, st)
+				continue
+			}
 			run.Err, run.Failed = err, st.Name
 			for i := len(done) - 1; i >= 0; i-- {
 				if done[i].Undo != nil {

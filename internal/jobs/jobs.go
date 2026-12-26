@@ -45,6 +45,24 @@ const (
 	StepCompensationFailed = "compensation_failed"
 )
 
+// SoftError ends a step in a state of its own (StepFailed or StepSkipped) without failing the job: the job goes on with
+// the next step and ends succeeded. A backup that leaves a part out uses it, so the part's step shows red (failed) or
+// neutral (skipped, not part of the cluster or not owned) while the backup as a whole is partial, not failed.
+type SoftError struct {
+	Status string // StepFailed or StepSkipped
+	Msg    string
+}
+
+func (e *SoftError) Error() string { return e.Msg }
+
+// Soft returns a SoftError (status StepFailed or StepSkipped).
+func Soft(status, msg string) error {
+	if status != StepFailed {
+		status = StepSkipped
+	}
+	return &SoftError{Status: status, Msg: msg}
+}
+
 // StepContext is passed to step functions. Its context carries the job's
 // Log, so agent calls made through a TracedAgent and From(ctx) record into
 // the current step.
@@ -354,6 +372,18 @@ func (r *Runner) run(ctx context.Context, id uint64, spec Spec, l *Log) error {
 		start := time.Now()
 		err := safeCall(s.Do, sc)
 		dur := time.Since(start)
+		var soft *SoftError
+		if errors.As(err, &soft) {
+			lvl, act := LevelInfo, "skip"
+			if soft.Status == StepFailed {
+				lvl, act = LevelError, "fail"
+			}
+			l.Record(Event{Kind: KindStep, Level: lvl, Action: act, DurationMS: dur.Milliseconds(), Message: fmt.Sprintf("Step ended %s after %s: %s", soft.Status, fmtDuration(dur), soft.Msg)})
+			r.setStep(ctx, id, i, soft.Status, "", soft.Msg)
+			done = append(done, i)
+			r.setJob(ctx, id, StatusRunning, (i+1)*100/max(n, 1), "", nil, false)
+			continue
+		}
 		if err != nil {
 			l.Record(Event{Kind: KindStep, Level: LevelError, Action: "fail", DurationMS: dur.Milliseconds(),
 				Message: fmt.Sprintf("Step failed after %s: %s", fmtDuration(dur), err)})

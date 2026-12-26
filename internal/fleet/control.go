@@ -219,6 +219,12 @@ func (s *Service) Switchover(ctx context.Context, pair, node string) (*SwitchOut
 			return out, err
 		}
 	}
+	if pair == cluster.KindDNS {
+		// EasyManager owns EasyDNS: it switches the pair itself with its owner token, never through the core.
+		if out, handled, err := s.dnsSwitchover(ctx, node); handled {
+			return out, err
+		}
+	}
 	var r *SwitchResult
 	cctx, cancel := context.WithTimeout(ctx, coreCallTimeout)
 	defer cancel()
@@ -331,4 +337,84 @@ func (s *Service) managerHealth(ctx context.Context, m Manager, live Live) Manag
 	m.DBOK = s.o.DB.PingContext(pctx) == nil
 	m.LastPollOK, m.LastPollAt = live.OK, live.PolledAt
 	return m
+}
+
+// dnsSwitchover makes node (a or b) the active EasyDNS node with EasyManager's own owner token (POST
+// /ha/cluster/switchover on the active EasyDNS node, with EasyManager named as the origin so EasyDNS audits it).
+// handled is false when EasyManager does not own EasyDNS: the core, which does, is asked instead.
+func (s *Service) dnsSwitchover(ctx context.Context, node string) (out *SwitchOutcome, handled bool, err error) {
+	s.mu.Lock()
+	st := s.owners[cluster.KindDNS]
+	var tok string
+	if st != nil {
+		tok = st.token
+	}
+	s.mu.Unlock()
+	if st == nil {
+		return nil, false, nil
+	}
+	v, err := s.View(ctx)
+	if err != nil {
+		return nil, true, err
+	}
+	var pair *Pair
+	for i := range v.Pairs {
+		if v.Pairs[i].Kind == cluster.KindDNS && len(v.Pairs[i].Nodes) > 0 {
+			pair = &v.Pairs[i]
+		}
+	}
+	active := "a"
+	if pair != nil && pair.Active != "" {
+		active = pair.Active
+	}
+	if pair != nil && !pair.Paired && len(pair.Nodes) == 1 {
+		return &SwitchOutcome{Accepted: false, Reason: "EasyDNS is a single node: there is nothing to switch to", Via: "EasyDNS"}, true, nil
+	}
+	if active == node {
+		return &SwitchOutcome{Accepted: true, Reason: "node " + node + " is the active EasyDNS node already", Via: "EasyDNS node " + active}, true, nil
+	}
+	origin := map[string]string{"product": "EasyManager", "host": v.Manager.Hostname, "user": "EasyManager"}
+	other := map[string]string{"a": "b", "b": "a"}[active]
+	var lastErr error
+	for _, letter := range []string{active, other} {
+		t, terr := s.ConsoleTarget(ctx, "dns-"+letter)
+		if terr != nil {
+			return nil, true, terr
+		}
+		if !t.Known || t.Base == "" || t.Pin == "" {
+			lastErr = &ReachError{errors.New("the address and certificate of EasyDNS node " + strings.ToUpper(letter) + " are not known yet")}
+			continue
+		}
+		cl, cerr := NewCore(t.Base, t.Pin, tok, coreCallTimeout)
+		if cerr != nil {
+			lastErr = &ReachError{cerr}
+			continue
+		}
+		var r SwitchResult
+		cctx, cancel := context.WithTimeout(ctx, coreCallTimeout)
+		e := cl.do(cctx, http.MethodPost, PathSwitchover, map[string]any{"pair": cluster.KindDNS, "node": node, "origin": origin}, &r, 1<<20, "the owner token")
+		cancel()
+		var ce *CoreError
+		switch {
+		case e == nil:
+			if r.Accepted {
+				s.mu.Lock()
+				s.fastUntil = s.o.Now().Add(followWindow)
+				s.mu.Unlock()
+				s.PollSoon()
+			}
+			return &SwitchOutcome{Accepted: r.Accepted, Reason: r.Reason, Via: "EasyDNS node " + letter}, true, nil
+		case errors.As(e, &ce) && ce.Status == http.StatusServiceUnavailable:
+			// a standby serves no signed-in API: the other node is the active one
+			lastErr = e
+			continue
+		case errors.As(e, &ce):
+			return &SwitchOutcome{Via: "EasyDNS node " + letter}, true, e
+		case errors.Is(e, ErrFingerprint):
+			return &SwitchOutcome{Via: "EasyDNS node " + letter}, true, ErrPinChanged
+		default:
+			lastErr = &ReachError{e}
+		}
+	}
+	return &SwitchOutcome{Via: "EasyDNS"}, true, lastErr
 }

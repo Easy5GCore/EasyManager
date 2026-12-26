@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"filippo.io/age"
+
+	"github.com/Easy5GCore/EasyManager/internal/jobs"
 )
 
 const pass = "correct horse battery staple"
@@ -166,6 +168,17 @@ func TestPartialBackupWhenProductMissing(t *testing.T) {
 	}
 	if got := run.Details[stepTitle(KindIMS)]; len(got) == 0 || !strings.HasPrefix(got[0], "Not included: ") {
 		t.Fatalf("details %v", got)
+	}
+	// the steps say so too: failed (red) for a failure, skipped (neutral) for a part not included; the job itself did
+	// not fail (backup() checks), and the parts that worked ended without a soft state
+	if got := run.Status[stepTitle(KindDNS)]; got != jobs.StepFailed {
+		t.Errorf("the failed part's step is %q, want failed", got)
+	}
+	if got := run.Status[stepTitle(KindIMS)]; got != jobs.StepSkipped {
+		t.Errorf("the skipped part's step is %q, want skipped", got)
+	}
+	if got := run.Status[stepTitle(KindCore)]; got != "" {
+		t.Errorf("a part that worked has no soft state: %q", got)
 	}
 	m, _, err := Extract(bytes.NewReader(openFile(t, e, list[0].ID)), pass, nil, t.TempDir())
 	if err != nil || !m.Partial || len(m.Parts) != 6 {

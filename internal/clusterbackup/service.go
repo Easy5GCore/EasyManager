@@ -446,7 +446,12 @@ func (b *run) part(sc *jobs.StepContext, kind string) error {
 		p.Error = scrub(err.Error(), b.seal.Passphrase, pass)
 		sc.Detail(map[string]string{PartSkipped: "Not included: ", PartFailed: "Failed: "}[p.Status] + p.Error)
 		b.addPart(p)
-		return nil
+		// The step says so too: red (failed) for a failure, neutral (skipped) for a part that is not part of the
+		// cluster or not owned. The job goes on and ends succeeded (partial).
+		if p.Status == PartFailed {
+			return jobs.Soft(jobs.StepFailed, p.Error)
+		}
+		return jobs.Soft(jobs.StepSkipped, p.Error)
 	}
 	if st, serr := os.Stat(path); serr == nil {
 		sc.Detail(fmt.Sprintf("Done (%s)", humanBytes(st.Size())))

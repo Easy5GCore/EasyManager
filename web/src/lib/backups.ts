@@ -107,6 +107,7 @@ export function stepRows(steps: JobStepLike[] | undefined): StepRow[] {
     let state = "Waiting";
     if (s.status === "running") [tone, state] = ["info", "Running"];
     else if (s.status === "failed") [tone, state] = ["err", "Failed"];
+    else if (s.status === "skipped") [tone, state] = ["warn", "Not Included"];
     else if (s.status === "succeeded") {
       if (d.startsWith("Not included: ")) [tone, state] = ["warn", "Not Included"];
       else if (d.startsWith("Failed: ")) [tone, state] = ["err", "Failed"];

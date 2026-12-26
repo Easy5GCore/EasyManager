@@ -61,6 +61,15 @@ test("job steps become progress rows, amber and red for parts left out", () => {
   assert.deepEqual(stepRows(undefined), []);
 });
 
+test("a part's step carries its own state: failed is red, skipped is amber and Not Included", () => {
+  const rows = stepRows([
+    { seq: 0, name: "dns", status: "failed", detail: "Failed: starting the backup: 403", error: "starting the backup: 403" },
+    { seq: 1, name: "ims", status: "skipped", detail: "Not included: not owned", error: "not owned" },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.tone, r.state]), [["err", "Failed"], ["warn", "Not Included"]]);
+  assert.match(rows[0].note, /403/);
+});
+
 test("the restore wizard only lets a valid choice through", () => {
   const base = { passphrase: "", inspected: false, parts: [] as string[], confirm: "" };
   assert.equal(canAdvance("open", base), false);
