@@ -22,11 +22,10 @@ export function validateClusterSearch(s: Record<string, unknown>): { node?: stri
   return typeof s.node === 'string' && /^((core|ims|epdg|dns)-[ab]|manager)$/.test(s.node) ? { node: s.node } : {}
 }
 
-/** validateEpdgSearch reads the ePDG page's ?tab= (the overview is the default and has none). */
-export const EPDG_SEARCH_TABS = ["subscribers", "sessions", "dataplane", "config", "settings", "services", "logs", "backups", "ha", "certs", "upgrade", "pair", "wifi"] as const;
-export type EpdgSearchTab = (typeof EPDG_SEARCH_TABS)[number];
-export function validateEpdgSearch(s: Record<string, unknown>): { tab?: EpdgSearchTab } {
-  // "host" is the old Host Settings tab: it is Settings now
-  if (s.tab === "host") return { tab: "settings" };
-  return (EPDG_SEARCH_TABS as readonly string[]).includes(s.tab as string) ? { tab: s.tab as EpdgSearchTab } : {};
+/** validateEpdgSearch reads the ePDG page's ?node= and the old ?tab= (the router redirects a tab to its route). */
+export function validateEpdgSearch(s: Record<string, unknown>): { tab?: string; node?: "a" | "b" } {
+  const out: { tab?: string; node?: "a" | "b" } = {}
+  if (typeof s.tab === 'string') out.tab = s.tab
+  if (s.node === 'a' || s.node === 'b') out.node = s.node
+  return out
 }

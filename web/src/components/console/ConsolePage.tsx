@@ -46,7 +46,7 @@ export function ProductTree({ product, sections, current }: { product: ProductKe
     ) : (
     <li key={i.path}>
       <Link
-        to={consoleTo(product, i.path)}
+        to={i.to ?? consoleTo(product, i.path)}
         aria-current={active === i ? "page" : undefined}
         className={cn(
           "flex items-center gap-2 rounded-md border px-2 py-1.5 text-[13px]",

@@ -2,7 +2,7 @@
 title: The single console
 summary: Opening the packet core's, IMS's and EasyDNS's own pages inside EasyManager, signed in as yourself, and the ePDG group.
 order: 5
-routes: [/c/epdg, /c/$product, /c/$product/$]
+routes: [/c/epdg/$, /c/$product, /c/$product/$]
 tags: [console, proxy, embed, iframe, SSO, Open, nav, node A, node B, ePDG, Wi-Fi Calling, one console, vCenter]
 ---
 
@@ -21,12 +21,14 @@ The address bar, the highlighted item, back and forward and the tab's title foll
 
 ## ePDG
 
-The ePDG has no web UI of its own, so [the ePDG group](/c/epdg) gathers what exists:
+EasyManager manages the ePDG directly through its management API, so its pages are EasyManager's own, and [the ePDG group](/c/epdg) has the same second column as every product:
 
-- **Overview**: the pair from the cluster view, its floating addresses, each node's health and **Make Active**.
-- **Pair (Packet Core)**: the packet core's HA page, where the ePDG pair is drawn and controlled.
-- **Wi-Fi Calling (IMS)**: IMS's Wi-Fi Calling page.
-- **Host Settings**: the kit's own settings come with deploy.
+- **Monitoring**: Overview (the pair, its floating addresses, each node's health and **Make Active**), Subscribers, Sessions, Data Plane and Logs.
+- **Configuration**: ePDG Settings and AAA Settings (every key, saved on both nodes, then review and apply), Site Settings (the kit's `site.env`) and Certificates.
+- **System**: Services, Backups, High Availability and Upgrade.
+- **Related**: Pair (Packet Core), the packet core's HA page where the ePDG pair is drawn, and Wi-Fi Calling (IMS).
+
+Pages that belong to one node have the **Node A / Node B** switch at the top right. The old `?tab=` addresses still work and redirect to the page.
 
 ## See also
 

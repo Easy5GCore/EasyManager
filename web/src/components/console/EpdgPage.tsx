@@ -1,121 +1,132 @@
-// The ePDG group (design 10.4). The ePDG has no node UI, so EasyManager
-// gathers what exists: a native overview of the pair (from the core's cluster
-// view: Make Active, floating addresses, node health), the core's own HA page
-// (where the ePDG pair is drawn), IMS's Wi-Fi Calling page, and a placeholder
-// for the kit's host settings, which come with deploy (P4).
+// The ePDG group (design 10.4). EasyManager owns the ePDG through its
+// management API, so its pages are native; the menu is a built-in manifest in the
+// products' shape (lib/epdgnav.ts) drawn by the same ProductTree.
 import { useState } from "react";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Radio, Waypoints } from "lucide-react";
+import { Activity, Archive, ArrowUpCircle, Boxes, ChevronRight, GitMerge, KeyRound, Network, Radio, ScrollText, Server, Settings2, ShieldCheck, Users, Waypoints, Wifi, type LucideIcon } from "lucide-react";
 import { api, errorMessage, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { nodeRows, type FleetViewLike, type NodeRow } from "@/lib/fleet";
 import type { ClusterModel } from "@/lib/cluster";
 import { ageWords } from "@/lib/cluster";
-import { ownedFor } from "@/lib/console";
+import { ownedFor, productPathOf } from "@/lib/console";
+import { EPDG_MANIFEST, epdgPageFor, epdgRoute, type EpdgPageKey } from "@/lib/epdgnav";
+import { SideNav } from "@/components/layout/SidePanel";
+import { ProductTree } from "@/components/console/ConsolePage";
 import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Empty, ErrorBox, PageHeader, Segmented, Spinner, Tip } from "@/components/ui";
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 import { ownedLetters, type EpdgNode } from "@/lib/epdg";
-import { BackupsTab, CertsTab, HATab, LogsTab, NodePicker, OwnedOverview, ServicesTab, SettingsTab, UpgradeTab } from "@/components/console/EpdgOwned";
+import { BackupsTab, CertsTab, HATab, LogsTab, OwnedOverview, ServicesTab, SettingsTab, UpgradeTab } from "@/components/console/EpdgOwned";
 import { ConfigTab, HealthTiles, DataPlaneTab, SessionsTab, SubscribersTab } from "@/components/console/EpdgViews";
 import { roleBadgeTone } from "@/components/cluster/NodeCards";
 
-export type EpdgTab = "overview" | "subscribers" | "sessions" | "dataplane" | "config" | "settings" | "services" | "logs" | "backups" | "ha" | "certs" | "upgrade" | "pair" | "wifi";
-export const EPDG_TABS: { value: EpdgTab; label: string; owned?: boolean }[] = [
-  { value: "overview", label: "Overview" },
-  { value: "subscribers", label: "Subscribers", owned: true },
-  { value: "sessions", label: "Sessions", owned: true },
-  { value: "dataplane", label: "Data Plane", owned: true },
-  { value: "config", label: "Configuration", owned: true },
-  { value: "settings", label: "Settings", owned: true },
-  { value: "services", label: "Services", owned: true },
-  { value: "logs", label: "Logs", owned: true },
-  { value: "backups", label: "Backups", owned: true },
-  { value: "ha", label: "HA", owned: true },
-  { value: "certs", label: "Certificates", owned: true },
-  { value: "upgrade", label: "Upgrade", owned: true },
-  { value: "pair", label: "Pair (Packet Core)" },
-  { value: "wifi", label: "Wi-Fi Calling (IMS)" },
-];
+const PAGE_ICONS: Record<EpdgPageKey, LucideIcon> = {
+  overview: Radio, subscribers: Users, sessions: Network, dataplane: Activity, logs: ScrollText,
+  "epdg-settings": Settings2, "aaa-settings": KeyRound, settings: Server, certs: ShieldCheck,
+  services: Boxes, backups: Archive, ha: GitMerge, upgrade: ArrowUpCircle, pair: GitMerge, wifi: Wifi,
+};
+
+/** EpdgPage is /c/epdg and /c/epdg/<page>: the same console layout as the products (tree column, breadcrumb bar, Node A/B switch), with the ePDG's built-in manifest. */
+export function EpdgPage() {
+  const q = useCluster();
+  const v = q.data as FleetViewLike | undefined;
+  const loc = useRouterState({ select: (s) => ({ pathname: s.location.pathname, search: s.location.searchStr }) });
+  const navigate = useNavigate();
+  const parsed = productPathOf(loc.pathname, loc.search);
+  const urlNode = parsed?.node ?? "";
+  const path = (parsed?.path ?? "/").split("?")[0];
+  const def = epdgPageFor(path);
+  const key: EpdgPageKey = def?.key ?? "overview";
+  const own = v?.ownership?.find((o) => o.product === "epdg");
+  const nodes = ownedLetters(own);
+  const node: EpdgNode = urlNode && nodes.includes(urlNode) ? urlNode : (nodes[0] ?? "a");
+  const nodeScoped = def?.scope === "node" && nodes.length > 1;
+  const setNode = (n: EpdgNode) => void navigate({ to: epdgRoute(path), search: (n === nodes[0] ? {} : { node: n }) as never, replace: true });
+  const ownedPage = !["overview", "pair", "wifi"].includes(key);
+  const needCore = key === "pair" && v && !ownedFor(v.ownership, "core");
+  const needIms = key === "wifi" && v && !ownedFor(v.ownership, "ims");
+  const Icon = PAGE_ICONS[key];
+  const count = EPDG_MANIFEST.sections.reduce((n, s) => n + s.items.length, 0);
+  return (
+    <div className="flex h-[calc(100vh-3.5rem)] min-h-0">
+      <SideNav id="console.epdg" title="ePDG" count={count} label="ePDG pages" className="border-r border-line bg-surface-2/40">
+        <ProductTree product="epdg" sections={EPDG_MANIFEST.sections} current={path} />
+      </SideNav>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 text-[13px]">
+          <span className="font-medium">ePDG</span>
+          {def && (
+            <>
+              <ChevronRight className="size-3.5 text-fg-subtle" aria-hidden />
+              <span className="text-fg-muted">{def.label}</span>
+            </>
+          )}
+          <span className="flex-1" />
+          {nodeScoped ? (
+            <Segmented value={node} onChange={setNode} options={nodes.map((n) => ({ value: n, label: `Node ${n.toUpperCase()}` }))} />
+          ) : (
+            def && <Badge tone="info">Pair: Active Node</Badge>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <Page wide>
+            {def && key !== "pair" && key !== "wifi" && <PageHeader icon={<Icon className="size-4.5" />} title={def.label} description={def.description} />}
+            <ErrorBox error={q.error} className="mb-4" />
+            {q.isLoading && <Spinner className="m-6" />}
+            {v && !v.adopted && (
+              <Card>
+                <Empty icon={<Waypoints className="size-6" />} title="No Cluster Adopted">
+                  <Link to="/adopt">
+                    <Button variant="primary">Adopt a Cluster</Button>
+                  </Link>
+                </Empty>
+              </Card>
+            )}
+            {v?.adopted && key === "overview" && <Overview v={v} />}
+            {key === "overview" && nodes.length > 0 && (
+              <div className="mt-4 space-y-4">
+                <HealthTiles />
+                {nodes.map((n) => (
+                  <OwnedOverview key={n} node={n} />
+                ))}
+              </div>
+            )}
+            {v?.adopted && key === "pair" && (needCore ? <NeedOwner what="the packet core" /> : <Framed src="/p/core/ha" title="The packet core's HA page" />)}
+            {v?.adopted && key === "wifi" && (needIms ? <NeedOwner what="EasyIMS" /> : <Framed src="/p/ims/wifi" title="IMS Wi-Fi Calling" />)}
+            {ownedPage &&
+              (nodes.length === 0 ? (
+                <NeedOwner what="an ePDG node" />
+              ) : (
+                <>
+                  {own?.state === "partly_owned" && <Callout tone="warn" className="mb-3" title="Partly Owned">EasyManager owns node {nodes[0].toUpperCase()} only. Claim the other node on Adopt and Own to manage the whole pair.</Callout>}
+                  {key === "subscribers" && <SubscribersTab />}
+                  {key === "sessions" && <SessionsTab />}
+                  {key === "dataplane" && <DataPlaneTab />}
+                  {key === "epdg-settings" && <ConfigTab nodes={nodes} kind="epdg" />}
+                  {key === "aaa-settings" && <ConfigTab nodes={nodes} kind="aaa" />}
+                  {key === "settings" && <SettingsTab node={node} />}
+                  {key === "services" && <ServicesTab node={node} />}
+                  {key === "logs" && <LogsTab node={node} />}
+                  {key === "backups" && <BackupsTab node={node} />}
+                  {key === "ha" && <HATab node={node} />}
+                  {key === "certs" && <CertsTab node={node} />}
+                  {key === "upgrade" && <UpgradeTab node={node} nodes={nodes} />}
+                </>
+              ))}
+          </Page>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Framed is a product page in a same-origin iframe, without a tree of its own. */
 function Framed({ src, title }: { src: string; title: string }) {
   return <iframe title={title} src={src} className="h-[calc(100vh-14rem)] min-h-[28rem] w-full rounded-lg border border-line bg-surface" />;
-}
-
-export function EpdgPage() {
-  const q = useCluster();
-  const v = q.data as FleetViewLike | undefined;
-  const search = useSearch({ strict: false }) as { tab?: EpdgTab };
-  const navigate = useNavigate();
-  const tab: EpdgTab = search.tab ?? "overview";
-  const setTab = (t: EpdgTab) => void navigate({ to: "/c/epdg", search: t === "overview" ? {} : { tab: t }, replace: true });
-  const own = v?.ownership?.find((o) => o.product === "epdg");
-  const nodes = ownedLetters(own);
-  const [pick, setPick] = useState<EpdgNode>("a");
-  const node: EpdgNode = nodes.includes(pick) ? pick : (nodes[0] ?? "a");
-  const needCore = tab === "pair" && v && !ownedFor(v.ownership, "core");
-  const needIms = tab === "wifi" && v && !ownedFor(v.ownership, "ims");
-  return (
-    <Page wide>
-      <PageHeader
-        icon={<Radio className="size-4.5" />}
-        title="ePDG"
-        description="The ePDG pair for Wi-Fi calling. It has no web UI of its own: once EasyManager owns both nodes (Adopt and Own) these pages manage them through the nodes' management API. The pair and Make Active come from the cluster view, with the packet core's HA page and IMS's Wi-Fi Calling page."
-      />
-      <div className="mb-4 flex justify-center">
-        <Segmented value={tab} onChange={setTab} options={EPDG_TABS.map((t) => ({ ...t, disabled: t.owned && nodes.length === 0, title: t.owned && nodes.length === 0 ? "EasyManager does not own an ePDG node yet: claim it on Adopt and Own" : undefined }))} />
-      </div>
-      <ErrorBox error={q.error} className="mb-4" />
-      {q.isLoading && <Spinner className="m-6" />}
-      {v && !v.adopted && (
-        <Card>
-          <Empty icon={<Waypoints className="size-6" />} title="No Cluster Adopted">
-            <Link to="/adopt">
-              <Button variant="primary">Adopt a Cluster</Button>
-            </Link>
-          </Empty>
-        </Card>
-      )}
-      {v?.adopted && tab === "overview" && <Overview v={v} />}
-      {tab === "overview" && nodes.length > 0 && (
-        <div className="mt-4 space-y-4">
-          <HealthTiles />
-          {nodes.map((n) => (
-            <OwnedOverview key={n} node={n} />
-          ))}
-        </div>
-      )}
-      {v?.adopted && tab === "pair" &&
-        (needCore ? <NeedOwner what="the packet core" /> : <Framed src="/p/core/ha" title="The packet core's HA page" />)}
-      {v?.adopted && tab === "wifi" &&
-        (needIms ? <NeedOwner what="EasyIMS" /> : <Framed src="/p/ims/wifi" title="IMS Wi-Fi Calling" />)}
-      {tab !== "overview" && tab !== "pair" && tab !== "wifi" && (
-        nodes.length === 0 ? (
-          <NeedOwner what="an ePDG node" />
-        ) : (
-          <>
-            {!["subscribers", "sessions", "dataplane", "config"].includes(tab) && <NodePicker nodes={nodes} value={node} onChange={setPick} />}
-            {own?.state === "partly_owned" && <Callout tone="warn" className="mb-3" title="Partly Owned">EasyManager owns node {nodes[0].toUpperCase()} only. Claim the other node on Adopt and Own to manage the whole pair.</Callout>}
-            {tab === "subscribers" && <SubscribersTab />}
-            {tab === "sessions" && <SessionsTab />}
-            {tab === "dataplane" && <DataPlaneTab />}
-            {tab === "config" && <ConfigTab nodes={nodes} />}
-            {tab === "settings" && <SettingsTab node={node} />}
-            {tab === "services" && <ServicesTab node={node} />}
-            {tab === "logs" && <LogsTab node={node} />}
-            {tab === "backups" && <BackupsTab node={node} />}
-            {tab === "ha" && <HATab node={node} />}
-            {tab === "certs" && <CertsTab node={node} />}
-            {tab === "upgrade" && <UpgradeTab node={node} nodes={nodes} />}
-          </>
-        )
-      )}
-    </Page>
-  );
 }
 
 function NeedOwner({ what }: { what: string }) {

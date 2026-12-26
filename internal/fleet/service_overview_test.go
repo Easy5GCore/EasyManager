@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -197,9 +198,16 @@ func TestBuildServiceNotReported(t *testing.T) {
 }
 
 func TestReadIMSFrom(t *testing.T) {
-	var hits []string
+	// readIMSFrom reads the two endpoints concurrently, so the handler runs on
+	// several goroutines at once: the hit list needs its lock.
+	var (
+		mu   sync.Mutex
+		hits []string
+	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		hits = append(hits, r.URL.Path)
+		mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer tok" {
 			w.WriteHeader(401)
 			return
@@ -214,12 +222,17 @@ func TestReadIMSFrom(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	hitCount := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(hits)
+	}
 	c := &Core{Base: srv.URL, Token: "tok", HTTP: srv.Client()}
 	var in serviceInputs
 	if err := readIMSFrom(context.Background(), c, time.Second, &in); err != nil {
 		t.Fatal(err)
 	}
-	if in.IMSAccess.Access.LTE != 5 || len(in.IMSHealth.Functions) != 5 || len(hits) != 2 {
+	if in.IMSAccess.Access.LTE != 5 || len(in.IMSHealth.Functions) != 5 || hitCount() != 2 {
 		t.Errorf("read: %+v hits %v", in, hits)
 	}
 	// A refused token: nothing is set, the error says 403/401 and the feature is unknown.

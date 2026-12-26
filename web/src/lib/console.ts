@@ -2,7 +2,7 @@
 // EasyManager's shell through its proxy (/p/<product>), with the product's
 // nav tree read from its manifest. Pure (tested in console.test.ts).
 
-export type ProductKey = "core" | "ims" | "dns";
+export type ProductKey = "core" | "ims" | "dns" | "epdg";
 export type NavScope = "pair" | "node";
 
 /** The three products with a node UI, in sidebar order. */
@@ -19,6 +19,8 @@ export interface NavItem {
   icon?: string;
   permission?: string;
   scope?: NavScope;
+  /** An EasyManager route this item opens instead of /c/<product><path> (the ePDG's Related items). */
+  to?: string;
   /** false: the product says this user's role lacks it. */
   allowed?: boolean;
   children?: NavItem[];

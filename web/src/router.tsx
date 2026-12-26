@@ -16,6 +16,7 @@ import { LoginPage } from "@/routes/login";
 import { StandbyPage, useRole } from "@/routes/standby";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
+import { legacyEpdgPath } from "@/lib/epdgnav";
 import { validateClusterSearch, validateEpdgSearch, validateSystemSearch } from "@/lib/routesearch";
 
 // Every signed-in page loads on demand (the app shell's Suspense shows a
@@ -154,11 +155,17 @@ export function makeRouter(qc: QueryClient) {
       route("/alerts", () => <AlertsPage />),
       route("/adopt", () => <AdoptPage />),
       // The single console: a product's own pages (design section 10).
+      // /c/epdg and /c/epdg/<page> (the splat also matches the bare /c/epdg)
       createRoute({
         getParentRoute: () => app,
-        path: "/c/epdg",
+        path: "/c/epdg/$",
         component: () => <EpdgPage />,
         validateSearch: validateEpdgSearch,
+        // the old tab URLs: /c/epdg?tab=logs -> /c/epdg/logs
+        beforeLoad: ({ search }) => {
+          const to = legacyEpdgPath(search.tab);
+          if (to) throw redirect({ to, search: (search.node ? { node: search.node } : {}) as never, replace: true });
+        },
       }),
       route("/c/$product", () => <ConsolePage />),
       route("/c/$product/$", () => <ConsolePage />),

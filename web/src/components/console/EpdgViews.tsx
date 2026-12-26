@@ -13,7 +13,7 @@ import {
   bearersOf, clientCountText, diagSections, distinctValues, filterClients, fmtBytes, fmtCount, fmtRate, hex32, joinClients, latestRate, overriddenCount, rateSeries, sparkPoints, stackEdits, stackGroups,
   stackMismatch, stateTone, type ClientDiag, type ClientRow, type CounterSample, type SessionDetail, type StackView,
 } from "@/lib/epdgdata";
-import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Input, PageActionBar, Segmented, Select, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
+import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Input, PageActionBar, Select, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
 import { DiffViewer } from "@/components/monaco/editors";
 import { JobTail } from "@/components/console/EpdgOwned";
 
@@ -419,7 +419,7 @@ export function DataPlaneTab() {
 
 // ---------------------------------------------------------------- configuration (the ePDG's and the AAA's own settings)
 
-type Kind = "epdg" | "aaa";
+export type Kind = "epdg" | "aaa";
 
 function useStack(kind: Kind, nodes: EpdgNode[]) {
   return useQuery({
@@ -434,8 +434,7 @@ function useStack(kind: Kind, nodes: EpdgNode[]) {
   });
 }
 
-export function ConfigTab({ nodes }: { nodes: EpdgNode[] }) {
-  const [kind, setKind] = useState<Kind>("epdg");
+export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
   const can = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
   const clients = useEpdgLive("clients");
@@ -500,13 +499,13 @@ export function ConfigTab({ nodes }: { nodes: EpdgNode[] }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented value={kind} onChange={setKind} options={[{ value: "epdg", label: "ePDG Settings" }, { value: "aaa", label: "AAA Settings" }]} />
+        <span />
         <label className="flex items-center gap-2 text-xs text-fg-muted">
           <Switch checked={advanced} onCheckedChange={setAdvanced} /> Advanced: Raw View
         </label>
       </div>
       <Callout tone="info" title={kind === "epdg" ? "The ePDG's Own Configuration" : "The AAA's Own Configuration"}>
-        Every key of the {kind === "epdg" ? "ePDG's epdg.yaml" : "AAA's aaa.config"}. What you change is kept apart from the kit's own values (in <span className="mono">{primary.overrides_path}</span>) and merged again on every render, so an upgrade or a re-install never loses it. The host's addresses, PLMN and interface stay in Settings.
+        Every key of the {kind === "epdg" ? "ePDG's epdg.yaml" : "AAA's aaa.config"}. What you change is kept apart from the kit's own values (in <span className="mono">{primary.overrides_path}</span>) and merged again on every render, so an upgrade or a re-install never loses it. The host's addresses, PLMN and interface stay in Site Settings.
       </Callout>
       {mismatch.length > 0 || hashDiffers ? (
         <Callout tone="warn" title="The Two Nodes Do Not Have The Same Settings">

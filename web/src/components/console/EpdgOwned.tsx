@@ -517,7 +517,7 @@ export function HATab({ node }: { node: EpdgNode }) {
   const h = q.data!;
   return (
     <div className="space-y-4">
-      <Section title={<span className="flex items-center gap-2">HA Pair, Node {node.toUpperCase()} <Badge tone={h.paired ? "ok" : "neutral"}>{h.paired ? `Role: ${h.status?.role ?? "?"}` : "Not Paired"}</Badge></span>} description="The pair's diagram and Make Active are on the Pair (Packet Core) tab, the same diagram every EasyCore page shows.">
+      <Section title={<span className="flex items-center gap-2">HA Pair, Node {node.toUpperCase()} <Badge tone={h.paired ? "ok" : "neutral"}>{h.paired ? `Role: ${h.status?.role ?? "?"}` : "Not Paired"}</Badge></span>} description="The pair's diagram and Make Active are on the Pair (Packet Core) page under Related, the same diagram every EasyCore page shows.">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           <div><dt className="text-fg-muted">Term</dt><dd className="mono">{h.status?.term ?? "—"}</dd></div>
           <div><dt className="text-fg-muted">Can Take Over</dt><dd>{h.status?.role === "active" ? "Is active" : h.status?.eligible ? "Yes" : h.status?.not_eligible || "—"}</dd></div>
