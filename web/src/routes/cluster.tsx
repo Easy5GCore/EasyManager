@@ -1,10 +1,10 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Network, Waypoints } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, unwrap } from "@/lib/api";
+import { api, ApiError, unwrap } from "@/lib/api";
 import { CLUSTER_KINDS, CLUSTER_TITLES, type ClusterActions, type ClusterModel } from "@/lib/cluster";
-import { switchCall, switchCaps } from "@/lib/clusterwiring";
+import { managerCaps, managerSwitchCall, switchCall, switchCaps } from "@/lib/clusterwiring";
 import { findNode, liveWords, managerCard, nodeRows, type FleetViewLike } from "@/lib/fleet";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL, CLUSTER_WRITE } from "@/lib/permissions";
@@ -19,11 +19,23 @@ import { OwnershipCard } from "@/components/cluster/Ownership";
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 
 /** useActions is Make Active's wiring for the diagram: the user's permission, and the call through EasyManager (it throws the server's error; the pair's refusal comes back as accepted false). */
-function useActions(canControl: boolean): ClusterActions {
+function useActions(canControl: boolean, managerRole: (node: "a" | "b") => string | undefined): ClusterActions {
   const qc = useQueryClient();
   return useMemo(
     () => ({
-      caps: switchCaps(canControl),
+      caps: { ...switchCaps(canControl), manager: managerCaps(canControl) },
+      onMakeActiveManager: managerSwitchCall(async () => {
+        try {
+          const r = await unwrap(api.POST("/ha/switchover"));
+          followSwitchover();
+          void qc.invalidateQueries({ queryKey: clusterKey });
+          return { accepted: r.accepted, reason: r.reason };
+        } catch (e) {
+          // The pair's controller refuses with a 409 and says why.
+          if (e instanceof ApiError && e.status === 409) return { accepted: false, reason: e.message };
+          throw e;
+        }
+      }, managerRole),
       onMakeActive: switchCall(async (body) => {
         const r = await unwrap(api.POST("/cluster/switchover", { body }));
         if (r.accepted) {
@@ -33,7 +45,7 @@ function useActions(canControl: boolean): ClusterActions {
         return { accepted: r.accepted, reason: r.reason };
       }),
     }),
-    [canControl, qc],
+    [canControl, qc, managerRole],
   );
 }
 
@@ -41,10 +53,12 @@ export function ClusterPage() {
   const q = useCluster();
   const now = useNow();
   const can = useCan();
-  const actions = useActions(can(CLUSTER_CONTROL));
   const search = useSearch({ strict: false }) as { node?: string };
   const navigate = useNavigate();
   const v = q.data as FleetViewLike | undefined;
+  const nodes = v?.manager.nodes;
+  const managerRole = useCallback((node: "a" | "b") => nodes?.find((n) => n.id === node)?.role, [nodes]);
+  const actions = useActions(can(CLUSTER_CONTROL), managerRole);
   const rows = useMemo(() => nodeRows(v), [v]);
   const picked = search.node === "manager" ? undefined : findNode(rows, search.node);
   const pick = (key: string) => void navigate({ to: "/cluster", search: key === "core-a" ? {} : { node: key }, replace: true });

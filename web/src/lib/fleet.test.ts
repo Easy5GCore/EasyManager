@@ -154,3 +154,14 @@ test("managerCard: the single EasyManager has no nodes; in cluster mode the pair
   assert.equal(c.address, "192.0.2.40");
   assert.equal(c.health, "ok");
 });
+
+test("managerCard passes the pair's nodes (role, health) to the diagram, and none for a single node", () => {
+  const base = { hostname: "mgr-a", management: "192.0.2.5", version: "1", db_ok: true, last_poll_ok: true };
+  assert.equal(managerCard(base).nodes, undefined);
+  const nodes = [
+    { id: "a" as const, name: "mgr-a", role: "active" as const, health: "ok" as const },
+    { id: "b" as const, name: "mgr-b", role: "standby" as const, health: "ok" as const },
+  ];
+  assert.deepEqual(managerCard({ ...base, nodes }).nodes?.map((n) => n.role), ["active", "standby"]);
+  assert.equal(managerCard({ ...base, nodes: [nodes[0]] }).nodes, undefined);
+});

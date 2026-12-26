@@ -2152,6 +2152,8 @@ export interface components {
             last_poll_ok: boolean;
             /** @description The address its web UI and API listen on */
             management: string;
+            /** @description The two nodes of an EasyManager pair, a then b, with their live roles and health from the pair's controller; absent on a single node */
+            nodes?: components["schemas"]["FleetManagerNode"][];
             /** @description Its address on the OSPF transit network, as it tells the products (owner.transit, else the L3 network's transit address); empty in management-only mode */
             transit?: string;
             /**
@@ -2160,6 +2162,38 @@ export interface components {
              */
             uptime_seconds: number;
             version: string;
+        };
+        FleetManagerNode: {
+            /**
+             * @description ok: the node is heard; failing: lost; unknown: not known
+             * @enum {string}
+             */
+            health: "ok" | "failing" | "unknown";
+            /**
+             * @description The node's letter: a or b
+             * @enum {string}
+             */
+            id: "a" | "b";
+            /**
+             * Format: date-time
+             * @description When the pair controller last heard this node
+             */
+            last_heard?: string;
+            /** @description The node's own loopback /32 */
+            loopback?: string;
+            /** @description The node's management address */
+            management?: string;
+            /** @description The node's host name */
+            name: string;
+            /**
+             * @description The node's role in the pair now (unknown: not heard)
+             * @enum {string}
+             */
+            role: "active" | "standby" | "unknown";
+            /** @description The node's address on the transit network */
+            transit?: string;
+            /** @description The node's web UI and API */
+            url?: string;
         };
         FleetNode: {
             /**

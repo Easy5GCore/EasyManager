@@ -126,11 +126,11 @@ func (s *Service) clearPending() {
 // dnsRecord is EasyManager's record as EasyDNS takes it (its PUT /owner has
 // no web URL, management, transit or address fields).
 type dnsRecord struct {
-	Name            string                 `json:"name"`
-	Product         string                 `json:"product"`
-	Version         string                 `json:"version"`
-	Nodes           []ownerclaim.OwnerNode `json:"nodes"`
-	CallerAddresses []string               `json:"caller_addresses"`
+	Name            string       `json:"name"`
+	Product         string       `json:"product"`
+	Version         string       `json:"version"`
+	Nodes           []RecordNode `json:"nodes"`
+	CallerAddresses []string     `json:"caller_addresses"`
 }
 
 func (r OwnerRecord) forDNS() dnsRecord {

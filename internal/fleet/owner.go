@@ -150,30 +150,53 @@ type Identity struct {
 // IdentityNode is one node of a pair as the products are told about it.
 type IdentityNode struct {
 	Name, URL, Pin string
+	// Role (active or standby, "" when not known), the node's addresses and
+	// its health (ok or failing, "" when not known) for the products'
+	// diagrams.
+	Role, Management, Transit, Loopback, Health string
 }
+
+// RecordNode is one node in the owner record (PUT /owner nodes[]): the pin the
+// products check EasyManager's API with (name, url, fingerprint), and for a
+// pair its role, addresses and health at the time the record was sent. The
+// products show the roles only while the record is fresh (ResendEvery).
+type RecordNode struct {
+	ownerclaim.OwnerNode
+	Role       string `json:"role,omitempty"`
+	Management string `json:"management,omitempty"`
+	Transit    string `json:"transit,omitempty"`
+	Loopback   string `json:"loopback,omitempty"`
+	Health     string `json:"health,omitempty"`
+}
+
+// ResendEvery is how often the record is re-sent when nothing changed: a
+// product treats a record older than three of these as stale (roles and
+// health unknown).
+const ResendEvery = 30 * time.Second
 
 // OwnerRecord is the body of PUT /owner: EasyManager's record at the product.
 type OwnerRecord struct {
-	Name            string                 `json:"name"`
-	Product         string                 `json:"product"`
-	Version         string                 `json:"version"`
-	URL             string                 `json:"url"`
-	Nodes           []ownerclaim.OwnerNode `json:"nodes"`
-	CallerAddresses []string               `json:"caller_addresses"`
-	Management      string                 `json:"management,omitempty"`
-	Transit         string                 `json:"transit,omitempty"`
-	Address         string                 `json:"address,omitempty"`
+	Name            string       `json:"name"`
+	Product         string       `json:"product"`
+	Version         string       `json:"version"`
+	URL             string       `json:"url"`
+	Nodes           []RecordNode `json:"nodes"`
+	CallerAddresses []string     `json:"caller_addresses"`
+	Management      string       `json:"management,omitempty"`
+	Transit         string       `json:"transit,omitempty"`
+	Address         string       `json:"address,omitempty"`
 }
 
 func (id Identity) record() OwnerRecord {
-	n := []ownerclaim.OwnerNode{}
+	n := []RecordNode{}
 	switch {
 	case len(id.Nodes) > 0:
 		for _, x := range id.Nodes {
-			n = append(n, ownerclaim.OwnerNode{Name: x.Name, URL: x.URL, Fingerprint: x.Pin})
+			n = append(n, RecordNode{OwnerNode: ownerclaim.OwnerNode{Name: x.Name, URL: x.URL, Fingerprint: x.Pin},
+				Role: x.Role, Management: x.Management, Transit: x.Transit, Loopback: x.Loopback, Health: x.Health})
 		}
 	case id.APIURL != "":
-		n = append(n, ownerclaim.OwnerNode{Name: id.Name, URL: id.APIURL, Fingerprint: id.Pin})
+		n = append(n, RecordNode{OwnerNode: ownerclaim.OwnerNode{Name: id.Name, URL: id.APIURL, Fingerprint: id.Pin}})
 	}
 	c := id.Callers
 	if c == nil {
@@ -394,7 +417,11 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	}
 	id := s.identity()
 	rec := id.record()
-	ownerIn := ownerclaim.Owner{InstanceID: inst, Name: id.Name, Product: "easymanager", Version: id.Version, Nodes: rec.Nodes, CallerAddresses: rec.CallerAddresses}
+	plain := make([]ownerclaim.OwnerNode, 0, len(rec.Nodes))
+	for _, n := range rec.Nodes {
+		plain = append(plain, n.OwnerNode)
+	}
+	ownerIn := ownerclaim.Owner{InstanceID: inst, Name: id.Name, Product: "easymanager", Version: id.Version, Nodes: plain, CallerAddresses: rec.CallerAddresses}
 	coreIn := ownerclaim.CoreInfo{InstanceID: inst, Name: id.Name, Product: "easymanager", Version: id.Version}
 	code := cl.Claimer.Code()
 	res := &OwnResult{}
@@ -629,12 +656,14 @@ func (s *Service) syncOwners(ctx context.Context) {
 	if len(todo) == 0 {
 		return
 	}
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
 	id := s.identity()
 	want := id.record().hash()
 	for _, st := range todo {
 		s.mu.Lock()
-		stale := st.recordHash != want || st.recordErr != ""
-		wait := s.o.Now().Sub(st.lastTry) < retryRecord
+		stale := st.recordHash != want || st.recordErr != "" || st.recordAt == nil || s.o.Now().Sub(*st.recordAt) >= ResendEvery
+		wait := st.recordErr != "" && s.o.Now().Sub(st.lastTry) < retryRecord // only a failed record waits: a change goes out at once
 		s.mu.Unlock()
 		if stale && !wait && ctx.Err() == nil {
 			if err := s.putRecord(ctx, st, id); err != nil {
@@ -652,6 +681,41 @@ func (s *Service) syncOwners(ctx context.Context) {
 					s.o.Log.Warn("cluster: the core's owner token does not read the cluster yet", "err", err)
 				}
 			}
+		}
+	}
+}
+
+// WatchRecord re-sends the owner records within seconds of a change that
+// matters to the products' diagrams (a node's role or health, an address): it
+// compares the record with what each product holds every 2 s and syncs when
+// they differ (the poll only comes every few seconds, and not at all when
+// the core cannot be read).
+func (s *Service) WatchRecord(ctx context.Context) {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		s.mu.Lock()
+		n := len(s.owners)
+		s.mu.Unlock()
+		if n == 0 {
+			continue
+		}
+		want := s.identity().record().hash()
+		s.mu.Lock()
+		differs := false
+		for _, st := range s.owners {
+			if st.recordHash != want {
+				differs = true
+			}
+		}
+		s.mu.Unlock()
+		if differs {
+			s.syncOwners(ctx)
 		}
 	}
 }

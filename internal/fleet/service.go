@@ -73,6 +73,7 @@ type Service struct {
 	opMu sync.Mutex
 
 	mu      sync.Mutex
+	syncMu  sync.Mutex // one owner-record sync at a time (the poll and WatchRecord)
 	cur     *adoption
 	token   string
 	clients map[string]*Core
