@@ -234,9 +234,9 @@ All through EasyManager's API (base `https://<EasyManager>:8443/api/v1`) and the
 4. **EasyDNS.** `POST /cluster/own/dns/transfer` (the core asks EasyDNS for a one-use transfer code; it stays inside
    EasyManager) returns the EasyDNS node's fingerprint; check it, then
    `POST /cluster/own {"product":"dns","fingerprint":"..."}`. The core becomes EasyDNS's delegate.
-5. **The ePDG, node by node.** On each node, the owner code (`easycore-epdg-api owner-code --json` as root: through the
-   **Guest agent**; not needed for a node installed with `--owner-preseed`), then
-   `POST /cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}` and the same for node B.
+5. **The ePDG.** Nothing to do: both nodes were claimed in step 6, before the pairing job (it needs them owned).
+   A node installed without `--owner-preseed` is claimed with its owner code (`easycore-epdg-api owner-code --json` as
+   root, through the **Guest agent**), then `POST /cluster/own {"product":"epdg","node":"a","code":"eepdg-owner1:..."}`.
 6. **Check** `GET /cluster`: `ownership[]` is `owned` for `core`, `ims`, `dns` and `epdg`, and `live.ok` is true
    (the skill's `verify.sh --manager` checks both).
    Every product's HA diagram now draws EasyManager.
@@ -258,7 +258,7 @@ hand-over works as a call to the forwarder after it, with the product's own path
 | The ePDG's settings, services, logs, backups, certificates, upgrade | `/api/v1/epdg/a/...` and `/api/v1/epdg/b/...` (the node API path) (reads need `cluster.read`, writes `cluster.control`) |
 | EasyManager's own network and pair | `/api/v1/system/network`, `/api/v1/ha/*` |
 | The core's, EasyIMS's and EasyDNS's own pages | The single console: each product's pages inside EasyManager ([The single console](console.md)) |
-| Product upgrades | One node at a time, standby first, then Make Active: rerun the new build's `install.sh` (**Guest agent**); the ePDG through `POST /api/v1/epdg/a/api/v1/upgrade` (and `b`), active node first |
+| Product upgrades | One node at a time, standby first, then Make Active: rerun the new build's `install.sh` (**Guest agent**); the ePDG pair in one job, `POST /api/v1/epdg/upgrade {ref, expected_commit, confirm: true}` (active node first, Make Active, then the other; a single ePDG is upgraded in place) |
 | Backups | The unified cluster backup: `POST /api/v1/backups` makes one encrypted file with every product's own full backup (the ePDG per node) and EasyManager's database; restore with `POST /api/v1/backups/{id}/restore`. See [Backup and restore](backup-restore.md). |
 
 ## The single-node managed cluster (L3)
@@ -282,8 +282,8 @@ and the same order as the HA cluster, without failover. The address plan is the 
 | 11. Day two | The same, without Make Active. Upgrades and restarts interrupt service: do them in a maintenance window. |
 
 Pairing later: install the second node of any product, pair it through that product's API (the core and EasyIMS:
-`/api/v1/ha/pairing/*`; EasyDNS: the core's adoption of the second node; the ePDG: the kit's HA path, which
-replaces `easycore-epdg.service` with the controller), then claim the new ePDG node with its own code. Plan the node B
+`/api/v1/ha/pairing/*`; EasyDNS: the core's adoption of the second node; the ePDG: install the second node with
+`--owner-preseed` or claim it with its owner code, then `POST /api/v1/cluster/pairs/epdg/bootstrap`, the job of step 6). Plan the node B
 /24s at the start if you expect to pair.
 
 ## Mistakes the reference lab made, and how to avoid them
