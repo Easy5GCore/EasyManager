@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { LoginPage } from "@/routes/login";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
-import { validateClusterSearch, validateSystemSearch } from "@/lib/routesearch";
+import { validateClusterSearch, validateEpdgSearch, validateSystemSearch } from "@/lib/routesearch";
 
 // Every signed-in page loads on demand (the app shell's Suspense shows a
 // spinner meanwhile): several pull in Monaco or other large modules, and the
@@ -26,6 +26,8 @@ const page = <M,>(load: () => Promise<M>, pick: (m: M) => React.ComponentType) =
 const OverviewPage = page(() => import("@/routes/overview"), (m) => m.OverviewPage);
 const ClusterPage = page(() => import("@/routes/cluster"), (m) => m.ClusterPage);
 const AlertsPage = page(() => import("@/routes/alerts"), (m) => m.AlertsPage);
+const ConsolePage = page(() => import("@/components/console/ConsolePage"), (m) => m.ConsolePage);
+const EpdgPage = page(() => import("@/components/console/EpdgPage"), (m) => m.EpdgPage);
 const AdoptPage = page(() => import("@/routes/adopt"), (m) => m.AdoptPage);
 const JobsPage = page(() => import("@/routes/jobs"), (m) => m.JobsPage);
 const JobPage = page(() => import("@/routes/jobs"), (m) => m.JobPage);
@@ -130,6 +132,15 @@ export function makeRouter(qc: QueryClient) {
       }),
       route("/alerts", () => <AlertsPage />),
       route("/adopt", () => <AdoptPage />),
+      // The single console: a product's own pages (design section 10).
+      createRoute({
+        getParentRoute: () => app,
+        path: "/c/epdg",
+        component: () => <EpdgPage />,
+        validateSearch: validateEpdgSearch,
+      }),
+      route("/c/$product", () => <ConsolePage />),
+      route("/c/$product/$", () => <ConsolePage />),
       createRoute({
         getParentRoute: () => app,
         path: "/system",

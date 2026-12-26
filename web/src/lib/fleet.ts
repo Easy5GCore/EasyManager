@@ -48,6 +48,22 @@ export interface FleetViewLike {
   };
   /** The packet core's two nodes as EasyManager reaches them (absent in an older server). */
   core?: FleetCoreAccess;
+  /** Per pair, in the order core, ims, epdg, dns (absent in an older server). */
+  ownership?: OwnershipLike[] | null;
+}
+
+/** OwnershipLike is one pair's ownership (GET /cluster ownership[]). */
+export interface OwnershipLike {
+  product: string;
+  state: string;
+  label: string;
+  since?: string | null;
+  token_prefix?: string;
+  node?: string;
+  record_ok: boolean;
+  record_at?: string | null;
+  record_error?: string;
+  peer_note?: string;
 }
 
 /** FleetCoreEndpoint is one core node's API as EasyManager uses it (GET /cluster core.nodes[]). */

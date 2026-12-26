@@ -104,3 +104,66 @@ func TestSwitchoverRefusal(t *testing.T) {
 		}
 	}
 }
+
+// The ownership operations are in the spec with their permissions: the
+// claim, rotate and release change the cluster (cluster.write), Open only
+// needs a signed-in user, and the owner code is write-only.
+func TestClusterOwnOperations(t *testing.T) {
+	b, err := OpenAPISpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			OperationID string `json:"operationId"`
+			Permission  string `json:"x-permission"`
+		} `json:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]struct {
+					WriteOnly bool `json:"writeOnly"`
+				} `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(b, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct{ path, method, id, perm string }{
+		{"/cluster/own", "post", "ownProduct", "cluster.write"},
+		{"/cluster/own/{product}/rotate", "post", "rotateOwnerToken", "cluster.write"},
+		{"/cluster/own/{product}", "delete", "releaseProduct", "cluster.write"},
+		{"/cluster/open", "post", "openProduct", ""},
+	} {
+		op, ok := spec.Paths[want.path][want.method]
+		if !ok || op.OperationID != want.id {
+			t.Errorf("%s %s missing", want.method, want.path)
+			continue
+		}
+		if op.Permission != want.perm {
+			t.Errorf("%s: permission %q, want %q", want.id, op.Permission, want.perm)
+		}
+	}
+	if !spec.Components.Schemas["OwnRequest"].Properties["code"].WriteOnly {
+		t.Error("OwnRequest.code is not writeOnly")
+	}
+}
+
+func TestOwnErrors(t *testing.T) {
+	s := &Server{}
+	for err, want := range map[error]struct {
+		status int
+		code   string
+	}{
+		fleet.ErrOwned:    {http.StatusConflict, "cluster.owned"},
+		fleet.ErrNotOwned: {http.StatusNotFound, "cluster.not_owned"},
+		&fleet.OwnerRefused{Claim: true, Status: 403, Code: "owner.bad_proof", Msg: "wrong"}: {http.StatusUnprocessableEntity, "cluster.owner_refused"},
+		&fleet.OwnerRefused{Status: 401, Msg: "token refused"}:                               {http.StatusBadGateway, "cluster.owner_refused"},
+		&fleet.OwnerRefused{Claim: true, Status: 404, Msg: "no owner endpoints"}:             {http.StatusBadGateway, "cluster.owner_refused"},
+	} {
+		var pd *ProblemDetails
+		if !errors.As(s.ownErr(err), &pd) || pd.Status != want.status || pd.Code != want.code {
+			t.Errorf("%v: %+v", err, pd)
+		}
+	}
+}

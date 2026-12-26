@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -152,6 +153,9 @@ func (s *Server) registerAuth() {
 			p := principalFrom(ctx)
 			if p != nil {
 				_ = s.d.Auth.Logout(ctx, p)
+				if s.d.Console != nil && p.SessionHash != nil {
+					s.d.Console.DropSession(hex.EncodeToString(p.SessionHash))
+				}
 				s.auditWrite(ctx, audit.Entry{Action: "auth.logout", TargetType: "user", TargetID: p.Username})
 			}
 			c := s.sessionCookie("", time.Unix(0, 0))

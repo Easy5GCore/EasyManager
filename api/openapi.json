@@ -1241,7 +1241,7 @@
             "type": "string"
           },
           "owner_state": {
-            "description": "adopted: read through the core; the only change EasyManager makes is a switchover on request (owning the cluster comes in a later phase)",
+            "description": "adopted: read through the core; per product, see the ownership list (owned products are changed with their owner token)",
             "enum": [
               "adopted"
             ],
@@ -1508,6 +1508,84 @@
         ],
         "type": "object"
       },
+      "FleetOwnership": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetOwnership.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "label": {
+            "description": "The state in the words the UI shows: Owned, Not Owned, Owned Through the Core (EasyDNS), Controlled Through the Core (the ePDG) or Not Set Up",
+            "examples": [
+              "Owned Through the Core"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The node's API URL the owner code named (owned)",
+            "type": "string"
+          },
+          "peer_note": {
+            "description": "A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept",
+            "type": "string"
+          },
+          "product": {
+            "description": "The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "record_at": {
+            "description": "When the product last accepted the record",
+            "format": "date-time",
+            "type": "string"
+          },
+          "record_error": {
+            "description": "Why the last attempt to send the record failed; EasyManager retries at every poll",
+            "type": "string"
+          },
+          "record_ok": {
+            "description": "The product accepted EasyManager's owner record (name, version, URL, nodes with pins, caller addresses) as it is now",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "When EasyManager claimed the product (owned)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "owned: EasyManager holds the product's owner token; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core and the ePDG is controlled through it; absent: the pair is not part of the cluster",
+            "enum": [
+              "owned",
+              "not_owned",
+              "through_core",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "token_prefix": {
+            "description": "The owner token's prefix as the product reports it; never the token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "state",
+          "label",
+          "record_ok"
+        ],
+        "type": "object"
+      },
       "FleetPair": {
         "additionalProperties": false,
         "properties": {
@@ -1615,6 +1693,13 @@
             "$ref": "#/components/schemas/FleetManager",
             "description": "EasyManager's own node: a single node, never part of a pair"
           },
+          "ownership": {
+            "description": "Per pair, in the order core, ims, epdg, dns: owned (EasyManager holds the product's owner token), not owned, or through the core (EasyDNS is owned by the core, the ePDG is controlled through it)",
+            "items": {
+              "$ref": "#/components/schemas/FleetOwnership"
+            },
+            "type": "array"
+          },
           "pairs": {
             "description": "The stored pairs, always in this order when adopted: core, ims, epdg, dns (one entry per kind, also when it is not set up); empty when none is adopted",
             "items": {
@@ -1628,7 +1713,8 @@
           "pairs",
           "live",
           "manager",
-          "core"
+          "core",
+          "ownership"
         ],
         "type": "object"
       },
@@ -2459,6 +2545,178 @@
         ],
         "type": "object"
       },
+      "OpenRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OpenRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node to open (default: the pair's active node)",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "product": {
+            "description": "The pair to open",
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "return_to": {
+            "description": "A path on the product to land on (default /)",
+            "examples": [
+              "/system"
+            ],
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "product"
+        ],
+        "type": "object"
+      },
+      "OpenResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OpenResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "node": {
+            "description": "The node the URL is on",
+            "type": "string"
+          },
+          "note": {
+            "description": "One line for the UI",
+            "type": "string"
+          },
+          "product": {
+            "enum": [
+              "core",
+              "ims",
+              "epdg",
+              "dns"
+            ],
+            "type": "string"
+          },
+          "sso": {
+            "description": "True: a one-time sign-in URL as the signed-in EasyManager user, valid once for about a minute. False: the product's plain address (EasyManager does not own it): its own sign-in page opens",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "Open this in a new tab",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "sso",
+          "product",
+          "node",
+          "note"
+        ],
+        "type": "object"
+      },
+      "OwnRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The product's owner code (eo5gs-owner1:... or eims-owner1:...), shown on its Administration \u003e Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires",
+            "maxLength": 512,
+            "minLength": 16,
+            "type": "string",
+            "writeOnly": true
+          },
+          "product": {
+            "description": "The product to own: core (EasyOpen5GS, covers the core pair; EasyDNS stays owned by the core and the ePDG is controlled through it) or ims (EasyIMS, covers the IMS pair)",
+            "enum": [
+              "core",
+              "ims"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "code"
+        ],
+        "type": "object"
+      },
+      "OwnResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/OwnResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The claim's job (cluster.own)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/FleetOwnership",
+            "description": "The product's ownership now"
+          },
+          "record_error": {
+            "description": "The product did not accept EasyManager's owner record yet (the claim stands; EasyManager sends it again at every poll)",
+            "type": "string"
+          },
+          "status": {
+            "description": "owned: the product is claimed and the owner token is stored encrypted",
+            "enum": [
+              "owned"
+            ],
+            "type": "string"
+          },
+          "token_in_use": {
+            "description": "The core only: EasyManager reads and switches with the owner token now and the adoption token is deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "job_id",
+          "ownership",
+          "token_in_use"
+        ],
+        "type": "object"
+      },
       "Passkey": {
         "additionalProperties": false,
         "properties": {
@@ -2816,6 +3074,41 @@
           "target_id",
           "result",
           "hash"
+        ],
+        "type": "object"
+      },
+      "ReleaseResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ReleaseResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "note": {
+            "description": "What to do next, in words",
+            "type": "string"
+          },
+          "on_node": {
+            "description": "The product also accepted an owner-initiated release and is standalone again. False: release is a local-admin action, press Release on the product's Administration \u003e Owner page",
+            "type": "boolean"
+          },
+          "product": {
+            "enum": [
+              "core",
+              "ims"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "on_node",
+          "note"
         ],
         "type": "object"
       },
@@ -5042,6 +5335,190 @@
           }
         },
         "summary": "Confirm the certificate of the packet core's other node (two steps, like adoption)",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
+      }
+    },
+    "/cluster/open": {
+      "post": {
+        "description": "Any signed-in user. For a product EasyManager owns it calls the product's POST /api/v1/owner/sso with the signed-in user's name and role (admin, operator or viewer map to the same role there; anything else is viewer) and the path to land on, and returns the one-time URL: it signs the user in once, for about a minute, and the product audits the session as '\u003cuser\u003e via EasyManager'. Without ownership (and for the ePDG and EasyDNS) it returns the product's plain address with sso false. Audited as cluster.open.",
+        "operationId": "openProduct",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The URL that opens a product's web UI as the signed-in user (one-time SSO), or its plain address",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": ""
+      }
+    },
+    "/cluster/own": {
+      "post": {
+        "description": "Needs the cluster adopted first. The owner code (from the product's Administration \u003e Owner page) carries the node's address and certificate fingerprint: EasyManager connects pinned to it and runs the claim (ownerclaim: two round trips, the token comes back sealed). It stores the owner token encrypted and never logs it, sends its record to the product (PUT /api/v1/owner: name, version, web URL, its API URL with its certificate pin, caller addresses), and from then on uses the owner token for that product. For the core it also deletes the adoption token once the owner token reads the cluster. A claim is not undone when a later step fails: the response then carries record_error and the poller sends the record again. Runs as the job cluster.own.",
+        "operationId": "ownProduct",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take ownership of the packet core or EasyIMS with its owner code",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
+      }
+    },
+    "/cluster/own/{product}": {
+      "delete": {
+        "description": "EasyManager deletes the owner token. Release is a local-admin action on the product (Administration \u003e Owner \u003e Release); EasyManager also asks the product to release itself, in case it allows the owner to, and the answer says which it was. The product's configuration is not touched. After releasing the core, forget the cluster and adopt it again with a read-only token to read it. Audited as cluster.own_release.",
+        "operationId": "releaseProduct",
+        "parameters": [
+          {
+            "description": "core or ims",
+            "in": "path",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "description": "core or ims",
+              "enum": [
+                "core",
+                "ims"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Release: EasyManager forgets the owner token (the product is released on the product)",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.write"
+      }
+    },
+    "/cluster/own/{product}/rotate": {
+      "post": {
+        "description": "Calls the product's POST /api/v1/owner/rotate with the current owner token. The old token stops working on the product's side (the product may keep it for a short grace period). Audited as cluster.own_rotate.",
+        "operationId": "rotateOwnerToken",
+        "parameters": [
+          {
+            "description": "core or ims",
+            "in": "path",
+            "name": "product",
+            "required": true,
+            "schema": {
+              "description": "core or ims",
+              "enum": [
+                "core",
+                "ims"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetOwnership"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rotate the owner token: the product issues a new one and EasyManager stores and uses it",
         "tags": [
           "cluster"
         ],

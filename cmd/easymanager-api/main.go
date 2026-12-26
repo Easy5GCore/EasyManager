@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -118,25 +119,28 @@ func run(cfgPath string) error {
 	// The cluster EasyManager holds: adopted through its packet core and
 	// read every 10 s.
 	manager := managerNode(cfg.HTTP.Listen)
+	tlsStore, err := setupTLS(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
 	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log,
-		Manager: func() fleet.Manager { return manager }})
+		Manager:  func() fleet.Manager { return manager },
+		Identity: managerIdentity(cfg, manager, tlsStore)})
 	if err := fleetSvc.Load(ctx); err != nil {
 		log.Error("cluster: loading the adopted cluster", "err", err)
 	}
+
+	consoleProxy := api.NewConsole(fleetSvc, log)
+	go consoleProxy.Run(ctx)
 
 	setup, err := newSetupToken(ctx, cfg.StateDir, authSvc, log)
 	if err != nil {
 		return err
 	}
 
-	tlsStore, err := setupTLS(ctx, cfg, log)
-	if err != nil {
-		return err
-	}
-
 	deps := api.Deps{
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
-		Secrets: store, Fleet: fleetSvc, Log: log, SetupToken: setup.get, SetupDone: setup.done,
+		Secrets: store, Fleet: fleetSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 	}
 	handler := api.NewServer(deps).Handler()
 
@@ -213,6 +217,37 @@ func managerNode(listen string) fleet.Manager {
 		}
 	}
 	return m
+}
+
+// managerIdentity is what EasyManager tells the products it owns: its name
+// and version, the web UI's address, its API with its certificate's pin
+// (read at every call: a renewed certificate follows), and the addresses
+// it calls from.
+func managerIdentity(cfg appconfig.Config, m fleet.Manager, tlsStore *tlsutil.Store) func() fleet.Identity {
+	web := strings.TrimRight(cfg.Owner.WebURL, "/")
+	if web == "" {
+		scheme := "https"
+		if cfg.HTTP.Insecure {
+			scheme = "http"
+		}
+		if host, port, err := net.SplitHostPort(cfg.HTTP.Listen); err == nil && m.Management != "" {
+			web = scheme + "://" + net.JoinHostPort(host, port)
+		}
+	}
+	callers := append([]string(nil), cfg.Owner.CallerAddresses...)
+	if len(callers) == 0 && m.Management != "" {
+		callers = []string{m.Management}
+	}
+	return func() fleet.Identity {
+		id := fleet.Identity{Name: m.Hostname, Version: m.Version, WebURL: web, APIURL: web, Callers: callers,
+			Management: m.Management, Transit: cfg.Owner.Transit, Address: cfg.Owner.Address}
+		if tlsStore != nil {
+			if ci, err := tlsStore.Info(); err == nil {
+				id.Pin = ci.Fingerprint
+			}
+		}
+		return id
+	}
 }
 
 // setupToken guards first-run administrator creation: while no user exists

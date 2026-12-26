@@ -3,6 +3,7 @@ module github.com/Easy5GCore/EasyManager
 go 1.27.5
 
 require (
+	github.com/Easy5GCore/EasyCore-HA v0.4.0
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/coder/websocket v1.8.16
 	github.com/danielgtaylor/huma/v2 v2.41.0

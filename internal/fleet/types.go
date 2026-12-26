@@ -39,6 +39,8 @@ type View struct {
 	Live    Live       `json:"live" doc:"The last live view read from the core"`
 	Manager Manager    `json:"manager" doc:"EasyManager's own node: a single node, never part of a pair"`
 	Core    CoreAccess `json:"core" doc:"The packet core's two nodes as EasyManager reaches them, and which one it reads from"`
+	// Ownership is one entry per pair, in the order core, ims, epdg, dns.
+	Ownership []Ownership `json:"ownership" doc:"Per pair, in the order core, ims, epdg, dns: owned (EasyManager holds the product's owner token), not owned, or through the core (EasyDNS is owned by the core, the ePDG is controlled through it)"`
 }
 
 // CoreAccess is how EasyManager reaches the packet core: its two nodes, each
@@ -70,7 +72,7 @@ type Cluster struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	AdoptedAt   *time.Time `json:"adopted_at,omitempty" required:"false"`
 	AdoptedFrom string     `json:"adopted_from" example:"https://192.0.2.10:8443" doc:"The packet core's API URL the cluster was adopted from and is read through"`
-	OwnerState  string     `json:"owner_state" enum:"adopted" doc:"adopted: read through the core; the only change EasyManager makes is a switchover on request (owning the cluster comes in a later phase)"`
+	OwnerState  string     `json:"owner_state" enum:"adopted" doc:"adopted: read through the core; per product, see the ownership list (owned products are changed with their owner token)"`
 	// CoreFingerprint is the pinned certificate of the core's API.
 	CoreFingerprint string `json:"core_fingerprint" example:"3F:9A:...:C2" doc:"The SHA-256 fingerprint of the adopted core node's TLS certificate, pinned at adoption: every call to it checks it"`
 }
