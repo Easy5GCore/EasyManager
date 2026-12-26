@@ -113,3 +113,7 @@ seconds.
 | `POST /api/v1/system/network/apply`, `/confirm`, `/revert` | `system.write` |
 
 All four writes are audited (`network.save`, `network.apply`, `network.confirm`, `network.revert`).
+
+## Loopback and the pair
+
+`network.loopback` (a /32, for example `203.0.113.31/32`) gives the node its own address on `loop0`, announced into OSPF, and makes it the source address of OSPF-learned routes. It is set by the pairing (High availability) and is not needed on a single node. On a node of a pair the service /32 is not in `svc0`'s persistent file: it is added while the node is active and removed when it is not, and the node's own transit address and loopback are kept apart per node. See [high-availability.md](high-availability.md).
