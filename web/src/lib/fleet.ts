@@ -64,6 +64,8 @@ export interface OwnershipLike {
   record_at?: string | null;
   record_error?: string;
   peer_note?: string;
+  /** The ePDG: each node's claim (an ePDG node is claimed with its own code). */
+  nodes?: { letter: string; owned: boolean; node?: string; token_prefix?: string; since?: string | null; record_ok: boolean; record_error?: string }[] | null;
 }
 
 /** FleetCoreEndpoint is one core node's API as EasyManager uses it (GET /cluster core.nodes[]). */

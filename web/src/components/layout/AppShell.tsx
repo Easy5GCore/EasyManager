@@ -221,7 +221,7 @@ function SubsystemGroup({ title, open, onToggle }: { title: string; open: boolea
           <span
             className={cn(
               "shrink-0 rounded px-1.5 py-px text-[10px] font-medium",
-              e.chip.tone === "ok" ? "bg-ok/20 text-ok" : e.chip.tone === "info" ? "bg-info/20 text-info" : "bg-white/10 text-sidebar-fg/70",
+              e.chip.tone === "ok" ? "bg-ok/20 text-ok" : e.chip.tone === "warn" ? "bg-warn/20 text-warn" : e.chip.tone === "info" ? "bg-info/20 text-info" : "bg-white/10 text-sidebar-fg/70",
             )}
           >
             {e.chip.text}

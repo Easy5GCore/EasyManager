@@ -67,7 +67,7 @@ export function OwnershipCard({ v }: { v: FleetViewLike }) {
     <Card data-node="ownership">
       <CardHeader
         title="Ownership"
-        description="Who configures each pair. EasyManager owns a product once you paste its owner code (Adopt and Own). EasyDNS stays owned by the core, and the ePDG is controlled through the core. Open signs you in to the product as yourself."
+        description="Who configures each pair. EasyManager owns a product once you paste its owner code (Adopt and Own). EasyDNS stays owned by the core. The ePDG is owned node by node once you claim its management API; until then it is reached through the core. Open signs you in to the product as yourself."
       />
       <ul className="divide-y divide-line/70">
         {(["core", "ims", "epdg", "dns"] as ClusterKind[]).map((k) => {
@@ -231,13 +231,129 @@ export function OwnCard({ v, kind, canWrite }: { v: FleetViewLike; kind: "core" 
   );
 }
 
-/** OwnedThroughCore explains the two pairs EasyManager does not claim itself. */
+/** EpdgOwnCard claims the ePDG pair node by node: each node shows its own owner code (easycore-epdg-api owner-code). */
+export function EpdgOwnCard({ v, canWrite }: { v: FleetViewLike; canWrite: boolean }) {
+  const qc = useQueryClient();
+  const spec = OWNABLE.find((x) => x.kind === "epdg")!;
+  const o = ownershipOf(v, "epdg");
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [ask, setAsk] = useState<"a" | "b" | null>(null);
+  const [note, setNote] = useState("");
+  const refresh = () => void qc.invalidateQueries({ queryKey: clusterKey });
+  const own = useMutation({
+    mutationFn: (n: "a" | "b") => unwrap(api.POST("/cluster/own", { body: { product: "epdg", node: n, code: (codes[n] ?? "").trim() } })),
+    onSuccess: (r, n) => {
+      setCodes((c) => ({ ...c, [n]: "" }));
+      refresh();
+      toast.success(`ePDG node ${n.toUpperCase()} is owned`);
+      if (r.record_error) toast.warning("The node has not accepted EasyManager's record yet");
+    },
+  });
+  const rotate = useMutation({
+    mutationFn: (n: "a" | "b") => unwrap(api.POST("/cluster/own/{product}/rotate", { params: { path: { product: `epdg-${n}` } } })),
+    onSuccess: () => {
+      refresh();
+      toast.success("Owner token rotated");
+    },
+  });
+  const release = useMutation({
+    mutationFn: (n: "a" | "b") => unwrap(api.DELETE("/cluster/own/{product}", { params: { path: { product: `epdg-${n}` } } })),
+    onSuccess: (r) => {
+      setAsk(null);
+      setNote(r.note);
+      refresh();
+    },
+  });
+  return (
+    <Card data-own="epdg">
+      <CardHeader
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            The ePDG
+            <OwnerChip v={v} kind="epdg" />
+          </span>
+        }
+        description="Each ePDG node runs its own management API and is claimed with its own code. On each node run: easycore-epdg-api owner-code (as root), and paste the code here. Both nodes claimed: EasyManager owns the pair (settings, services, logs, backups, HA, upgrade, certificates). One: Partly Owned."
+      />
+      <div className="divide-y divide-line/70">
+        {(["a", "b"] as const).map((n) => {
+          const nd = o?.nodes?.find((x) => x.letter === n);
+          const code = codes[n] ?? "";
+          const problem = codeProblem("epdg", code);
+          return (
+            <div key={n} className="space-y-2 px-4 py-3" data-epdg-node={n}>
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="w-16 font-medium">Node {n.toUpperCase()}</span>
+                <Badge tone={nd?.owned ? "ok" : "neutral"}>{nd?.owned ? "Owned" : "Not Owned"}</Badge>
+                {nd?.owned && <span className="mono text-[12px] text-fg-muted">Token: {nd.token_prefix}_... {nd.node}</span>}
+                {nd?.owned && !nd.record_ok && <Badge tone="warn">Record Pending</Badge>}
+                <span className="flex-1" />
+                {nd?.owned && canWrite && (
+                  <span className="flex gap-2">
+                    <Button size="sm" loading={rotate.isPending} onClick={() => rotate.mutate(n)}>
+                      <RefreshCw className="size-3.5" /> Rotate Token
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={() => setAsk(n)}>
+                      <Undo2 className="size-3.5" /> Release
+                    </Button>
+                  </span>
+                )}
+              </div>
+              {!nd?.owned && (
+                <form
+                  className="space-y-2"
+                  onSubmit={(e: FormEvent) => {
+                    e.preventDefault();
+                    if (!problem && code.trim()) own.mutate(n);
+                  }}
+                >
+                  <Field label="Owner Code" hint={`Starts with ${spec.codePrefix}. It names the node's address and API certificate fingerprint (compare it with deploy/api.sh status on the node); it works once, for an hour.`} error={problem || undefined}>
+                    <textarea
+                      className="mono min-h-16 w-full rounded-md border border-line bg-surface px-3 py-2 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-accent/40"
+                      value={code}
+                      onChange={(e) => setCodes((c) => ({ ...c, [n]: e.target.value }))}
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={!canWrite}
+                      placeholder={`${spec.codePrefix}...`}
+                      aria-label={`ePDG node ${n.toUpperCase()} owner code`}
+                    />
+                  </Field>
+                  <div className="flex justify-end">
+                    <Button type="submit" variant="primary" loading={own.isPending && own.variables === n} disabled={!canWrite || !code.trim() || !!problem}>
+                      <KeyRound className="size-4" /> Take Ownership of Node {n.toUpperCase()}
+                    </Button>
+                  </div>
+                </form>
+              )}
+              {nd?.record_error && <Callout tone="warn" title="The Node Has Not Accepted EasyManager's Record">{nd.record_error}</Callout>}
+            </div>
+          );
+        })}
+      </div>
+      <ErrorBox error={own.error ? errorMessage(own.error) : rotate.error ? errorMessage(rotate.error) : undefined} className="m-4" />
+      {note && (
+        <div className="px-4 pb-4">
+          <Callout tone="info" title="Released From EasyManager">
+            {note}
+          </Callout>
+        </div>
+      )}
+      <Confirm open={!!ask} onOpenChange={(x) => !x && setAsk(null)} title={`Release ePDG Node ${ask?.toUpperCase() ?? ""}?`} danger confirmLabel="Release" loading={release.isPending} onConfirm={() => ask && release.mutate(ask)}>
+        EasyManager forgets this node's owner token. Release the node there too: run easycore-epdg-api owner-release as root. The node keeps its configuration and runs on.
+        <ErrorBox error={release.error ? errorMessage(release.error) : undefined} className="mt-3" />
+      </Confirm>
+    </Card>
+  );
+}
+
+/** ThroughCoreNote explains EasyDNS, the one pair EasyManager does not claim itself. */
 export function ThroughCoreNote({ v }: { v: FleetViewLike }) {
   return (
     <Card data-own="through-core">
-      <CardHeader title="Owned and Controlled Through the Core" description="Nothing to paste for these two." />
+      <CardHeader title="Owned Through the Core" description="Nothing to paste for EasyDNS." />
       <ul className="divide-y divide-line/70 text-[13px]">
-        {(["dns", "epdg"] as const).map((k) => (
+        {(["dns"] as const).map((k) => (
           <li key={k} className="flex flex-wrap items-center gap-2 px-4 py-2">
             <ShieldCheck className="size-4 text-info" aria-hidden />
             <span className="w-40 font-medium">{CLUSTER_TITLES[k]}</span>

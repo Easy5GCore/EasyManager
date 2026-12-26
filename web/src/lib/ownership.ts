@@ -5,10 +5,11 @@ import type { FleetViewLike, OwnershipLike } from "./fleet.ts";
 
 export type OwnTone = "ok" | "warn" | "err" | "info" | "neutral";
 
-/** The two products EasyManager claims itself, with the words the page uses for each. */
+/** The products EasyManager claims itself, with the words the page uses for each. */
 export const OWNABLE = [
   { kind: "core", name: "The Packet Core", short: "Core", codePrefix: "eo5gs-owner1:", where: "the core's Administration > Owner page", covers: "the core pair; EasyDNS stays owned by the core" },
   { kind: "ims", name: "EasyIMS", short: "EasyIMS", codePrefix: "eims-owner1:", where: "EasyIMS's Administration > Owner page", covers: "the IMS pair" },
+  { kind: "epdg", name: "The ePDG", short: "ePDG", codePrefix: "eepdg-owner1:", where: "the ePDG node (run easycore-epdg-api owner-code as root)", covers: "one node of the ePDG pair; claim each node with its own code" },
 ] as const;
 
 /** ownershipOf is a pair's ownership entry (undefined: an older server, or no cluster). */
@@ -24,8 +25,10 @@ export function ownerChip(o: OwnershipLike | undefined): { text: string; tone: O
       if (!o.record_ok)
         return { text: "Ownership: Owned, Record Pending", tone: "warn", why: o.record_error || "The product has not accepted EasyManager's owner record yet; EasyManager sends it again at every poll." };
       return { text: "Ownership: Owned", tone: "ok", why: "EasyManager holds the owner token: it configures and opens this product." };
+    case "partly_owned":
+      return { text: "Ownership: Partly Owned", tone: "warn", why: "EasyManager owns one ePDG node. Claim the other node too, so EasyManager configures the whole pair." };
     case "through_core":
-      return { text: `Ownership: ${o.label}`, tone: "info", why: o.product === "dns" ? "EasyDNS is owned by the core: change it through the core." : "The ePDG pair is reached through the core (the switchover key)." };
+      return { text: `Ownership: ${o.label}`, tone: "info", why: o.product === "dns" ? "EasyDNS is owned by the core: change it through the core." : "EasyManager has not claimed the ePDG: Make Active goes through the core (the switchover key). Claim both nodes on Adopt and Own to manage the ePDG here." };
     case "absent":
       return { text: "Ownership: Not Set Up", tone: "neutral", why: "This pair is not part of the cluster." };
     default:
