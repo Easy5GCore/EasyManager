@@ -17,6 +17,27 @@ export const PRODUCTS_WRITE = "products.write";
 /** Make, download, inspect, schedule and restore the unified cluster backup (admin only by default). */
 export const BACKUP_FULL = "backup.full";
 
+/** See the OS settings of the EasyManager host and of the ePDG nodes. */
+export const SYSTEM_READ = "system.read";
+/** Change them (host name, time, updates, storage, access, firewall, management NIC, log shipping, settings). */
+export const SYSTEM_WRITE = "system.write";
+/** Reboot or shut down a host: kept apart from system.write because a shutdown cannot be undone from here. */
+export const SYSTEM_POWER = "system.power";
+
+/** What a user may do with the OS settings. */
+export interface SystemAccess {
+  read: boolean;
+  write: boolean;
+  power: boolean;
+}
+
+/** systemAccess reads a user's permissions; writing or powering without reading is nothing. */
+export function systemAccess(perms: readonly string[] | null | undefined): SystemAccess {
+  const has = new Set(perms ?? []);
+  const read = has.has(SYSTEM_READ);
+  return { read, write: read && has.has(SYSTEM_WRITE), power: read && has.has(SYSTEM_POWER) };
+}
+
 export const CLUSTER_PERMISSIONS = [CLUSTER_READ, CLUSTER_WRITE, CLUSTER_CONTROL] as const;
 
 /** What a user may do with the cluster. */
