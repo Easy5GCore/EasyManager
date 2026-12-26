@@ -1648,6 +1648,65 @@
         ],
         "type": "object"
       },
+      "EpdgUpgradeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EpdgUpgradeBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect",
+            "type": "boolean"
+          },
+          "expected_commit": {
+            "description": "The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main",
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "ref": {
+            "description": "The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository)",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "expected_commit",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "EpdgUpgradeStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EpdgUpgradeStarted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job to follow: GET /jobs/{id}, or the websocket topic job:\u003cid\u003e",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2185,6 +2244,83 @@
           "address",
           "node",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "FleetEpdgNodeVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node"
+        ],
+        "type": "object"
+      },
+      "FleetEpdgUpgradeView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetEpdgUpgradeView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "clients": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clients_known": {
+            "type": "boolean"
+          },
+          "latest": {
+            "type": "string"
+          },
+          "latest_error": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetEpdgNodeVersion"
+            },
+            "type": "array"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "running_job": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "up_to_date": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nodes",
+          "latest",
+          "repo",
+          "clients",
+          "clients_known",
+          "up_to_date"
         ],
         "type": "object"
       },
@@ -8476,6 +8612,80 @@
           }
         },
         "summary": "Make a node of any pair active (switchover), through the packet core",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/upgrade": {
+      "get": {
+        "description": "Each owned node's role and kit commit, the newest commit of main on github.com/Easy5GCore/EasyCore-ePDG (cached for a minute; latest_error says when GitHub cannot be reached), the clients connected to the active node, and the running upgrade job if any.",
+        "operationId": "getEpdgUpgrade",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetEpdgUpgradeView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The ePDG pair's kit versions and the newest commit to upgrade to",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      },
+      "post": {
+        "description": "Needs both nodes owned. Steps: check both nodes and the commit; upgrade the active node (its install builds the image, nothing restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. One pair upgrade runs at a time (409). Audited as epdg.upgrade.",
+        "operationId": "upgradeEpdgPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgUpgradeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgUpgradeStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upgrade the whole ePDG pair in the kit's order, as one job",
         "tags": [
           "cluster"
         ],

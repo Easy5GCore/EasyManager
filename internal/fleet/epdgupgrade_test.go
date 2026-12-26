@@ -1,0 +1,327 @@
+package fleet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Easy5GCore/EasyManager/internal/jobs"
+)
+
+const (
+	oldCommit = "1111111111111111111111111111111111111111"
+	newCommit = "2222222222222222222222222222222222222222"
+)
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) Now() time.Time { return c.t }
+func (c *fakeClock) Sleep(_ context.Context, d time.Duration) error {
+	c.t = c.t.Add(d)
+	return nil
+}
+
+type fakeNode struct {
+	role, commit  string
+	eligible      bool
+	eligibleAfter int // ha reads of the standby before it can take over
+	haReads       int
+	jobPolls      int
+	jobFail       bool
+	jobLost       bool // the job list is gone after the upgrade (the API restarted)
+	pending       bool
+	unhealthy     bool // the HA check fails
+	clients       int
+}
+
+// fakePair is two ePDG nodes' management APIs.
+type fakePair struct {
+	mu         sync.Mutex
+	clk        *fakeClock
+	n          map[string]*fakeNode
+	calls      []string
+	refuseSw   bool
+	breakNew   bool
+	switched   bool
+	reconnects int // clients on the new active node after the switchover
+}
+
+func newPair() *fakePair {
+	return &fakePair{clk: &fakeClock{t: time.Unix(1000, 0)}, reconnects: 40, n: map[string]*fakeNode{
+		"a": {role: "active", commit: oldCommit, eligible: false, clients: 40},
+		"b": {role: "standby", commit: oldCommit, eligibleAfter: 2},
+	}}
+}
+
+func (f *fakePair) EpdgOwnedNodes() []string { return []string{"a", "b"} }
+
+func (f *fakePair) log(s string) { f.calls = append(f.calls, s) }
+
+func notFound() error    { return &EpdgError{Status: 404, Detail: "no such job"} }
+func unavailable() error { return &EpdgError{Status: 503, Detail: "standby"} }
+
+func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, out any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	nd := f.n[letter]
+	put := func(v any) error {
+		b, _ := json.Marshal(v)
+		return json.Unmarshal(b, out)
+	}
+	switch method + " " + path {
+	case "GET /api/v1/status":
+		return put(map[string]any{"role": nd.role, "kit": map[string]any{"commit": nd.commit, "dirty": false}, "units": []map[string]any{{"name": "epdg-main.service", "active": "active"}}})
+	case "GET /api/v1/ha":
+		if nd.role == "standby" {
+			nd.haReads++
+			nd.eligible = nd.haReads > nd.eligibleAfter
+		}
+		return put(map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": nd.eligible, "not_eligible": "Image Missing"}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}})
+	case "GET /api/v1/epdg/health":
+		if nd.role != "active" {
+			return unavailable()
+		}
+		return put(map[string]any{"status": "ok"})
+	case "GET /api/v1/epdg/status":
+		if nd.role != "active" {
+			return unavailable()
+		}
+		c := nd.clients
+		if f.switched {
+			c = f.reconnects
+		}
+		return put(map[string]any{"active_clients": c})
+	case "POST /api/v1/upgrade":
+		f.log(fmt.Sprintf("upgrade %s %v", letter, in))
+		nd.pending = true
+		nd.jobPolls = 0
+		return put(map[string]any{"job_id": "j-" + letter})
+	case "GET /api/v1/jobs/j-" + letter:
+		nd.jobPolls++
+		if nd.jobPolls == 1 {
+			return put(map[string]any{"state": "running"})
+		}
+		if nd.jobFail {
+			return put(map[string]any{"state": "failed", "error": "install.sh failed", "log": []string{"boom"}})
+		}
+		nd.commit, nd.pending = newCommit, false
+		if nd.jobLost {
+			return notFound()
+		}
+		return put(map[string]any{"state": "done"})
+	case "POST /api/v1/ha/switchover":
+		f.log("switchover " + letter)
+		if f.refuseSw {
+			return put(map[string]any{"accepted": false, "reason": "the standby is not caught up"})
+		}
+		o := f.n[map[string]string{"a": "b", "b": "a"}[letter]]
+		nd.role, o.role, f.switched = "standby", "active", true
+		o.unhealthy = f.breakNew
+		return put(map[string]any{"accepted": true})
+	}
+	return fmt.Errorf("fake: unexpected %s %s", method, path)
+}
+
+func (f *fakePair) run(t *testing.T) ([]string, error) {
+	t.Helper()
+	u := NewEpdgUpgrade(f, "main", newCommit)
+	u.Clock = f.clk
+	var details []string
+	for _, st := range u.Steps() {
+		name := st.Name
+		err := st.Do(&jobs.StepContext{Context: context.Background(), Detail: func(s string) { details = append(details, name+": "+s) }})
+		f.log("step " + name)
+		if err != nil {
+			f.log("FAILED " + name)
+			return details, err
+		}
+	}
+	return details, nil
+}
+
+func (f *fakePair) order() string { return strings.Join(f.calls, "\n") }
+
+func idx(calls []string, prefix string) int {
+	for i, c := range calls {
+		if strings.HasPrefix(c, prefix) {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestUpgradeHappyPathOrder(t *testing.T) {
+	f := newPair()
+	details, err := f.run(t)
+	if err != nil {
+		t.Fatalf("upgrade failed: %v\n%s", err, f.order())
+	}
+	up1, sw, up2 := idx(f.calls, "upgrade a"), idx(f.calls, "switchover a"), idx(f.calls, "upgrade b")
+	if up1 < 0 || sw < 0 || up2 < 0 || !(up1 < sw && sw < up2) {
+		t.Fatalf("the order is active upgrade, switchover, other upgrade: %d %d %d\n%s", up1, sw, up2, f.order())
+	}
+	if !strings.Contains(f.calls[up1], "expected_commit") {
+		t.Fatalf("the ref is pinned: %s", f.calls[up1])
+	}
+	if f.n["a"].commit != newCommit || f.n["b"].commit != newCommit || f.n["b"].role != "active" {
+		t.Fatalf("end state: %+v %+v", f.n["a"], f.n["b"])
+	}
+	if !strings.Contains(strings.Join(details, "\n"), "40 of 40 clients") {
+		t.Fatalf("the reconnect is reported: %v", details)
+	}
+	if f.clk.t.Equal(time.Unix(1000, 0)) {
+		t.Fatal("the waits ran on the fake clock")
+	}
+}
+
+func TestUpgradeStartsWithTheStandbyActiveB(t *testing.T) {
+	f := newPair()
+	f.n["a"].role, f.n["b"].role = "standby", "active"
+	f.n["a"].eligibleAfter, f.n["b"].clients = 0, 40
+	if _, err := f.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if idx(f.calls, "upgrade b") > idx(f.calls, "switchover b") || idx(f.calls, "switchover b") > idx(f.calls, "upgrade a") {
+		t.Fatalf("B is active, so B first:\n%s", f.order())
+	}
+}
+
+func TestUpgradeFirstNodeJobFailsLeavesOldActive(t *testing.T) {
+	f := newPair()
+	f.n["a"].jobFail = true
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "install.sh failed") {
+		t.Fatalf("the failure is reported: %v", err)
+	}
+	if idx(f.calls, "switchover") >= 0 || idx(f.calls, "upgrade b") >= 0 {
+		t.Fatalf("nothing else runs after a failed step:\n%s", f.order())
+	}
+	if f.n["a"].role != "active" {
+		t.Fatal("the old active keeps serving")
+	}
+}
+
+func TestUpgradeStandbyNeverGetsTheImage(t *testing.T) {
+	f := newPair()
+	f.n["b"].eligibleAfter = 1 << 30
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "Image Missing") || !strings.Contains(err.Error(), "keeps serving") {
+		t.Fatalf("the wait times out and says why: %v", err)
+	}
+	if idx(f.calls, "switchover") >= 0 || f.n["a"].role != "active" {
+		t.Fatalf("no switchover without the image:\n%s", f.order())
+	}
+}
+
+func TestUpgradeSwitchoverRefused(t *testing.T) {
+	f := newPair()
+	f.refuseSw = true
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "not caught up") {
+		t.Fatalf("the refusal is reported: %v", err)
+	}
+	if idx(f.calls, "upgrade b") >= 0 || f.n["a"].role != "active" {
+		t.Fatal("the old active serves and the other node is not touched")
+	}
+}
+
+func TestUpgradeNewActiveUnhealthyStopsBeforeTheSecondNode(t *testing.T) {
+	f := newPair()
+	f.n["b"].unhealthy = true
+	f.n["b"].eligibleAfter = 0
+	// the check fails on B from the start: the pair is refused before anything changes
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "node B") {
+		t.Fatalf("a failing node stops the upgrade: %v", err)
+	}
+	if idx(f.calls, "switchover") >= 0 {
+		t.Fatalf("no switchover onto an unhealthy node:\n%s", f.order())
+	}
+}
+
+func TestUpgradeClientsDoNotReconnect(t *testing.T) {
+	f := newPair()
+	f.reconnects = 3
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "3 of 40 clients are back") {
+		t.Fatalf("the reconnect check fails: %v", err)
+	}
+	if idx(f.calls, "upgrade b") >= 0 {
+		t.Fatal("the second node waits until the clients are back")
+	}
+	if f.n["b"].role != "active" {
+		t.Fatal("the new active keeps serving")
+	}
+}
+
+func TestUpgradeJobListLostAfterAPIRestart(t *testing.T) {
+	f := newPair()
+	f.n["a"].jobLost = true
+	if _, err := f.run(t); err != nil {
+		t.Fatalf("a restarted node API that runs the new commit is a success: %v", err)
+	}
+}
+
+func TestUpgradeRefusesTwoActives(t *testing.T) {
+	f := newPair()
+	f.n["b"].role = "active"
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "one active and one standby") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestUpgradeNeedsAPinnedCommit(t *testing.T) {
+	f := newPair()
+	u := NewEpdgUpgrade(f, "main", "main")
+	u.Clock = f.clk
+	err := u.preflight(context.Background(), func(string) {})
+	if err == nil {
+		t.Fatal("an unpinned ref is refused")
+	}
+}
+
+func TestLatestKitCommit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept") != "application/vnd.github.sha" {
+			http.Error(w, "x", 400)
+			return
+		}
+		_, _ = w.Write([]byte(newCommit + "\n"))
+	}))
+	defer srv.Close()
+	old := EpdgLatestURL
+	EpdgLatestURL = srv.URL
+	defer func() { EpdgLatestURL = old }()
+	var c latestCache
+	got, err := c.get(context.Background(), time.Unix(0, 0))
+	if err != nil || got != newCommit {
+		t.Fatalf("got %q %v", got, err)
+	}
+	srv.Close()
+	if got, err = c.get(context.Background(), time.Unix(10, 0)); err != nil || got != newCommit {
+		t.Fatalf("the answer is cached for a minute: %q %v", got, err)
+	}
+	if _, err = c.get(context.Background(), time.Unix(100, 0)); err == nil || errors.Is(err, nil) {
+		t.Fatal("after the cache the failure shows")
+	}
+}
+
+func TestUpgradeNewActiveBreaksAfterSwitchover(t *testing.T) {
+	f := newPair()
+	f.breakNew = true
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "node B: the HA check fails") || !strings.Contains(err.Error(), "the upgrade stops here") {
+		t.Fatalf("got %v", err)
+	}
+	if idx(f.calls, "upgrade b") >= 0 {
+		t.Fatal("the second node is not touched after a bad switchover")
+	}
+}

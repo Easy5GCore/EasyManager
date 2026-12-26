@@ -734,6 +734,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/epdg/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ePDG pair's kit versions and the newest commit to upgrade to
+         * @description Each owned node's role and kit commit, the newest commit of main on github.com/Easy5GCore/EasyCore-ePDG (cached for a minute; latest_error says when GitHub cannot be reached), the clients connected to the active node, and the running upgrade job if any.
+         */
+        get: operations["getEpdgUpgrade"];
+        put?: never;
+        /**
+         * Upgrade the whole ePDG pair in the kit's order, as one job
+         * @description Needs both nodes owned. Steps: check both nodes and the commit; upgrade the active node (its install builds the image, nothing restarts); wait for the standby to receive the files and the image; check the pair; Make Active on the standby; check the new active node; wait for the clients to reconnect; upgrade the other node; final checks. The first failed step stops the job and says why; before the switchover the old active node keeps serving, and the second node is never touched while the new active node is unhealthy. The switchover drops the Wi-Fi Calling tunnels, which reconnect: confirm must be true. One pair upgrade runs at a time (409). Audited as epdg.upgrade.
+         */
+        post: operations["upgradeEpdgPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/endpoint": {
         parameters: {
             query?: never;
@@ -2336,6 +2360,33 @@ export interface components {
             readonly $schema?: string;
             password: string;
         };
+        EpdgUpgradeBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgUpgradeBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the switchover drops the Wi-Fi Calling tunnels, which reconnect */
+            confirm: boolean;
+            /** @description The full commit the ref must resolve to; each node refuses when it resolves elsewhere. The version view's latest is the newest commit of main */
+            expected_commit: string;
+            /** @description The tag, branch or commit of github.com/Easy5GCore/EasyCore-ePDG the nodes fetch (the nodes fetch only from that repository) */
+            ref: string;
+        };
+        EpdgUpgradeStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgUpgradeStarted.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job to follow: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -2565,6 +2616,31 @@ export interface components {
              * @enum {string}
              */
             node: "a" | "b";
+        };
+        FleetEpdgNodeVersion: {
+            commit?: string;
+            dirty?: boolean;
+            error?: string;
+            node: string;
+            role?: string;
+        };
+        FleetEpdgUpgradeView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetEpdgUpgradeView.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            clients: number;
+            clients_known: boolean;
+            latest: string;
+            latest_error?: string;
+            nodes: components["schemas"]["FleetEpdgNodeVersion"][];
+            repo: string;
+            /** Format: int64 */
+            running_job?: number;
+            up_to_date: boolean;
         };
         FleetLive: {
             /** @description Why the last read failed */
@@ -5687,6 +5763,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SwitchoverResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEpdgUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetEpdgUpgradeView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    upgradeEpdgPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgUpgradeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgUpgradeStarted"];
                 };
             };
             /** @description Error */

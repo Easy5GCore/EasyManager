@@ -40,6 +40,8 @@ func TestClusterOperations(t *testing.T) {
 		{"/cluster/switchover", "post", "switchoverCluster", "cluster.control"},
 		{"/cluster/core-node", "post", "confirmCoreNode", "cluster.write"},
 		{"/cluster/alerts", "get", "listClusterAlerts", "cluster.read"},
+		{"/epdg/upgrade", "get", "getEpdgUpgrade", "cluster.read"},
+		{"/epdg/upgrade", "post", "upgradeEpdgPair", "cluster.control"},
 	} {
 		op, ok := spec.Paths[want.path][want.method]
 		if !ok || op.OperationID != want.id {

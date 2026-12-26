@@ -1,0 +1,669 @@
+package fleet
+
+// The ePDG pair upgrade as one EasyManager job. The order is the kit's own (EasyCore-ePDG deploy/README.md, Upgrade):
+//
+//  1. the ACTIVE node is upgraded first: install.sh builds the new image and writes the files, nothing restarts;
+//  2. the standby receives the files and the image by sync (it shows Image Missing and cannot take over until then);
+//  3. Make Active moves service to the standby, which starts on the new image;
+//  4. the old active node (now the standby) is upgraded last, and the pair is checked again.
+//
+// The kit needs no maintenance mode for this order, so none is set. Every step is checked; the first failure stops
+// the job and says why. Nothing here stops a container: before the switchover the old active keeps serving, and
+// after it the new active is verified before the second node is touched, so both nodes are never down.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Easy5GCore/EasyManager/internal/jobs"
+)
+
+// EpdgKitRepo is the only repository an ePDG node fetches its kit from.
+const EpdgKitRepo = "github.com/Easy5GCore/EasyCore-ePDG"
+
+var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// ErrUpgradeRunning: one pair upgrade runs at a time.
+var ErrUpgradeRunning = errors.New("an ePDG pair upgrade is running already: wait for it to finish")
+
+// Clock is the time the orchestration waits with (a fake in tests).
+type Clock interface {
+	Now() time.Time
+	Sleep(ctx context.Context, d time.Duration) error
+}
+
+type realClock struct{}
+
+func (realClock) Now() time.Time { return time.Now() }
+func (realClock) Sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// EpdgUpgrade is one pair upgrade. API is the nodes' management API (the Service; a fake in tests).
+type EpdgUpgrade struct {
+	API   EpdgCaller
+	Clock Clock
+	// Ref and Commit: the ref the nodes fetch and the full commit it must resolve to.
+	Ref, Commit string
+
+	Poll             time.Duration // how often a wait looks again
+	JobTimeout       time.Duration // a node's upgrade job
+	RestartSettle    time.Duration // the node API restarts itself a few seconds after its upgrade job
+	SyncTimeout      time.Duration // the standby receives files and image
+	SwitchTimeout    time.Duration // the standby becomes active
+	ReconnectTimeout time.Duration // the clients come back to the new active node
+	CheckTimeout     time.Duration // a health check settles
+
+	first, second string // the node upgraded first (the active one), and the other
+	clients       int    // the connected clients before the switchover
+}
+
+// NewEpdgUpgrade has the production timings.
+func NewEpdgUpgrade(api EpdgCaller, ref, commit string) *EpdgUpgrade {
+	return &EpdgUpgrade{API: api, Clock: realClock{}, Ref: ref, Commit: commit,
+		Poll: 3 * time.Second, JobTimeout: 30 * time.Minute, RestartSettle: 10 * time.Second, SyncTimeout: 15 * time.Minute,
+		SwitchTimeout: 3 * time.Minute, ReconnectTimeout: 5 * time.Minute, CheckTimeout: 2 * time.Minute}
+}
+
+// Steps are the job's steps, in the kit's order.
+func (u *EpdgUpgrade) Steps() []jobs.Step {
+	st := func(name string, f func(context.Context, func(string)) error) jobs.Step {
+		return jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error { return f(sc, sc.Detail) }}
+	}
+	return []jobs.Step{
+		st("Check both nodes and the target commit", u.preflight),
+		st("Upgrade the active node first", func(ctx context.Context, d func(string)) error { return u.upgradeNode(ctx, d, u.first) }),
+		st("Check the upgraded node", func(ctx context.Context, d func(string)) error { return u.verifyNode(ctx, d, u.first) }),
+		st("Wait for the standby to receive the files and the image", u.waitSync),
+		st("Check the pair before the switchover", u.checkBefore),
+		st("Make Active: the standby takes over", u.switchover),
+		st("Check the new active node", u.checkAfter),
+		st("Wait for the clients to reconnect", u.waitClients),
+		st("Upgrade the other node", func(ctx context.Context, d func(string)) error { return u.upgradeNode(ctx, d, u.second) }),
+		st("Final checks on both nodes", u.finalChecks),
+	}
+}
+
+// ---- node reads
+
+type epdgNodeStatus struct {
+	Role string `json:"role"`
+	Kit  struct {
+		Commit string `json:"commit"`
+		Dirty  bool   `json:"dirty"`
+	} `json:"kit"`
+	Units []struct {
+		Name   string `json:"name"`
+		Active string `json:"active"`
+	} `json:"units"`
+}
+
+type epdgNodeHA struct {
+	Paired bool `json:"paired"`
+	Status struct {
+		Role        string `json:"role"`
+		Maintenance bool   `json:"maintenance"`
+		Eligible    bool   `json:"eligible"`
+		NotEligible string `json:"not_eligible"`
+	} `json:"status"`
+	Check struct {
+		OK     bool   `json:"ok"`
+		Output string `json:"output"`
+	} `json:"check"`
+}
+
+func (u *EpdgUpgrade) get(ctx context.Context, node, path string, out any) error {
+	return u.API.EpdgCall(ctx, node, http.MethodGet, path, nil, out)
+}
+
+func (u *EpdgUpgrade) status(ctx context.Context, node string) (*epdgNodeStatus, error) {
+	var s epdgNodeStatus
+	if err := u.get(ctx, node, "/api/v1/status", &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (u *EpdgUpgrade) ha(ctx context.Context, node string) (*epdgNodeHA, error) {
+	var h epdgNodeHA
+	if err := u.get(ctx, node, "/api/v1/ha", &h); err != nil {
+		return nil, err
+	}
+	return &h, nil
+}
+
+// adminHealth reads the ePDG's admin API through the node: its health and the connected clients. Only the active
+// node serves it; a standby answers 503.
+func (u *EpdgUpgrade) adminHealth(ctx context.Context, node string) (clients int, err error) {
+	var h struct {
+		Status string `json:"status"`
+	}
+	if err := u.get(ctx, node, "/api/v1/epdg/health", &h); err != nil {
+		return 0, fmt.Errorf("the admin API health of node %s: %w", up(node), err)
+	}
+	if h.Status != "" && h.Status != "ok" && h.Status != "healthy" {
+		return 0, fmt.Errorf("the admin API of node %s reports %q", up(node), h.Status)
+	}
+	var st struct {
+		ActiveClients int `json:"active_clients"`
+	}
+	if err := u.get(ctx, node, "/api/v1/epdg/status", &st); err != nil {
+		return 0, fmt.Errorf("the admin API status of node %s: %w", up(node), err)
+	}
+	return st.ActiveClients, nil
+}
+
+func up(n string) string { return strings.ToUpper(n) }
+
+func other(n string) string {
+	if n == "a" {
+		return "b"
+	}
+	return "a"
+}
+
+// until calls f every Poll until it returns nil or the timeout passes; the last error is the reason.
+func (u *EpdgUpgrade) until(ctx context.Context, timeout time.Duration, f func() error) error {
+	deadline := u.Clock.Now().Add(timeout)
+	for {
+		err := f()
+		if err == nil {
+			return nil
+		}
+		var stop *stopError
+		if errors.As(err, &stop) {
+			return err
+		}
+		if !u.Clock.Now().Before(deadline) {
+			return fmt.Errorf("gave up after %s: %w", timeout, err)
+		}
+		if serr := u.Clock.Sleep(ctx, u.Poll); serr != nil {
+			return serr
+		}
+	}
+}
+
+// pairHealthy is the check both before and after a step: the HA controller of the node answers, its check passes,
+// no unit failed.
+func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA, error) {
+	st, err := u.status(ctx, node)
+	if err != nil {
+		return nil, fmt.Errorf("node %s: %w", up(node), err)
+	}
+	for _, un := range st.Units {
+		if un.Active == "failed" {
+			return nil, fmt.Errorf("node %s: unit %s has failed", up(node), un.Name)
+		}
+	}
+	h, err := u.ha(ctx, node)
+	if err != nil {
+		return nil, fmt.Errorf("node %s: %w", up(node), err)
+	}
+	if !h.Paired {
+		return nil, fmt.Errorf("node %s: the HA controller does not answer", up(node))
+	}
+	if !h.Check.OK {
+		return nil, fmt.Errorf("node %s: the HA check fails: %s", up(node), strings.TrimSpace(h.Check.Output))
+	}
+	return h, nil
+}
+
+// ---- steps
+
+func (u *EpdgUpgrade) preflight(ctx context.Context, detail func(string)) error {
+	if u.Ref == "" || !fullCommit.MatchString(u.Commit) {
+		return errors.New("the upgrade needs a ref and the full 40-character commit it must resolve to")
+	}
+	roles := map[string]string{}
+	for _, n := range []string{"a", "b"} {
+		st, err := u.status(ctx, n)
+		if err != nil {
+			return fmt.Errorf("node %s cannot be read, so the pair is not upgraded: %w", up(n), err)
+		}
+		if st.Kit.Dirty {
+			return fmt.Errorf("the kit checkout of node %s has local changes: the node refuses to move it", up(n))
+		}
+		h, err := u.nodeHealthy(ctx, n)
+		if err != nil {
+			return err
+		}
+		if h.Status.Maintenance {
+			return fmt.Errorf("node %s is in maintenance: end it first", up(n))
+		}
+		roles[n] = st.Role
+		if st.Kit.Commit == u.Commit {
+			detail(fmt.Sprintf("Node %s is at the target commit already", up(n)))
+		}
+	}
+	switch {
+	case roles["a"] == "active" && roles["b"] == "standby":
+		u.first, u.second = "a", "b"
+	case roles["b"] == "active" && roles["a"] == "standby":
+		u.first, u.second = "b", "a"
+	default:
+		return fmt.Errorf("the pair must have one active and one standby node (A is %q, B is %q)", roles["a"], roles["b"])
+	}
+	n, err := u.adminHealth(ctx, u.first)
+	if err != nil {
+		return err
+	}
+	u.clients = n
+	detail(fmt.Sprintf("Active: Node %s, Standby: Node %s, Target: %s, Connected Clients: %d", up(u.first), up(u.second), u.Commit[:12], n))
+	return nil
+}
+
+// runJob posts the upgrade to the node and follows its job.
+func (u *EpdgUpgrade) upgradeNode(ctx context.Context, detail func(string), node string) error {
+	if node == "" {
+		return errors.New("the first step did not choose the nodes")
+	}
+	cur, err := u.status(ctx, node)
+	if err != nil {
+		return fmt.Errorf("node %s: %w", up(node), err)
+	}
+	if cur.Kit.Commit == u.Commit {
+		detail(fmt.Sprintf("Node %s is at %s already", up(node), u.Commit[:12]))
+		return nil
+	}
+	var r struct {
+		JobID string `json:"job_id"`
+	}
+	if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/upgrade", map[string]any{"ref": u.Ref, "expected_commit": u.Commit}, &r); err != nil {
+		return fmt.Errorf("node %s refused the upgrade: %w", up(node), err)
+	}
+	detail(fmt.Sprintf("Node %s: job %s started", up(node), r.JobID))
+	err = u.until(ctx, u.JobTimeout, func() error {
+		var j struct {
+			State string   `json:"state"`
+			Error string   `json:"error"`
+			Log   []string `json:"log"`
+		}
+		if err := u.get(ctx, node, "/api/v1/jobs/"+r.JobID, &j); err != nil {
+			var ee *EpdgError
+			if errors.As(err, &ee) && ee.Status == http.StatusNotFound {
+				// the node API restarted: the job list is in memory; the kit's commit tells whether it finished
+				return &stopError{errJobLost}
+			}
+			return err
+		}
+		switch j.State {
+		case "done":
+			return nil
+		case "failed":
+			return &stopError{fmt.Errorf("node %s: the upgrade job failed: %s", up(node), strings.TrimSpace(j.Error+" "+lastLines(j.Log, 3)))}
+		}
+		return errors.New("the upgrade job is " + j.State)
+	})
+	var stop *stopError
+	switch {
+	case errors.As(err, &stop) && errors.Is(stop.err, errJobLost):
+		// fall through to the commit check below
+	case errors.As(err, &stop):
+		return stop.err
+	case err != nil:
+		return fmt.Errorf("node %s: %w", up(node), err)
+	}
+	// the node API reinstalls itself a few seconds after the job
+	if serr := u.Clock.Sleep(ctx, u.RestartSettle); serr != nil {
+		return serr
+	}
+	return u.until(ctx, u.CheckTimeout, func() error {
+		st, err := u.status(ctx, node)
+		if err != nil {
+			return fmt.Errorf("node %s does not answer yet: %w", up(node), err)
+		}
+		if st.Kit.Commit != u.Commit {
+			return fmt.Errorf("node %s is at %s, not %s", up(node), short(st.Kit.Commit), u.Commit[:12])
+		}
+		return nil
+	})
+}
+
+var errJobLost = errors.New("the node's job list was reset by its restart")
+
+// stopError ends a wait at once: retrying cannot help.
+type stopError struct{ err error }
+
+func (e *stopError) Error() string { return e.err.Error() }
+
+func short(c string) string {
+	if len(c) > 12 {
+		return c[:12]
+	}
+	if c == "" {
+		return "no commit"
+	}
+	return c
+}
+
+func lastLines(l []string, n int) string {
+	if len(l) > n {
+		l = l[len(l)-n:]
+	}
+	return strings.Join(l, " | ")
+}
+
+func (u *EpdgUpgrade) verifyNode(ctx context.Context, detail func(string), node string) error {
+	var h *epdgNodeHA
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		var err error
+		h, err = u.nodeHealthy(ctx, node)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if h.Status.Role != "active" {
+		return fmt.Errorf("node %s lost the active role during its upgrade (now %q)", up(node), h.Status.Role)
+	}
+	detail(fmt.Sprintf("Node %s: kit %s, HA check passes, role active", up(node), u.Commit[:12]))
+	return nil
+}
+
+func (u *EpdgUpgrade) waitSync(ctx context.Context, detail func(string)) error {
+	err := u.until(ctx, u.SyncTimeout, func() error {
+		h, err := u.ha(ctx, u.second)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(u.second), err)
+		}
+		if !h.Status.Eligible {
+			why := h.Status.NotEligible
+			if why == "" {
+				why = "not eligible to take over"
+			}
+			return fmt.Errorf("node %s cannot take over yet: %s", up(u.second), why)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w (the old active node keeps serving)", err)
+	}
+	detail(fmt.Sprintf("Node %s has the files and the image and can take over", up(u.second)))
+	return nil
+}
+
+func (u *EpdgUpgrade) checkBefore(ctx context.Context, detail func(string)) error {
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		for _, n := range []string{u.first, u.second} {
+			if _, err := u.nodeHealthy(ctx, n); err != nil {
+				return err
+			}
+		}
+		n, err := u.adminHealth(ctx, u.first)
+		if err != nil {
+			return err
+		}
+		u.clients = n
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w (nothing was switched; the old active node keeps serving)", err)
+	}
+	detail(fmt.Sprintf("Both nodes pass the HA check and the admin API answers. Connected Clients: %d. The switchover drops their Wi-Fi Calling tunnels, which reconnect", u.clients))
+	return nil
+}
+
+func (u *EpdgUpgrade) switchover(ctx context.Context, detail func(string)) error {
+	var r struct {
+		Accepted bool   `json:"accepted"`
+		Reason   string `json:"reason"`
+	}
+	if err := u.API.EpdgCall(ctx, u.first, http.MethodPost, "/api/v1/ha/switchover", map[string]any{}, &r); err != nil {
+		return fmt.Errorf("node %s refused to hand over, so it keeps serving: %w", up(u.first), err)
+	}
+	if !r.Accepted {
+		return fmt.Errorf("node %s refused to hand over, so it keeps serving: %s", up(u.first), r.Reason)
+	}
+	err := u.until(ctx, u.SwitchTimeout, func() error {
+		st, err := u.status(ctx, u.second)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(u.second), err)
+		}
+		if st.Role != "active" {
+			return fmt.Errorf("node %s is still %q", up(u.second), st.Role)
+		}
+		return nil
+	})
+	if err != nil {
+		role := "unreachable"
+		if st, serr := u.status(ctx, u.first); serr == nil {
+			role = st.Role
+		}
+		return fmt.Errorf("%w (node %s is now %s: check the pair on the ePDG Overview before doing anything else)", err, up(u.first), role)
+	}
+	detail(fmt.Sprintf("Node %s is active on the new image", up(u.second)))
+	return nil
+}
+
+func (u *EpdgUpgrade) checkAfter(ctx context.Context, detail func(string)) error {
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		if _, err := u.nodeHealthy(ctx, u.second); err != nil {
+			return err
+		}
+		_, err := u.adminHealth(ctx, u.second)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("%w (node %s is the active node now and node %s is the standby on the new kit: the upgrade stops here)", err, up(u.second), up(u.first))
+	}
+	detail(fmt.Sprintf("Node %s: HA check passes, units run, the admin API answers", up(u.second)))
+	return nil
+}
+
+func (u *EpdgUpgrade) waitClients(ctx context.Context, detail func(string)) error {
+	if u.clients == 0 {
+		detail("No clients were connected before the switchover")
+		return nil
+	}
+	want := u.clients
+	var got int
+	err := u.until(ctx, u.ReconnectTimeout, func() error {
+		n, err := u.adminHealth(ctx, u.second)
+		if err != nil {
+			return err
+		}
+		got = n
+		// the phones come back on their own schedule; most of them is enough to go on
+		if n*10 < want*9 {
+			return fmt.Errorf("%d of %d clients are back", n, want)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w (node %s serves; node %s is not upgraded yet)", err, up(u.second), up(u.first))
+	}
+	detail(fmt.Sprintf("%d of %d clients are connected again", got, want))
+	return nil
+}
+
+func (u *EpdgUpgrade) finalChecks(ctx context.Context, detail func(string)) error {
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		for _, n := range []string{u.first, u.second} {
+			st, err := u.status(ctx, n)
+			if err != nil {
+				return fmt.Errorf("node %s: %w", up(n), err)
+			}
+			if st.Kit.Commit != u.Commit {
+				return fmt.Errorf("node %s is at %s, not %s", up(n), short(st.Kit.Commit), u.Commit[:12])
+			}
+			if _, err := u.nodeHealthy(ctx, n); err != nil {
+				return err
+			}
+		}
+		h, err := u.ha(ctx, u.first)
+		if err != nil {
+			return err
+		}
+		if h.Status.Role != "standby" || !h.Status.Eligible {
+			return fmt.Errorf("node %s is %q, eligible %v: it should be a standby that can take over", up(u.first), h.Status.Role, h.Status.Eligible)
+		}
+		_, err = u.adminHealth(ctx, u.second)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	detail(fmt.Sprintf("Both nodes run %s, node %s is active, node %s is a standby that can take over", u.Commit[:12], up(u.second), up(u.first)))
+	return nil
+}
+
+// ---- the service: start, version view
+
+// EpdgNodeVersion is one node in the version view.
+type EpdgNodeVersion struct {
+	Node   string `json:"node"`
+	Role   string `json:"role,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	Dirty  bool   `json:"dirty,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// EpdgUpgradeView is what the Upgrade page shows before it asks.
+type EpdgUpgradeView struct {
+	Nodes        []EpdgNodeVersion `json:"nodes"`
+	Latest       string            `json:"latest"`
+	LatestError  string            `json:"latest_error,omitempty"`
+	Repo         string            `json:"repo"`
+	Clients      int               `json:"clients"`
+	ClientsKnown bool              `json:"clients_known"`
+	UpToDate     bool              `json:"up_to_date"`
+	RunningJob   uint64            `json:"running_job,omitempty"`
+}
+
+// EpdgLatestURL is where the newest commit of the kit's main branch is read (a test replaces it).
+var EpdgLatestURL = "https://api.github.com/repos/Easy5GCore/EasyCore-ePDG/commits/main"
+
+type latestCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	sha  string
+	hc   *http.Client
+	fail string
+}
+
+func (c *latestCache) get(ctx context.Context, now time.Time) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sha != "" && now.Sub(c.at) < 60*time.Second {
+		return c.sha, nil
+	}
+	hc := c.hc
+	if hc == nil {
+		hc = &http.Client{Timeout: 10 * time.Second}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, EpdgLatestURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github.sha")
+	req.Header.Set("User-Agent", "easymanager")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return c.sha, fmt.Errorf("github.com could not be reached: %w", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	sha := strings.TrimSpace(string(b))
+	if resp.StatusCode != http.StatusOK || !fullCommit.MatchString(sha) {
+		return c.sha, fmt.Errorf("github.com answered %d for the kit's main branch", resp.StatusCode)
+	}
+	c.sha, c.at = sha, now
+	return sha, nil
+}
+
+// EpdgUpgradeView reads both nodes' kit commits, the newest commit of the kit's main branch and the connected clients.
+func (s *Service) EpdgUpgradeView(ctx context.Context) *EpdgUpgradeView {
+	v := &EpdgUpgradeView{Repo: EpdgKitRepo, Nodes: []EpdgNodeVersion{}}
+	u := &EpdgUpgrade{API: s}
+	for _, n := range s.EpdgOwnedNodes() {
+		nv := EpdgNodeVersion{Node: n}
+		if st, err := u.status(ctx, n); err != nil {
+			nv.Error = err.Error()
+		} else {
+			nv.Role, nv.Commit, nv.Dirty = st.Role, st.Kit.Commit, st.Kit.Dirty
+			if st.Role == "active" && !v.ClientsKnown {
+				if c, err := u.adminHealth(ctx, n); err == nil {
+					v.Clients, v.ClientsKnown = c, true
+				}
+			}
+		}
+		v.Nodes = append(v.Nodes, nv)
+	}
+	latest, err := s.latest.get(ctx, s.o.Now())
+	v.Latest = latest
+	if err != nil {
+		v.LatestError = err.Error()
+	}
+	v.UpToDate = latest != "" && len(v.Nodes) > 0
+	for _, n := range v.Nodes {
+		v.UpToDate = v.UpToDate && n.Commit == latest
+	}
+	v.RunningJob = s.upgradeRunning(ctx)
+	return v
+}
+
+// EpdgUpgradeRequest asks for the pair upgrade.
+type EpdgUpgradeRequest struct {
+	Ref    string
+	Commit string
+	By     uint64
+}
+
+// upgradeRunning is the id of the pair upgrade job that has not ended (0: none).
+func (s *Service) upgradeRunning(ctx context.Context) uint64 {
+	s.upgradeMu.Lock()
+	id := s.upgradeJob
+	s.upgradeMu.Unlock()
+	if id == 0 || s.o.Jobs == nil {
+		return 0
+	}
+	if j, err := s.o.Jobs.Get(ctx, id); err == nil && j.FinishedAt == nil {
+		return id
+	}
+	return 0
+}
+
+// StartEpdgUpgrade starts the pair upgrade job and returns its id. Both nodes must be owned.
+func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (uint64, error) {
+	if !fullCommit.MatchString(in.Commit) {
+		return 0, &InputError{"commit is the full 40-character commit the ref must resolve to"}
+	}
+	if in.Ref == "" {
+		in.Ref = in.Commit
+	}
+	if len(s.EpdgOwnedNodes()) != 2 {
+		return 0, &InputError{"EasyManager must own both ePDG nodes to upgrade the pair: claim the other node on Adopt and Own, or upgrade the single node on its own"}
+	}
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	if s.upgradeRunning(ctx) != 0 {
+		return 0, ErrUpgradeRunning
+	}
+	u := NewEpdgUpgrade(s, in.Ref, in.Commit)
+	id, err := s.o.Jobs.Start(ctx, jobs.Spec{
+		Kind: "epdg.upgrade", Title: "Upgrade the ePDG pair to " + short(in.Commit), CreatedBy: in.By, Trigger: "ePDG Upgrade page",
+		Input: map[string]any{"ref": in.Ref, "commit": in.Commit}, Steps: u.Steps(),
+		Result: func(*jobs.StepContext) any { return map[string]any{"commit": in.Commit} },
+	})
+	if err != nil {
+		return 0, err
+	}
+	s.upgradeMu.Lock()
+	s.upgradeJob = id
+	s.upgradeMu.Unlock()
+	return id, nil
+}

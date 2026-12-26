@@ -103,6 +103,11 @@ type Service struct {
 	svcSum [32]byte
 	// svcChanged: the last forced read differed from the one before.
 	svcChanged bool
+	// the ePDG pair upgrade: startMu serialises starts, upgradeJob is the last one started
+	startMu    sync.Mutex
+	upgradeMu  sync.Mutex
+	upgradeJob uint64
+	latest     latestCache
 	// clusterSum is the hash of what the cluster pages show, as last published.
 	clusterSum [32]byte
 }
