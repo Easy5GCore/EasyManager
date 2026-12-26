@@ -12,6 +12,7 @@ package netcfg
 
 import (
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
@@ -25,6 +26,8 @@ const (
 	FRRDaemons    = "/etc/frr/daemons"
 	svc0Netdev    = NetworkdDir + "/10-svc0.netdev"
 	svc0Network   = NetworkdDir + "/10-svc0.network"
+	loop0Netdev   = NetworkdDir + "/10-loop0.netdev"
+	loop0Network  = NetworkdDir + "/10-loop0.network"
 	Svc0Interface = "svc0"
 )
 
@@ -47,7 +50,14 @@ func TransitMTU(iface string) string {
 
 // Render returns the files an L3 network needs, in a stable order. Management-
 // only renders none. The settings must be valid (appconfig.Network.Validate).
-func Render(n appconfig.Network, hostname string) []File {
+func Render(n appconfig.Network, hostname string) []File { return RenderHA(n, hostname, nil) }
+
+// RenderHA is Render for a node of an HA pair (ha nil: Render). The node's
+// identity (node.yaml) is the authority for its own addresses: the transit
+// address, the node loopback on loop0 and the pair link ha0 (WireGuard). The
+// service /32 floats: it is NOT in the persistent svc0 file, the active node
+// adds it under /run while it is active, and its OSPF cost is the role's.
+func RenderHA(n appconfig.Network, hostname string, ha *HA) []File {
 	n = n.Normalized()
 	if n.Mode != appconfig.NetworkL3 {
 		return nil
@@ -56,6 +66,12 @@ func Render(n appconfig.Network, hostname string) []File {
 	transitNet := tp.Masked().String()
 	svc := n.ServiceIP()
 	tip := n.TransitIP()
+	loop := n.LoopbackIP()
+	if ha != nil {
+		tip = ha.Node.Transit.String()
+		tp = netip.PrefixFrom(ha.Node.Transit, tp.Bits())
+		loop = ha.Node.Loopback.String()
+	}
 	area := n.OSPF.Area
 	t := n.Transit.Interface
 
@@ -64,9 +80,25 @@ func Render(n appconfig.Network, hostname string) []File {
 		"# FRR (OSPF) installs routes and rules of its own: networkd never flushes them.\n" +
 		"[Network]\nManageForeignRoutes=no\nManageForeignRoutingPolicyRules=no\n"})
 	files = append(files, File{Path: svc0Netdev, Mode: 0o644, Content: "[NetDev]\nName=svc0\nKind=dummy\n"})
-	files = append(files, File{Path: svc0Network, Mode: 0o644, Content: fmt.Sprintf(""+
-		"# EasyManager's service /32, announced into OSPF area %s\n"+
-		"[Match]\nName=svc0\n\n[Network]\nConfigureWithoutCarrier=yes\nAddress=%s/32\n", area, svc)})
+	if ha != nil {
+		files = append(files, File{Path: svc0Network, Mode: 0o644, Content: fmt.Sprintf(""+
+			"# EasyManager's service /32 floats (%s/32): the active node adds it under /run while it is active,\n"+
+			"# announced into OSPF area %s. It is never in a persistent file of an HA node.\n"+
+			"[Match]\nName=svc0\n\n[Network]\nConfigureWithoutCarrier=yes\n", svc, area)})
+	} else {
+		files = append(files, File{Path: svc0Network, Mode: 0o644, Content: fmt.Sprintf(""+
+			"# EasyManager's service /32, announced into OSPF area %s\n"+
+			"[Match]\nName=svc0\n\n[Network]\nConfigureWithoutCarrier=yes\nAddress=%s/32\n", area, svc)})
+	}
+	if loop != "" {
+		files = append(files, File{Path: loop0Netdev, Mode: 0o644, Content: "[NetDev]\nName=loop0\nKind=dummy\n"})
+		files = append(files, File{Path: loop0Network, Mode: 0o644, Content: fmt.Sprintf(""+
+			"# This node's own /32, announced into OSPF area %s (always, by each node)\n"+
+			"[Match]\nName=loop0\n\n[Network]\nConfigureWithoutCarrier=yes\nAddress=%s/32\n", area, loop)})
+	}
+	if ha != nil {
+		files = append(files, ha.LinkFiles()...)
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Transit: the OSPF link (%s)\n", t)
@@ -78,6 +110,9 @@ func Render(n appconfig.Network, hostname string) []File {
 	}
 	fmt.Fprintf(&b, "\n[RoutingPolicyRule]\nTo=%s\nTable=main\nPriority=91\n", transitNet)
 	fmt.Fprintf(&b, "\n[RoutingPolicyRule]\nFrom=%s/32\nTable=200\nPriority=100\n", svc)
+	if loop != "" {
+		fmt.Fprintf(&b, "\n[RoutingPolicyRule]\nFrom=%s/32\nTable=200\nPriority=101\n", loop)
+	}
 	files = append(files, File{Path: TransitNetwork(t), Mode: 0o644, Content: b.String()})
 	if n.Transit.MTU != 0 {
 		files = append(files, File{Path: TransitMTU(t), Mode: 0o644, Content: fmt.Sprintf(""+
@@ -86,7 +121,11 @@ func Render(n appconfig.Network, hostname string) []File {
 
 	b.Reset()
 	fmt.Fprintf(&b, "! EasyManager, %s. OSPF area %s on transit (%s), no auth, default timers, broadcast.\n", hostname, area, t)
-	b.WriteString("! Announced: only the service /32. Never management.\n")
+	if loop != "" {
+		b.WriteString("! Announced: the service /32 and this node's loopback. Never management.\n")
+	} else {
+		b.WriteString("! Announced: only the service /32. Never management.\n")
+	}
 	b.WriteString("frr defaults traditional\n")
 	fmt.Fprintf(&b, "hostname %s\n", hostname)
 	b.WriteString("log syslog informational\nservice integrated-vtysh-config\n!\n")
@@ -96,10 +135,22 @@ func Render(n appconfig.Network, hostname string) []File {
 		fmt.Fprintf(&b, "ip prefix-list SVC-NETS seq %d permit %s ge 32\n", 5*(i+1), p)
 	}
 	b.WriteString("!\n")
-	fmt.Fprintf(&b, "route-map OSPF-IMPORT permit 20\n match ip address prefix-list SVC-NETS\n set src %s\nexit\n", svc)
+	src := svc
+	if loop != "" {
+		// A source address that is always on this host (the service /32 floats).
+		src = loop
+	}
+	fmt.Fprintf(&b, "route-map OSPF-IMPORT permit 20\n match ip address prefix-list SVC-NETS\n set src %s\nexit\n", src)
 	b.WriteString("route-map OSPF-IMPORT deny 30\nexit\n!\nip protocol ospf route-map OSPF-IMPORT\n")
 	fmt.Fprintf(&b, "interface %s\n ip ospf area %s\n ip ospf mtu-ignore\n ip ospf network broadcast\n ip ospf priority 0\nexit\n!\n", t, area)
-	fmt.Fprintf(&b, "interface svc0\n ip ospf area %s\n ip ospf passive\nexit\n!\n", area)
+	if ha != nil {
+		fmt.Fprintf(&b, "interface svc0\n ip ospf area %s\n ip ospf cost %d\n ip ospf passive\nexit\n!\n", area, ha.floatCost())
+	} else {
+		fmt.Fprintf(&b, "interface svc0\n ip ospf area %s\n ip ospf passive\nexit\n!\n", area)
+	}
+	if loop != "" {
+		fmt.Fprintf(&b, "interface loop0\n ip ospf area %s\n ip ospf passive\nexit\n!\n", area)
+	}
 	fmt.Fprintf(&b, "router ospf\n ospf router-id %s\nexit\n!\nend\n", tip)
 	files = append(files, File{Path: FRRConf, Mode: 0o640, Group: "frr", Content: b.String()})
 	return files

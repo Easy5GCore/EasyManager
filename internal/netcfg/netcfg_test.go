@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/hanode"
+
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 )
 
@@ -500,4 +502,120 @@ func mustPrefixes(s []string) []netip.Prefix {
 		o = append(o, netip.MustParsePrefix(x))
 	}
 	return o
+}
+
+// haNode is node a (or b) of the documentation pair.
+func haNode(id hanode.ID, active bool, cost int) *HA {
+	a := hanode.Node{ID: hanode.A, Hostname: "manager-a", Management: netip.MustParseAddr("192.0.2.20"), Transit: netip.MustParseAddr("198.51.100.2"),
+		Loopback: netip.MustParseAddr("203.0.113.31"), Link: netip.MustParseAddr("169.254.59.1")}
+	b := hanode.Node{ID: hanode.B, Hostname: "manager-b", Management: netip.MustParseAddr("192.0.2.21"), Transit: netip.MustParseAddr("198.51.100.3"),
+		Loopback: netip.MustParseAddr("203.0.113.32"), Link: netip.MustParseAddr("169.254.59.2")}
+	const keyA, keyB = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+	a.Peer = hanode.Peer{ID: hanode.B, Hostname: b.Hostname, Management: b.Management, Transit: b.Transit, Loopback: b.Loopback, Link: b.Link, WireGuardKey: keyB}
+	b.Peer = hanode.Peer{ID: hanode.A, Hostname: a.Hostname, Management: a.Management, Transit: a.Transit, Loopback: a.Loopback, Link: a.Link, WireGuardKey: keyA}
+	n := a
+	if id == hanode.B {
+		n = b
+	}
+	return &HA{Node: n, Active: active, Cost: cost}
+}
+
+// An HA node renders its own transit address and loopback, the pair link, no
+// service /32 in a persistent file and the role's OSPF cost; the golden files
+// are the reference (go test ./internal/netcfg -update rewrites them).
+func TestRenderHAGolden(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		ha   *HA
+	}{
+		{"node-a-active", haNode(hanode.A, true, 59999)},
+		{"node-b-standby", haNode(hanode.B, false, 0)},
+	} {
+		files := RenderHA(sample(), "manager", c.ha)
+		if len(files) < 9 {
+			t.Fatalf("%s: %d files", c.name, len(files))
+		}
+		dir := filepath.Join("testdata", "ha", c.name)
+		for _, f := range files {
+			g := filepath.Join(dir, strings.ReplaceAll(strings.TrimPrefix(f.Path, "/"), "/", "__"))
+			if *update {
+				_ = os.MkdirAll(dir, 0o755)
+				if err := os.WriteFile(g, []byte(f.Content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			want, err := os.ReadFile(g)
+			if err != nil {
+				t.Fatalf("%s: %v (go test ./internal/netcfg -update)", g, err)
+			}
+			if string(want) != f.Content {
+				t.Errorf("%s: %s differs from %s:\n%s", c.name, f.Path, g, f.Content)
+			}
+		}
+	}
+}
+
+// The floating service /32 is never in an HA node's persistent files, a node's
+// own addresses are its own, the standby announces at the standby cost and the
+// active node at its term's cost, and the peer's addresses never appear.
+func TestRenderHARules(t *testing.T) {
+	cat := func(files []File) string {
+		var s string
+		for _, f := range files {
+			s += "# " + f.Path + "\n" + f.Content
+		}
+		return s
+	}
+	act := cat(RenderHA(sample(), "manager", haNode(hanode.A, true, 59999)))
+	stb := cat(RenderHA(sample(), "manager", haNode(hanode.B, false, 0)))
+	for name, s := range map[string]string{"active": act, "standby": stb} {
+		if strings.Contains(s, "Address=203.0.113.30") {
+			t.Errorf("%s: the floating service address is in a persistent file", name)
+		}
+		if !strings.Contains(s, "ip ospf area 0.0.0.0\n ip ospf cost") {
+			t.Errorf("%s: no cost on svc0", name)
+		}
+		if !strings.Contains(s, "set src 203.0.113.3") {
+			t.Errorf("%s: set src is not a node loopback", name)
+		}
+	}
+	if !strings.Contains(act, "ip ospf cost 59999") || !strings.Contains(stb, "ip ospf cost 65535") {
+		t.Error("the role's cost is not rendered")
+	}
+	if !strings.Contains(act, "Address=198.51.100.2/24") || !strings.Contains(stb, "Address=198.51.100.3/24") {
+		t.Error("the node's own transit address")
+	}
+	if !strings.Contains(act, "ospf router-id 198.51.100.2") || !strings.Contains(stb, "ospf router-id 198.51.100.3") {
+		t.Error("router id is the node's transit address")
+	}
+	// The peer's addresses are only in the pair link's own files (its endpoint and allowed IP).
+	var nonLink []File
+	for _, f := range RenderHA(sample(), "manager", haNode(hanode.A, true, 59999)) {
+		if !strings.Contains(f.Path, "-ha0.") && !strings.Contains(f.Path, "/10-ha0.") {
+			nonLink = append(nonLink, f)
+		}
+	}
+	if o := cat(nonLink); strings.Contains(o, "198.51.100.3") || strings.Contains(o, "203.0.113.32") {
+		t.Error("node a renders an address of node b outside the pair link")
+	}
+	// Every file passes the module's own checks for this node.
+	for _, c := range []*HA{haNode(hanode.A, true, 59999), haNode(hanode.B, false, 0)} {
+		for _, f := range RenderHA(sample(), "manager", c) {
+			switch {
+			case isFRR(f.Path):
+				if err := c.Node.CheckFRR(f.Content); err != nil {
+					t.Errorf("%s: %v", f.Path, err)
+				}
+			case isNetworkd(f.Path):
+				if err := c.Node.CheckNetFile(f.Path, f.Content); err != nil {
+					t.Errorf("%s: %v", f.Path, err)
+				}
+			}
+		}
+	}
+	// A single node with no loopback keeps today's files.
+	if got := len(Render(sample(), "manager")); got != 6 {
+		t.Errorf("single node: %d files", got)
+	}
 }

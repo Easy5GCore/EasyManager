@@ -42,6 +42,9 @@ type Helper struct {
 	// Self and ConfigPath start the automatic revert (this program, its -config).
 	Self       string
 	ConfigPath string
+	// HA returns the node's pair identity and role (nil: a single node). It is
+	// read at every apply, so the files carry the role the host is in.
+	HA func() (*HA, error)
 	// RevertAfter is how long an applied change waits for its confirm.
 	RevertAfter time.Duration
 }
@@ -296,7 +299,14 @@ func (h *Helper) Apply(ctx context.Context, id string, opt ApplyOptions) (res Re
 	if err := h.Validate(ctx, n); err != nil {
 		return fail(err)
 	}
-	files := Render(n, h.Hostname)
+	var haNode *HA
+	if h.HA != nil {
+		var herr error
+		if haNode, herr = h.HA(); herr != nil {
+			return fail(fmt.Errorf("the node identity: %w", herr))
+		}
+	}
+	files := RenderHA(n, h.Hostname, haNode)
 	bk := h.newBackup(id)
 	want := map[string]bool{}
 	var changed, kept []string

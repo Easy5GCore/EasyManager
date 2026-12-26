@@ -30,6 +30,10 @@ func (n Network) Normalized() Network {
 	if a, err := netip.ParseAddr(n.ServiceAddress); err == nil {
 		n.ServiceAddress = netip.PrefixFrom(a, 32).String()
 	}
+	n.Loopback = strings.TrimSpace(n.Loopback)
+	if a, err := netip.ParseAddr(n.Loopback); err == nil {
+		n.Loopback = netip.PrefixFrom(a, 32).String()
+	}
 	nets := make([]string, 0, len(n.ServiceNetworks))
 	for _, s := range n.ServiceNetworks {
 		s = strings.TrimSpace(s)
@@ -59,6 +63,14 @@ func (n Network) TransitIP() string {
 // ServiceIP is the service address without its /32.
 func (n Network) ServiceIP() string {
 	if p, err := netip.ParsePrefix(n.ServiceAddress); err == nil {
+		return p.Addr().String()
+	}
+	return ""
+}
+
+// LoopbackIP is the node loopback without its /32 ("" when none is set).
+func (n Network) LoopbackIP() string {
+	if p, err := netip.ParsePrefix(n.Loopback); err == nil {
 		return p.Addr().String()
 	}
 	return ""
@@ -117,6 +129,24 @@ func (n Network) Validate(mgmt []netip.Prefix) error {
 		for _, m := range mgmt {
 			if m.Masked().Contains(sp.Addr()) {
 				bad("network.service_address %s is inside the management network %s", sp.Addr(), m.Masked())
+			}
+		}
+	}
+	if n.Loopback != "" {
+		lp, lerr := netip.ParsePrefix(n.Loopback)
+		switch {
+		case lerr != nil || !lp.Addr().Is4() || lp.Bits() != 32:
+			bad("network.loopback %q is not an IPv4 /32 (203.0.113.31/32)", n.Loopback)
+		case serr == nil && lp.Addr() == sp.Addr():
+			bad("network.loopback %s is the service address: a node's own loopback differs from the service /32 that floats", lp.Addr())
+		default:
+			if err == nil && tp.Addr().Is4() && tp.Masked().Contains(lp.Addr()) {
+				bad("network.loopback %s is inside the transit network %s", lp.Addr(), tp.Masked())
+			}
+			for _, m := range mgmt {
+				if m.Masked().Contains(lp.Addr()) {
+					bad("network.loopback %s is inside the management network %s", lp.Addr(), m.Masked())
+				}
 			}
 		}
 	}

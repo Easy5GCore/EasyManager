@@ -1,0 +1,7 @@
+# EasyManager's service /32 floats (203.0.113.30/32): the active node adds it under /run while it is active,
+# announced into OSPF area 0.0.0.0. It is never in a persistent file of an HA node.
+[Match]
+Name=svc0
+
+[Network]
+ConfigureWithoutCarrier=yes
