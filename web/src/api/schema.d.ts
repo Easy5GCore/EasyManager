@@ -903,6 +903,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/system/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * EasyManager's network: the settings, the live state and the last apply
+         * @description EasyManager is on its management network only, or on the cluster's routed (L3) transit network: a transit address, a service /32 announced into OSPF and policy routing. The live state is read now (ip, vtysh): the transit interface, the OSPF neighbours (Full is good), whether the service /32 is announced and the routes learned.
+         */
+        get: operations["getNetwork"];
+        /**
+         * Validate and save the network settings (nothing changes on the host until Apply)
+         * @description Saves the settings after checking them against this host: the service address and the service networks must stay outside the management and transit networks, the gateway inside the transit network, and the transit interface must exist.
+         */
+        put: operations["putNetwork"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/network/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply the saved settings on the host (the root helper), with an automatic revert
+         * @description Queues the apply for the root helper: it writes the systemd-networkd and FRR files, restarts only what changed and arms an automatic revert. Unless Confirm comes within the confirm window (120 s) the previous files are restored. A change to the transit can cut off the browser: then nothing confirms and the host returns to its previous network on its own.
+         */
+        post: operations["applyNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/network/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the applied change (cancels the automatic revert)
+         * @description Queues the confirm for the root helper.
+         */
+        post: operations["confirmNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/system/network/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore the network as it was before the last apply
+         * @description Queues the revert for the root helper; it restores the files the last apply changed.
+         */
+        post: operations["revertNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/tls": {
         parameters: {
             query?: never;
@@ -2117,6 +2201,100 @@ export interface components {
             username: string;
             via: string;
         };
+        Neighbor: {
+            /** @example 198.51.100.1 */
+            address: string;
+            /** @description The adjacency is Full (or 2-Way with a router that is not a DR or BDR) */
+            full: boolean;
+            /** @example ens19 */
+            interface: string;
+            /** @example DR */
+            role?: string;
+            /** @example 192.0.2.1 */
+            router_id: string;
+            /**
+             * @description The adjacency state (Full, 2-Way, Init ...); the role (DR, Backup, DROther) is dropped
+             * @example Full
+             */
+            state: string;
+        };
+        Network: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Network.json
+             */
+            readonly $schema?: string;
+            mode: string;
+            ospf: components["schemas"]["NetworkOSPF"];
+            service_address: string;
+            service_networks: string[];
+            transit: components["schemas"]["NetworkTransit"];
+        };
+        NetworkInterface: {
+            /** @description IPv4 and IPv6 addresses in CIDR form */
+            addresses: string[];
+            /** @description The web UI is served on this interface: it cannot be the transit */
+            management: boolean;
+            /** @example ens19 */
+            name: string;
+            up: boolean;
+        };
+        NetworkOSPF: {
+            area: string;
+        };
+        NetworkRequestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkRequestResult.json
+             */
+            readonly $schema?: string;
+            /** @description The request id: the result carries it in last.id once the helper has run */
+            id: string;
+        };
+        NetworkTransit: {
+            address: string;
+            gateway: string;
+            interface: string;
+            /** Format: int64 */
+            mtu: number;
+        };
+        NetworkView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/NetworkView.json
+             */
+            readonly $schema?: string;
+            /** @description The settings in effect on the host; absent until a network was applied */
+            applied?: components["schemas"]["Network"];
+            /**
+             * Format: int64
+             * @description How long an applied change waits for Confirm
+             */
+            confirm_seconds: number;
+            interfaces: components["schemas"]["NetworkInterface"][];
+            /** @description The helper's last action and its outcome */
+            last?: components["schemas"]["Result"];
+            /** @description The live state read now: the transit interface, svc0 and OSPF */
+            live: components["schemas"]["Status"];
+            /** @description The management prefixes: the service address and networks must stay outside them */
+            management: string[];
+            /** @description An applied change waiting for Confirm; at the deadline the previous network is restored on its own */
+            pending?: components["schemas"]["Pending"];
+            /**
+             * Format: int64
+             * @description Seconds until the automatic revert (0: none waits)
+             */
+            seconds_left: number;
+            /** @description The settings as saved (what Apply uses) */
+            settings: components["schemas"]["Network"];
+            /** @description The saved settings differ from the applied ones: press Apply */
+            unapplied: boolean;
+            /** @description A request is queued for the helper and it has not started yet (is the helper's path unit installed?) */
+            waiting: boolean;
+        };
         OpenRequest: {
             /**
              * Format: uri
@@ -2265,6 +2443,11 @@ export interface components {
             };
             ticket: string;
         };
+        Pending: {
+            /** Format: date-time */
+            deadline: string;
+            id: string;
+        };
         PermOut: {
             description: string;
             name: string;
@@ -2374,6 +2557,18 @@ export interface components {
             readonly $schema?: string;
             name: string;
         };
+        Result: {
+            action: string;
+            /** Format: date-time */
+            at: string;
+            changed: string[];
+            error?: string;
+            id: string;
+            kept: string[];
+            message?: string;
+            ok: boolean;
+            status: string;
+        };
         Role: {
             /**
              * Format: uri
@@ -2434,6 +2629,15 @@ export interface components {
             old_valid_until: string | null;
             prefix: string;
             token: string;
+        };
+        Route: {
+            installed: boolean;
+            /** @example ens19 */
+            interface?: string;
+            /** @example 198.51.100.1 */
+            nexthop?: string;
+            /** @example 203.0.113.31/32 */
+            prefix: string;
         };
         SecurityBody: {
             /**
@@ -2632,6 +2836,22 @@ export interface components {
             };
             /** Format: int64 */
             warnings: number;
+        };
+        Status: {
+            /** Format: date-time */
+            at: string;
+            errors: string[];
+            mode: string;
+            neighbors: components["schemas"]["Neighbor"][];
+            ospf_running: boolean;
+            routes: components["schemas"]["Route"][];
+            service_announced: boolean;
+            service_on_host: boolean;
+            transit_addresses: string[];
+            /** Format: int64 */
+            transit_mtu?: number;
+            transit_present: boolean;
+            transit_up: boolean;
         };
         SwitchoverRequest: {
             /**
@@ -4558,6 +4778,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Network"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRequestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    confirmNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRequestResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revertNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkRequestResult"];
                 };
             };
             /** @description Error */
