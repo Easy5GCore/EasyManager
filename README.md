@@ -50,7 +50,7 @@ the one place above them.
 3. EasyManager reads `GET /api/v1/ha/cluster`, stores the cluster with its pairs and nodes, stores the
    token encrypted, and polls the core every 10 seconds. It only sends `GET` requests.
 
-See [Adopt a cluster](docs/guides/adopt-a-cluster.md).
+See [Adopt a cluster](docs/guides/adopt-a-cluster.md). To let EasyManager configure and open the core and EasyIMS too, take ownership with their owner codes: [Ownership](docs/guides/ownership.md).
 
 ## Quick start
 
@@ -76,6 +76,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 |---|---|
 | [Installation](docs/guides/installation.md) | One VM from a base OS to a signed-in EasyManager: requirements, building, installing, the first administrator, the certificate, upgrades, troubleshooting |
 | [Adopt a cluster](docs/guides/adopt-a-cluster.md) | Reading an existing cluster: the core token, the certificate check, what is stored, the live view, the API calls, forgetting a cluster |
+| [Ownership](docs/guides/ownership.md) | Taking the packet core and EasyIMS with their owner codes: the claim, EasyManager's record, Open (one-time sign-in), rotating and releasing |
 | [Built-in documentation](web/src/docs/README.md) | The manual shipped in the GUI |
 
 ## Repository layout

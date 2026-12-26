@@ -305,7 +305,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
     {
       to: "/adopt",
-      label: "Adopt",
+      label: "Adopt and Own",
       icon: <Waypoints className="size-4" />,
       perm: CLUSTER_WRITE,
     },

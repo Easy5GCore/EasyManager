@@ -15,6 +15,7 @@ import { Badge, Button, Callout, Card, CardHeader, Empty, ErrorBox, PageHeader, 
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
 import { CoreAccessCard } from "@/components/cluster/CoreAccess";
 import { ManagerCard, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
+import { OwnershipCard } from "@/components/cluster/Ownership";
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 
 /** useActions is Make Active's wiring for the diagram: the user's permission, and the call through EasyManager (it throws the server's error; the pair's refusal comes back as accepted false). */
@@ -88,6 +89,7 @@ export function ClusterPage() {
             </Callout>
           )}
           <CoreAccessCard v={v} canConfirm={can(CLUSTER_WRITE)} />
+          <OwnershipCard v={v} />
           <Card>
             <CardHeader
               title="The Cluster at a Glance"
@@ -128,7 +130,7 @@ export function ClusterPage() {
               </ul>
             </SideNav>
             <div className="min-w-0 flex-1 p-4">
-              {shown ? <NodeCard n={shown} now={now} /> : <ManagerCard v={v} />}
+              {shown ? <NodeCard n={shown} now={now} v={v} /> : <ManagerCard v={v} />}
             </div>
           </div>
         </div>

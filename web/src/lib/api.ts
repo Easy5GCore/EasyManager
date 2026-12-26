@@ -14,6 +14,9 @@ export type FleetPair = Schemas['FleetPair']
 export type FleetNode = Schemas['FleetNode']
 export type FleetCertificate = Schemas['FleetCertificate']
 export type AdoptResult = Schemas['AdoptResult']
+export type FleetOwnership = Schemas['FleetOwnership']
+export type OwnResult = Schemas['OwnResult']
+export type OpenResult = Schemas['OpenResult']
 
 let csrfToken = ''
 export function setCsrf(token: string | undefined) {

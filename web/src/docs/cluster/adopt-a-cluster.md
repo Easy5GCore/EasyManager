@@ -39,9 +39,10 @@ Each node's API address is stored too (the products on port 8443, the ePDG contr
 
 ## Forgetting a cluster
 
-**Forget** on [Adopt](/adopt) deletes what EasyManager stored about the cluster, the pinned certificate and the token, and stops polling. Nothing on the cluster changes; adopt it again at any time.
+**Forget** on [Adopt and Own](/adopt) deletes what EasyManager stored about the cluster, the pinned certificate, the token and any owner tokens, and stops polling. Nothing on the cluster changes; adopt it again at any time.
 
 ## See also
 
+- [Take ownership](/docs/cluster/ownership)
 - [The cluster view](/docs/cluster/cluster-view)
 - [Jobs](/docs/operations/jobs)

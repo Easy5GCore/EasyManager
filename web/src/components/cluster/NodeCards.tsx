@@ -7,6 +7,7 @@ import { ageWords } from "@/lib/cluster";
 import { readingWords, uptimeWords, type FleetViewLike, type NodeRow } from "@/lib/fleet";
 import { cn, fmtTime } from "@/lib/utils";
 import { Badge, Card, CardHeader, Tip } from "@/components/ui";
+import { OpenButton, OwnerChip } from "@/components/cluster/Ownership";
 
 type Tone = "ok" | "warn" | "err" | "info" | "neutral";
 
@@ -27,7 +28,7 @@ function Rows({ rows }: { rows: [string, ReactNode, boolean?][] }) {
 }
 
 /** NodeCard is one node: the facts EasyManager holds for it, the live ones over them. */
-export function NodeCard({ n, now }: { n: NodeRow; now: number }) {
+export function NodeCard({ n, now, v }: { n: NodeRow; now: number; v: FleetViewLike }) {
   const seen = ageWords(n.lastSeen, now);
   return (
     <Card data-node={n.key}>
@@ -41,8 +42,10 @@ export function NodeCard({ n, now }: { n: NodeRow; now: number }) {
                 <Badge tone={n.health.tone}>Health: {n.health.word}</Badge>
               </span>
             </Tip>
+            <OwnerChip v={v} kind={n.kind} />
           </span>
         }
+        actions={<OpenButton v={v} kind={n.kind} node={n.letter} />}
         description={
           <>
             <span className="mono">{n.hostname || "Host Name Not Known"}</span>, {n.product}. Make Active is on this node's box in the diagram above.
