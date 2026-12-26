@@ -222,6 +222,9 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	go func() { defer bg.Done(); fleetSvc.RunService(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); fleetSvc.WatchRecord(ctx) }()
+	// Claim at birth: nodes prepared with an owner preseed are claimed once they answer.
+	bg.Add(1)
+	go func() { defer bg.Done(); fleetSvc.WatchPreseeds(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); backupSvc.Run(ctx) }()
 	go func() {
@@ -379,6 +382,15 @@ func newSetupToken(ctx context.Context, stateDir string, a *auth.Service, log *s
 	}
 	if n > 0 {
 		_ = os.Remove(st.path)
+		_ = os.Remove(st.hashPath())
+		return st, nil
+	}
+	// A preseeded token (the installer's answers file, setup_token_sha256):
+	// only its hash is on the node, and the clear token is the skill's or
+	// EasyManager's own.
+	if h, ok := api.ReadSetupTokenHash(st.hashPath()); ok {
+		st.token = h
+		log.Warn("no administrator exists yet: create one with the preseeded setup token", "hash_file", st.hashPath())
 		return st, nil
 	}
 	if b, err := os.ReadFile(st.path); err == nil && len(b) >= 32 {
@@ -400,6 +412,9 @@ func newSetupToken(ctx context.Context, stateDir string, a *auth.Service, log *s
 	return st, nil
 }
 
+// hashPath is where a preseeded token's SHA-256 is kept.
+func (s *setupToken) hashPath() string { return s.path + ".sha256" }
+
 func trimNL(b []byte) []byte {
 	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r' || b[len(b)-1] == ' ') {
 		b = b[:len(b)-1]
@@ -417,8 +432,10 @@ func (s *setupToken) done() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.token = ""
-	if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.log.Warn("remove setup token", "err", err)
+	for _, p := range []string{s.path, s.hashPath()} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.log.Warn("remove setup token", "err", err)
+		}
 	}
 }
 

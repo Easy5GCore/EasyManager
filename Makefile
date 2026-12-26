@@ -28,6 +28,7 @@ lint: vet
 
 test:
 	go test ./...
+	scripts/test-install-answers.sh
 
 # openapi regenerates the API spec and the web client's types from the
 # handlers (run after any API change).
@@ -45,6 +46,7 @@ dist: build
 	cp $(addprefix bin/,$(BINS)) $(DIST)/bin/
 	cp -r packaging/systemd packaging/etc packaging/sql $(DIST)/packaging/
 	install -m 0755 packaging/coredump/setup-coredump.sh $(DIST)/packaging/coredump/
+	install -m 0755 packaging/answers.sh $(DIST)/packaging/answers.sh
 	install -m 0755 packaging/install.sh $(DIST)/install.sh
 	echo $(VERSION) > $(DIST)/VERSION
 	tar -C dist -czf $(DIST).tar.gz $(notdir $(DIST))

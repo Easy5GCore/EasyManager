@@ -37,6 +37,13 @@ What happens, as the job **Take ownership**:
 4. The owner token is used for that product from then on. For the core, the token adopted with is
    deleted once the owner token reads the cluster.
 
+### Claim at birth (no code)
+
+A node EasyManager creates is claimed without an owner code: `POST /api/v1/cluster/preseeds` makes the node's owner
+preseed (EasyManager keeps the one-time secret sealed; the seed carries a verifier), and `POST /api/v1/cluster/own` with
+`"via":"preseed"` claims it once it is up, learning its certificate fingerprint from the authenticated hello reply.
+See [Unattended install](unattended-install.md).
+
 ## EasyDNS: take it over from the core
 
 A new cluster has the core own EasyDNS. EasyManager owns every subsystem itself, so take EasyDNS over by API

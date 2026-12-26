@@ -110,6 +110,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 |---|---|
 | [Deployment workflows](docs/guides/deployment-workflows.md) | The start point: every supported setup (HA or standalone, L3 or L2, with or without EasyManager), the order of operations, the API calls, the mistakes to avoid, and what the deploy phase will add |
 | [Installation](docs/guides/installation.md) | One VM from a base OS to a signed-in EasyManager: requirements, building, installing, the first administrator, the certificate, upgrades, troubleshooting |
+| [Unattended install](docs/guides/unattended-install.md) | `install.sh --answers FILE` from cloud-init, and claim at birth: the owner preseed for the nodes EasyManager creates |
 | [Adopt a cluster](docs/guides/adopt-a-cluster.md) | Reading an existing cluster: the core token, the certificate check, what is stored, the live view, the API calls, forgetting a cluster |
 | [Ownership](docs/guides/ownership.md) | Owning the packet core and EasyIMS (owner codes), EasyDNS (transfer from the core) and each ePDG node (the kit's management API): the claim, EasyManager's record, Open (one-time sign-in), rotating and releasing |
 | [Control](docs/guides/control.md) | Make Active on every pair, the core's two nodes, alerts |

@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -356,7 +357,11 @@ type OwnRequest struct {
 	// operator was shown, matches.
 	Code        string
 	Fingerprint string
-	CreatedBy   uint64
+	// Via is "preseed" to claim a node EasyManager prepared with MakePreseed
+	// (claim at birth: no code; the node's fingerprint comes back
+	// authenticated), or "" for an owner code.
+	Via       string
+	CreatedBy uint64
 }
 
 // OwnResult is a claim that ran.
@@ -368,6 +373,27 @@ type OwnResult struct {
 }
 
 const claimTimeout = 20 * time.Second
+
+func ownTrigger(preseeded bool) string {
+	if preseeded {
+		return "Claim at birth"
+	}
+	return "Adopt and Own page"
+}
+
+func claimStepName(preseeded bool) string {
+	if preseeded {
+		return "Claim the new node with its owner preseed"
+	}
+	return "Claim the node with its owner code"
+}
+
+func orStr(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}
 
 // Own claims a product with its owner code, as a job (cluster.own): it
 // claims, stores the owner token, sends EasyManager's record and, for the
@@ -392,7 +418,7 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a == nil && !IsEpdgKey(in.Product) {
+	if a == nil && !IsEpdgKey(in.Product) && in.Via != ViaPreseed {
 		return nil, ErrNotAdopted
 	}
 	s.mu.Lock()
@@ -401,15 +427,32 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	if owned {
 		return nil, ErrOwned
 	}
-	ownerCode := in.Code
-	if in.Product == cluster.KindDNS && strings.TrimSpace(ownerCode) == "" {
-		if ownerCode, err = s.takePending(in.Fingerprint); err != nil {
+	var (
+		cl                           *ownerclaim.Client
+		ownerCode, nodeBase, nodePin string
+		preseeded                    bool
+	)
+	if in.Via == ViaPreseed {
+		pre, err := s.loadPreseed(ctx, in.Product)
+		if err != nil {
 			return nil, err
 		}
-	}
-	cl, err := spec.NewClient(ownerCode, claimTimeout)
-	if err != nil {
-		return nil, &InputError{err.Error()}
+		if cl, err = spec.NewPreseedClient(pre.secret, pre.URL, claimTimeout); err != nil {
+			return nil, &InputError{err.Error()}
+		}
+		ownerCode, nodeBase, preseeded = base64.StdEncoding.EncodeToString(pre.secret), pre.URL, true
+	} else {
+		ownerCode = in.Code
+		if in.Product == cluster.KindDNS && strings.TrimSpace(ownerCode) == "" {
+			if ownerCode, err = s.takePending(in.Fingerprint); err != nil {
+				return nil, err
+			}
+		}
+		if cl, err = spec.NewClient(ownerCode, claimTimeout); err != nil {
+			return nil, &InputError{err.Error()}
+		}
+		code := cl.Claimer.Code()
+		nodeBase, nodePin = code.Base(), code.Fingerprint
 	}
 	inst, err := s.instanceID(ctx)
 	if err != nil {
@@ -423,23 +466,36 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	}
 	ownerIn := ownerclaim.Owner{InstanceID: inst, Name: id.Name, Product: "easymanager", Version: id.Version, Nodes: plain, CallerAddresses: rec.CallerAddresses}
 	coreIn := ownerclaim.CoreInfo{InstanceID: inst, Name: id.Name, Product: "easymanager", Version: id.Version}
-	code := cl.Claimer.Code()
 	res := &OwnResult{}
 	var st *ownState
 	spec2 := jobs.Spec{
-		Kind: "cluster.own", Title: "Take ownership of " + spec.Name + " at " + code.Base(), CreatedBy: in.CreatedBy, Trigger: "Adopt and Own page",
-		Input: map[string]any{"product": in.Product, "node": code.Base(), "fingerprint": code.Fingerprint},
+		Kind: "cluster.own", Title: "Take ownership of " + spec.Name + " at " + nodeBase, CreatedBy: in.CreatedBy, Trigger: ownTrigger(preseeded),
+		Input: map[string]any{"product": in.Product, "node": nodeBase, "fingerprint": nodePin, "via": orStr(in.Via, "code")},
 		Steps: []jobs.Step{
-			{Name: "Claim the node with its owner code", Do: func(sc *jobs.StepContext) error {
+			{Name: claimStepName(preseeded), Do: func(sc *jobs.StepContext) error {
 				sc.Log.Secret("the owner code", ownerCode)
-				sc.Log.Infof("POST %s%s and %s, pinned to %s", code.Base(), spec.PathHello, spec.PathClaim, code.Fingerprint)
+				if preseeded {
+					sc.Log.Infof("POST %s%s and %s: the node's certificate fingerprint comes back inside the hello reply's MAC", nodeBase, spec.PathHello, spec.PathClaim)
+				} else {
+					sc.Log.Infof("POST %s%s and %s, pinned to %s", nodeBase, spec.PathHello, spec.PathClaim, nodePin)
+				}
 				r, err := cl.Claim(sc, coreIn, ownerIn)
 				if err != nil {
-					return s.claimError(spec, err)
+					err = s.claimError(spec, err)
+					if preseeded {
+						s.notePreseed(context.WithoutCancel(sc), in.Product, err)
+					}
+					return err
+				}
+				if preseeded {
+					// The authenticated fingerprint is the pin from now on.
+					if nodePin, err = ownerclaim.NormFingerprint(r.Node.Fingerprint); err != nil {
+						return fmt.Errorf("the node's claim answer names no usable certificate fingerprint: %w", err)
+					}
 				}
 				sc.Log.Secret("the owner token", r.Token)
 				tok := r.Token
-				st = &ownState{product: in.Product, tokenRef: ref, prefix: r.TokenPrefix, account: r.Account, nodeURL: code.Base(), nodePin: code.Fingerprint,
+				st = &ownState{product: in.Product, tokenRef: ref, prefix: r.TokenPrefix, account: r.Account, nodeURL: nodeBase, nodePin: nodePin,
 					token: tok, claimed: s.o.Now().UTC()}
 				if _, err := s.o.Secrets.Put(sc, ref, tok, "The owner token of the "+spec.Name+" node EasyManager claimed"); err != nil {
 					return fmt.Errorf("the claim succeeded but the owner token could not be stored (make a new owner code on the node, release it there and claim again): %w", err)
@@ -490,6 +546,10 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 					sc.Detail("Every call to " + productName(in.Product) + " uses the owner token")
 					return nil
 				}
+				if a == nil {
+					sc.Detail("No cluster is adopted yet: the owner token is used when it is")
+					return nil
+				}
 				if err := s.switchCoreToOwner(sc, a, st); err != nil {
 					sc.Detail("The adoption token stays in use until the owner token reads the cluster: " + err.Error())
 					return nil
@@ -510,6 +570,9 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	}
 	if in.Product == cluster.KindDNS {
 		s.clearPending()
+	}
+	if preseeded {
+		s.finishPreseed(context.WithoutCancel(ctx), in.Product)
 	}
 	res.Ownership = s.ownershipOf(ctx, pair)
 	s.publish()

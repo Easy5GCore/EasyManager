@@ -61,6 +61,7 @@ sudo ./install.sh
 | `--yes` | Don't ask for confirmation. |
 | `--force-os` | Install on another Ubuntu release (unsupported). |
 | `--l3 --transit-if IF --transit CIDR --gateway IP --service IP/32` | Also give EasyManager its own routed (L3) network: see [network.md](network.md). Optional: `--mtu N`, `--service-networks LIST` (default: the /24 of the service address), `--ospf-area AREA`. Applied without the confirm window. Without `--l3` an existing host's network is not touched. The recommended setup for a cluster. |
+| `--answers FILE` | Unattended install from a JSON answer file (address, host name, time zone, a preseeded setup token hash, the L3 values, `join`). Implies `--yes`; flags win. See [Unattended install](unattended-install.md). |
 | `--join` | Install this VM as the second node of an EasyManager pair: no L3 options (the running node brings the network); prints a one-time join code. See [High availability](high-availability.md). |
 
 The installer:

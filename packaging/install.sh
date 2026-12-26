@@ -13,6 +13,12 @@
 #   sudo ./install.sh --l3 --transit-if IF --transit CIDR --gateway IP --service IP/32 \
 #        [--mtu N] [--service-networks LIST] [--ospf-area AREA] [--yes]
 #   sudo ./install.sh --join [--listen ADDRESS] [--yes]
+#   sudo ./install.sh --answers FILE
+#
+# --answers FILE is the unattended install (cloud-init): a JSON answer file
+# with the address, the host name, a preseeded setup token hash and, for the L3
+# network, the same values as the --l3 flags (packaging/answers.sh and
+# docs/guides/unattended-install.md). The skill that creates the VM uses it.
 #
 # --l3 also gives EasyManager its own routed network (docs/guides/network.md):
 # a transit NIC, a service /32 and OSPF through FRR. Without it the network of
@@ -62,6 +68,9 @@ PORT=8443
 LISTEN=""
 ASSUME_YES=0
 FORCE_OS=0
+PORT_SET=0
+ANSWERS=""
+KEEP_ANSWERS=0
 JOIN=0
 L3=0 T_IF="" T_ADDR="" T_GW="" SVC="" T_MTU="" SVC_NETS="" AREA="0.0.0.0"
 
@@ -75,6 +84,10 @@ Usage: sudo ./install.sh [options]
   --port PORT          Web UI port (default 8443).
   --yes                Don't ask for confirmation.
   --force-os           Install on a release other than Ubuntu 26.04 (unsupported).
+  --answers FILE       Unattended: read the answers (JSON) from FILE (implies --yes).
+                       Flags win over the file. The file is kept (it holds no secret
+                       here: only a hash and the network values).
+  --keep-answers       Accepted for the other installers' sake; this one never shreds.
   --join               Install as the second node of a pair: no L3 options (the
                        active node brings the network), and a one-time join code
                        is printed to enter on the active node.
@@ -98,7 +111,9 @@ EOF
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--listen) LISTEN="${2:?--listen needs an address}"; shift 2 ;;
-	--port) PORT="${2:?--port needs a number}"; shift 2 ;;
+	--port) PORT="${2:?--port needs a number}"; PORT_SET=1; shift 2 ;;
+	--answers) ANSWERS="${2:?--answers needs a file}"; ASSUME_YES=1; shift 2 ;;
+	--keep-answers) KEEP_ANSWERS=1; shift ;;
 	--yes | -y) ASSUME_YES=1; shift ;;
 	--force-os) FORCE_OS=1; shift ;;
 	--join) JOIN=1; shift ;;
@@ -141,9 +156,29 @@ run() {
 : >>"$LOG" && chmod 0600 "$LOG"
 echo "---- $(date -Is) easymanager install $(cat "$HERE/VERSION" 2>/dev/null || echo unknown)" >>"$LOG"
 
-for f in bin/easymanager-api bin/easymanagerctl packaging/sql/bootstrap.sql packaging/etc/easymanager.yaml packaging/coredump/setup-coredump.sh; do
+for f in bin/easymanager-api bin/easymanagerctl packaging/answers.sh packaging/sql/bootstrap.sql packaging/etc/easymanager.yaml packaging/coredump/setup-coredump.sh; do
 	[ -e "$HERE/$f" ] || die "$f is missing: run this from an extracted release (make dist builds one)"
 done
+
+# The answer file (unattended install): read and checked first, so a mistake in
+# it stops the install before anything changes. Flags win over the file.
+ANS_PRODUCT=easymanager
+ANS_SUPPORTED="listen port hostname timezone setup_token_sha256 release l3 join"
+ANS_KEEP="$KEEP_ANSWERS"
+# shellcheck source=packaging/answers.sh
+. "$HERE/packaging/answers.sh"
+if [ -n "$ANSWERS" ]; then
+	step "Reading the answer file $ANSWERS"
+	answers_load "$ANSWERS" || die "the answer file is not usable (nothing was changed)"
+	[ -n "$LISTEN" ] || LISTEN="$A_LISTEN"
+	if [ "$PORT_SET" -eq 0 ] && [ -n "$A_PORT" ]; then PORT="$A_PORT"; fi
+	[ "$A_JOIN" != 1 ] || JOIN=1
+	if [ "$L3" -eq 0 ] && [ "$A_L3" = 1 ]; then
+		L3=1 T_IF="$A_T_IF" T_ADDR="$A_T_ADDR" T_GW="$A_T_GW" SVC="$A_SVC" T_MTU="$A_T_MTU" SVC_NETS="$A_SVC_NETS"
+		[ -z "$A_AREA" ] || AREA="$A_AREA"
+	fi
+	note "answers: listen=${A_LISTEN:--} port=${A_PORT:--} hostname=${A_HOSTNAME:--} timezone=${A_TIMEZONE:--} setup token hash=$([ -n "$A_TOKEN_SHA" ] && echo yes || echo no) l3=$([ "$A_L3" = 1 ] && echo yes || echo no) join=$([ "$A_JOIN" = 1 ] && echo yes || echo no)"
+fi
 
 step "Checking the host"
 [ -d /run/systemd/system ] || die "systemd is not running"
@@ -222,6 +257,11 @@ if [ "$ASSUME_YES" -eq 0 ] && [ -t 0 ]; then
 	case "$ok" in y | Y | yes | YES) ;; *) die "cancelled" ;; esac
 fi
 
+if [ -n "$ANSWERS" ]; then
+	step "Applying the answers (host name, time zone)"
+	answers_apply_host || die "setting the host name or the time zone failed (see the messages above)"
+fi
+
 # ------------------------------------------------------------- OS update policy
 
 # Ubuntu's automatic updates keep installing security fixes, but nothing may
@@ -275,6 +315,11 @@ run install -m 0644 "$HERE"/packaging/systemd/*.service "$HERE"/packaging/system
 run install -d -m 0750 -o root -g easymanager /etc/easymanager
 run install -d -m 0700 /etc/easymanager/credentials
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager
+if [ -n "$ANSWERS" ]; then
+	# The setup token hash goes where the (unprivileged) API reads it.
+	step "Leaving the preseeded setup token hash for the API"
+	answers_install_secrets "$ANSWERS" /var/lib/easymanager easymanager:easymanager || die "could not leave the preseeded setup token hash for the API"
+fi
 # The network helper: the API and the helper meet in the first directory; the
 # second one is the helper's alone (what it restores from).
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/network
@@ -373,6 +418,8 @@ if [ "$JOIN" -eq 1 ]; then
 	echo "  On the active node: System > High Availability > Add Second Node, with this node's"
 	echo "  management address ${listen%:*}, the code, this node's transit and loopback addresses"
 	echo "  and the upstream router. This node needs no administrator: its users come from the active node."
+elif [ -s /var/lib/easymanager/setup-token.sha256 ]; then
+	echo "  Setup token: preseeded by the answer file (only its hash is on this node)."
 elif [ -s "$token" ]; then
 	echo "  Setup token (enter it in the web UI to create the first administrator):"
 	echo "           $(cat "$token")"

@@ -136,6 +136,9 @@ func TestClusterOwnOperations(t *testing.T) {
 	for _, want := range []struct{ path, method, id, perm string }{
 		{"/cluster/own", "post", "ownProduct", "cluster.write"},
 		{"/cluster/own/dns/transfer", "post", "transferDNS", "cluster.write"},
+		{"/cluster/preseeds", "post", "makePreseed", "cluster.write"},
+		{"/cluster/preseeds", "get", "listPreseeds", "cluster.read"},
+		{"/cluster/preseeds/{product}", "delete", "dropPreseed", "cluster.write"},
 		{"/cluster/own/{product}/rotate", "post", "rotateOwnerToken", "cluster.write"},
 		{"/cluster/own/{product}", "delete", "releaseProduct", "cluster.write"},
 		{"/cluster/open", "post", "openProduct", ""},
@@ -160,8 +163,9 @@ func TestOwnErrors(t *testing.T) {
 		status int
 		code   string
 	}{
-		fleet.ErrOwned:    {http.StatusConflict, "cluster.owned"},
-		fleet.ErrNotOwned: {http.StatusNotFound, "cluster.not_owned"},
+		fleet.ErrOwned:     {http.StatusConflict, "cluster.owned"},
+		fleet.ErrNotOwned:  {http.StatusNotFound, "cluster.not_owned"},
+		fleet.ErrNoPreseed: {http.StatusNotFound, "cluster.no_preseed"},
 		&fleet.OwnerRefused{Claim: true, Status: 403, Code: "owner.bad_proof", Msg: "wrong"}: {http.StatusUnprocessableEntity, "cluster.owner_refused"},
 		&fleet.OwnerRefused{Status: 401, Msg: "token refused"}:                               {http.StatusBadGateway, "cluster.owner_refused"},
 		&fleet.OwnerRefused{Claim: true, Status: 404, Msg: "no owner endpoints"}:             {http.StatusBadGateway, "cluster.owner_refused"},

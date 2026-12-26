@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -58,6 +59,10 @@ type ownedNode struct {
 	easydnsNodes []map[string]any
 	// putBodies are the raw bodies of PUT /owner (the keys EasyDNS accepts).
 	putBodies []map[string]any
+	// enforceCaller: the claim endpoints refuse a caller the offer's preseed
+	// does not allow (Offer.CallerAllowed), as the products do.
+	enforceCaller bool
+	callerRefused int
 }
 
 const ownerTok = "eo5gs_abcd1234_ownertokensecret"
@@ -77,7 +82,25 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 	self := func() ownerclaim.NodeInfo {
 		return ownerclaim.NodeInfo{Hostname: "n1", Address: n.offer.Address, Fingerprint: n.offer.Fingerprint}
 	}
+	callerOK := func(w http.ResponseWriter, r *http.Request) bool {
+		n.mu.Lock()
+		enforce := n.enforceCaller
+		n.mu.Unlock()
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if !enforce || n.offer.CallerAllowed(host) {
+			return true
+		}
+		n.mu.Lock()
+		n.callerRefused++
+		n.mu.Unlock()
+		w.WriteHeader(403)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "owner.caller_not_allowed", "detail": "this claim came from an address the owner preseed does not allow"})
+		return false
+	}
 	mux.HandleFunc("POST "+sp.PathHello, func(w http.ResponseWriter, r *http.Request) {
+		if !callerOK(w, r) {
+			return
+		}
 		n.mu.Lock()
 		n.hellos++
 		n.mu.Unlock()
@@ -91,6 +114,9 @@ func newOwnedNode(t *testing.T, sp ownerclaim.Spec, core bool) *ownedNode {
 		_ = json.NewEncoder(w).Encode(rep)
 	})
 	mux.HandleFunc("POST "+sp.PathClaim, func(w http.ResponseWriter, r *http.Request) {
+		if !callerOK(w, r) {
+			return
+		}
 		var c ownerclaim.Claim
 		_ = json.NewDecoder(r.Body).Decode(&c)
 		acc, err := n.offer.AcceptClaim(c, time.Now())

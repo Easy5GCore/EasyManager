@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -21,6 +22,8 @@ type OwnRequest struct {
 	Product string `json:"product" enum:"core,ims,dns,epdg" doc:"The product to own: core (EasyOpen5GS, covers the core pair), ims (EasyIMS, covers the IMS pair), dns (EasyDNS, covers the EasyDNS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)"`
 	Node    string `json:"node,omitempty" required:"false" enum:",a,b" doc:"The ePDG node the code belongs to (a or b); only for product epdg"`
 	Code    string `json:"code,omitempty" required:"false" maxLength:"512" writeOnly:"true" doc:"The product's owner code (eo5gs-owner1:..., eims-owner1:..., edns-owner1:... or, for an ePDG node, eepdg-owner1:... from easycore-epdg-api owner-code as root on the node), shown on its Administration > Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires. Required for core, ims and epdg. EasyDNS only: leave it out to claim with the transfer code the core made (POST /cluster/own/dns/transfer), and give fingerprint"`
+	// Via selects how the node is claimed.
+	Via string `json:"via,omitempty" required:"false" enum:",code,preseed" doc:"code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns and epdg (with node). Works before the cluster is adopted"`
 	// Fingerprint confirms the certificate of the EasyDNS node a transfer names.
 	Fingerprint string `json:"fingerprint,omitempty" required:"false" maxLength:"128" doc:"EasyDNS without a code: the certificate fingerprint POST /cluster/own/dns/transfer showed, as the operator confirmed it (SHA-256, 64 hex digits, colons allowed). EasyManager claims only if it is the one the node presents"`
 }
@@ -74,6 +77,8 @@ func (s *Server) ownErr(err error) error {
 			st = http.StatusUnprocessableEntity
 		}
 		return problem(st, "cluster.owner_refused", or.Error())
+	case errors.Is(err, fleet.ErrNoPreseed):
+		return problem(http.StatusNotFound, "cluster.no_preseed", err.Error())
 	case errors.Is(err, fleet.ErrOwned):
 		return problem(http.StatusConflict, "cluster.owned", err.Error())
 	case errors.Is(err, fleet.ErrNotOwned):
@@ -107,11 +112,14 @@ func (s *Server) registerClusterOwn() {
 			if s.d.Fleet == nil {
 				return nil, unavailable()
 			}
-			if in.Body.Product != "dns" && len(in.Body.Code) < 16 {
+			if in.Body.Via == fleet.ViaPreseed && in.Body.Code != "" {
+				return nil, huma.Error422UnprocessableEntity("code: a claim with via preseed takes no owner code")
+			}
+			if in.Body.Via != fleet.ViaPreseed && in.Body.Product != "dns" && len(in.Body.Code) < 16 {
 				return nil, huma.Error422UnprocessableEntity("code: paste the product's owner code")
 			}
-			res, err := s.d.Fleet.Own(ctx, fleet.OwnRequest{Product: in.Body.Product, Node: in.Body.Node, Code: in.Body.Code, Fingerprint: in.Body.Fingerprint, CreatedBy: p.UserID})
-			details := map[string]any{"product": in.Body.Product, "node": in.Body.Node}
+			res, err := s.d.Fleet.Own(ctx, fleet.OwnRequest{Product: in.Body.Product, Node: in.Body.Node, Code: in.Body.Code, Fingerprint: in.Body.Fingerprint, Via: in.Body.Via, CreatedBy: p.UserID})
+			details := map[string]any{"product": in.Body.Product, "node": in.Body.Node, "via": in.Body.Via}
 			if res != nil {
 				details["job_id"] = res.JobID
 			}
@@ -149,6 +157,8 @@ func (s *Server) registerClusterOwn() {
 				Details: map[string]any{"node": t.Node, "fingerprint": t.Fingerprint, "expires_at": t.ExpiresAt}})
 			return &struct{ Body fleet.DNSTransfer }{Body: *t}, nil
 		})
+
+	s.registerPreseeds(tags, unavailable)
 
 	huma.Register(s.api, huma.Operation{OperationID: "rotateOwnerToken", Method: http.MethodPost, Path: "/cluster/own/{product}/rotate",
 		Summary: "Rotate the owner token: the product issues a new one and EasyManager stores and uses it",
@@ -223,5 +233,92 @@ func (s *Server) registerClusterOwn() {
 			details["sso"] = r.SSO
 			s.auditWrite(ctx, audit.Entry{Action: "cluster.open", TargetType: "product", TargetID: in.Body.Product, Result: audit.ResultSuccess, Details: details})
 			return &struct{ Body OpenResult }{Body: OpenResult{URL: r.URL, SSO: r.SSO, Product: r.Product, Node: r.Node, Note: r.Note}}, nil
+		})
+}
+
+// PreseedRequest asks for the owner preseed of a node about to be created.
+type PreseedRequest struct {
+	Product string `json:"product" enum:"core,ims,dns,epdg" doc:"The product of the node to be created"`
+	Node    string `json:"node,omitempty" required:"false" enum:",a,b" doc:"The ePDG node (a or b); only for product epdg"`
+	Address string `json:"address" minLength:"1" maxLength:"255" example:"192.0.2.30" doc:"Where the node will serve its API: an IP address or host name, with a port (default 8443), or an https URL. EasyManager claims the node there"`
+}
+
+// PreseedMade is the owner preseed and what goes into the node's answer file.
+type PreseedMade struct {
+	Preseed fleet.Preseed     `json:"preseed" doc:"The pending claim"`
+	Answers fleet.SeedAnswers `json:"answers" doc:"Put these two keys into the node's installer answer file (install.sh --answers FILE, written by cloud-init): the setup token hash and the owner preseed. They hold no secret: the secret and the setup token stay sealed in EasyManager"`
+}
+
+// PreseedList lists the pending claims at birth.
+type PreseedList struct {
+	Preseeds []fleet.Preseed `json:"preseeds"`
+}
+
+func (s *Server) registerPreseeds(tags []string, unavailable func() error) {
+	huma.Register(s.api, huma.Operation{OperationID: "makePreseed", Method: http.MethodPost, Path: "/cluster/preseeds",
+		Summary: "Make the owner preseed of a node about to be created (claim at birth)",
+		Description: "EasyManager makes the one-time secret S for the node and keeps it sealed under its key; the answer carries only a verifier of S, " +
+			"the addresses the claim must come from (EasyManager's own), the manager's name and an expiry of two hours, plus the hash of a setup token " +
+			"EasyManager keeps. The node installs with them (answer file keys setup_token_sha256 and owner_preseed), turns the preseed into its owner offer " +
+			"on its first start and shreds it. EasyManager then claims it (POST /cluster/own with via preseed, or by itself within seconds once the node answers). " +
+			"A pending preseed of the same node is replaced. 409 cluster.owned when EasyManager owns the product already. Audited as cluster.preseed_make.",
+		DefaultStatus: http.StatusCreated, Tags: tags},
+		func(ctx context.Context, in *struct{ Body PreseedRequest }) (*struct{ Body PreseedMade }, error) {
+			p, err := require(ctx, auth.PermClusterWrite)
+			if err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			seed, err := s.d.Fleet.MakePreseed(ctx, fleet.PreseedRequest{Product: in.Body.Product, Node: in.Body.Node, Address: in.Body.Address, CreatedBy: p.UserID})
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "cluster.preseed_make", TargetType: "product", TargetID: in.Body.Product, Result: audit.ResultFailure, Error: err.Error()})
+				return nil, s.ownErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "cluster.preseed_make", TargetType: "product", TargetID: seed.Preseed.Product, Result: audit.ResultSuccess,
+				Details: map[string]any{"url": seed.Preseed.URL, "not_after": seed.Preseed.NotAfter}})
+			return &struct{ Body PreseedMade }{Body: PreseedMade{Preseed: seed.Preseed, Answers: seed.Answers}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "listPreseeds", Method: http.MethodGet, Path: "/cluster/preseeds",
+		Summary:     "The pending owner preseeds (claims at birth)",
+		Description: "Never a secret. last_error says why the last claim attempt failed; a node that has not come up yet is not an error.",
+		Tags:        tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body PreseedList }, error) {
+			if _, err := require(ctx, auth.PermClusterRead); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			l, err := s.d.Fleet.Preseeds(ctx)
+			if err != nil {
+				return nil, s.ownErr(err)
+			}
+			return &struct{ Body PreseedList }{Body: PreseedList{Preseeds: l}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "dropPreseed", Method: http.MethodDelete, Path: "/cluster/preseeds/{product}",
+		Summary:       "Forget a pending owner preseed and its setup token",
+		Description:   "EasyManager deletes the secret and the setup token it kept; a node still carrying the preseed can no longer be claimed with it. 404 cluster.no_preseed when none is pending. Audited as cluster.preseed_drop.",
+		DefaultStatus: http.StatusNoContent, Tags: tags},
+		func(ctx context.Context, in *OwnProduct) (*struct{}, error) {
+			if _, err := require(ctx, auth.PermClusterWrite); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			product, node := in.Product, ""
+			if fleet.IsEpdgKey(product) {
+				product, node = "epdg", strings.TrimPrefix(in.Product, "epdg-")
+			}
+			if err := s.d.Fleet.DropPreseed(ctx, product, node); err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "cluster.preseed_drop", TargetType: "product", TargetID: in.Product, Result: audit.ResultFailure, Error: err.Error()})
+				return nil, s.ownErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "cluster.preseed_drop", TargetType: "product", TargetID: in.Product, Result: audit.ResultSuccess})
+			return nil, nil
 		})
 }
