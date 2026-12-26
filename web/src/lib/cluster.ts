@@ -98,20 +98,39 @@ export interface ClusterBGPSession {
 
 /**
  * ClusterManager is the cluster's EasyManager, when it has one: a single VM
- * (not a pair) on the management network and the L3 transit, with its own
- * service /32. The diagram draws it as one more node, attached to the top tube
- * only. It comes from the model's optional `manager` (a core that reports one),
+ * on the management network and the L3 transit, with its own service /32, or
+ * (with two nodes) an active/standby pair like the products', the /32 floating
+ * between them. The diagram draws a single VM as one more node, attached to
+ * the top tube only, and a pair as a column of two cards, Node A to the top
+ * tube and Node B to the bottom one, with the heartbeat between them. It comes from the model's optional `manager` (a core that reports one),
  * or from the page that is EasyManager itself (the diagram's `manager` input,
  * which wins); absent, the drawing is exactly the cluster of pairs.
  */
+export interface ClusterManagerNode {
+  id: "a" | "b";
+  name: string;
+  /** The node's role in the manager pair; "unknown" when the reporter cannot tell (the core's owner record carries no role). */
+  role: "active" | "standby" | "unknown";
+  management?: string;
+  transit?: string;
+  loopback?: string;
+  health: "ok" | "failing" | "unknown";
+  /** When the pair last heard this node (the heartbeat line's end label). */
+  last_heard?: string | null;
+  /** Where to open this node's own web UI. */
+  url?: string;
+}
+
 export interface ClusterManager {
   name: string;
   version?: string;
   management?: string;
   transit?: string;
-  /** The service /32. */
+  /** The service /32 (with two nodes: the floating address, held by the active node). */
   address?: string;
   health: "ok" | "failing" | "unknown";
+  /** The manager's nodes when it runs as an active/standby pair (two entries, a then b); with none or one, it is drawn as the single node it is. */
+  nodes?: ClusterManagerNode[] | null;
   seen_at?: string | null;
   /** Where to open EasyManager (a link on its card when set). */
   url?: string;
@@ -394,15 +413,33 @@ export interface ClusterLinkView {
   pulseKey: string;
 }
 
-/** ClusterManagerView is the EasyManager as the diagram draws it: one node (always Node A's row, so its drop goes up to the top tube), its header words and its link. */
+/**
+ * ClusterManagerPairView is the EasyManager's pair as the diagram draws it:
+ * the same shape the products' pairs have where the drawing and Make Active
+ * read them (kind "manager": its own action kind, its call is the host app's).
+ */
+export interface ClusterManagerPairView {
+  kind: "manager";
+  title: string;
+  twoCol: false;
+  active: "" | "a" | "b";
+  nodes: [ClusterNodeView, ClusterNodeView];
+  lines: ClusterLineView[];
+  switchNo: ClusterNo | null;
+  greyed: boolean;
+}
+
+/** ClusterManagerView is the EasyManager as the diagram draws it: one node (always Node A's row, so its drop goes up to the top tube) or its pair, its header words and its link. */
 export interface ClusterManagerView {
   title: string;
   /** The manager's name (its card's host name line and its header). */
   name: string;
   /** "Seen: 3 s Ago", or "" when not reported. */
   seen: string;
-  /** The card's node: the same shape as every node's, so the card's header is laid out alike. */
+  /** The card's node: the same shape as every node's, so the card's header is laid out alike (with a pair: Node A's). */
   node: ClusterNodeView;
+  /** The pair (two nodes, a heartbeat between them), or null: the single node above. */
+  pair: ClusterManagerPairView | null;
   /** Where "Open EasyManager" goes; "" when not set. */
   url: string;
 }
@@ -423,11 +460,71 @@ export interface ClusterView {
   here: ClusterHere | null;
 }
 
+/** managerHealth words a manager's (or a manager node's) health. */
+function managerHealth(h: string | undefined): ClusterHealthView {
+  return h === "ok" ? { word: "OK", tone: "ok", why: "Reports Itself Healthy" } : h === "failing" ? { word: "Failing", tone: "err", why: "Reports a Fault" } : { word: "Not Known", tone: "neutral", why: "Not Known" };
+}
+
+/** managerPair is the EasyManager's pair as the diagram draws it, from its two nodes (the first two of m.nodes, a then b). */
+function managerPair(m: ClusterManager, nodes: ClusterManagerNode[], nowMs: number): ClusterManagerPairView {
+  const [na, nb] = [nodes[0], nodes[1]];
+  const active: "" | "a" | "b" = na.role === "active" && nb.role !== "active" ? "a" : nb.role === "active" && na.role !== "active" ? "b" : "";
+  const row = (k: string, v: string | undefined): ClusterRow => ({ k, v: v || "\u2014", mono: !!v });
+  const view = (n: ClusterManagerNode, id: "a" | "b"): ClusterNodeView => {
+    const health = managerHealth(n.health);
+    const rv = roleView(n.role || "unknown", n.health === "failing" ? false : undefined);
+    const holds = active === id && !!m.address;
+    const other = active && active !== id ? nodeTitle(active) : "";
+    return {
+      id,
+      title: nodeTitle(id),
+      subtitle: n.name || m.name || "Host Name Not Known",
+      subtitleMono: !!(n.name || m.name),
+      role: n.role || "unknown",
+      roleWord: rv.word,
+      roleTone: rv.tone,
+      greyed: n.health === "unknown" && rv.tone === "neutral",
+      empty: false,
+      rows: [row("MGMT", n.management), row("Transit", n.transit), row("Loopback", n.loopback), row("Version", m.version)],
+      holds,
+      pills: holds ? [{ address: m.address as string, purpose: "Service" }] : [],
+      pillsMore: 0,
+      pillNote: !m.address ? "None" : other ? `None: ${other} Holds It` : "None: No Node Holds It",
+      pillTone: !m.address || other ? "neutral" : "warn",
+      floatCount: holds ? 1 : 0,
+      here: false,
+      attach: n.health === "failing" ? "down" : n.health === "ok" ? "up" : "unknown",
+      health,
+    };
+  };
+  const known = nodes.slice(0, 2).some((n) => n.health !== "unknown");
+  const up = nodes[0].health === "failing" || nodes[1].health === "failing" ? false : nodes[0].health === "ok" && nodes[1].health === "ok" ? true : null;
+  const heard = (n: ClusterManagerNode): string => `Heard: ${ageWords(n.last_heard, nowMs) || NO_END}`;
+  const nv: [ClusterNodeView, ClusterNodeView] = [view(na, "a"), view(nb, "b")];
+  return {
+    kind: "manager",
+    title: "EasyManager",
+    twoCol: false,
+    active,
+    nodes: nv,
+    lines: [lineOf("heartbeat", "Heartbeat", up, m.seen_at ?? "", known, [heard(na), heard(nb)])],
+    switchNo: null,
+    greyed: !known,
+  };
+}
+
 /** managerView is the EasyManager as the diagram draws it (null: none, or not a manager). */
 export function managerView(m: ClusterManager | null | undefined, nowMs: number): ClusterManagerView | null {
   if (!m || typeof m !== "object" || typeof m.name !== "string") return null;
-  const health: ClusterHealthView = m.health === "ok" ? { word: "OK", tone: "ok", why: "Reports Itself Healthy" } : m.health === "failing" ? { word: "Failing", tone: "err", why: "Reports a Fault" } : { word: "Not Known", tone: "neutral", why: "Not Known" };
-  const row = (k: string, v: string | undefined): ClusterRow => ({ k, v: v || "—", mono: !!v });
+  const health = managerHealth(m.health);
+  const age = ageWords(m.seen_at, nowMs);
+  const url = typeof m.url === "string" ? m.url : "";
+  const nodes = Array.isArray(m.nodes) ? m.nodes.filter((n) => n && typeof n === "object") : [];
+  if (nodes.length >= 2) {
+    const pair = managerPair(m, nodes, nowMs);
+    return { title: "EasyManager", name: m.name, seen: age ? `Seen: ${age}` : "", node: pair.nodes[0], pair, url };
+  }
+  const row = (k: string, v: string | undefined): ClusterRow => ({ k, v: v || "\u2014", mono: !!v });
   const node: ClusterNodeView = {
     id: "a",
     title: "Node",
@@ -449,8 +546,7 @@ export function managerView(m: ClusterManager | null | undefined, nowMs: number)
     attach: m.health === "failing" ? "down" : m.health === "ok" ? "up" : "unknown",
     health,
   };
-  const age = ageWords(m.seen_at, nowMs);
-  return { title: "EasyManager", name: m.name, seen: age ? `Seen: ${age}` : "", node, url: typeof m.url === "string" ? m.url : "" };
+  return { title: "EasyManager", name: m.name, seen: age ? `Seen: ${age}` : "", node, pair: null, url };
 }
 
 const isKind = (k: string): k is ClusterKind => (CLUSTER_KINDS as string[]).includes(k);
@@ -802,7 +898,7 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
   const mgr = managerView(manager ?? m?.manager, nowMs);
   const summary = `The EasyCore cluster: ${pairs
     .map((p) => `${p.title} ${p.stateWord}${p.reason ? ` (${p.reason})` : ""}: ${p.nodes.map((n) => `${n.title} ${n.empty ? "none" : n.roleWord}${n.holds ? " holding the floating addresses" : ""}${n.here ? " (this host)" : ""}`).join(", ")}`)
-    .join("; ")}${mgr ? `; EasyManager ${mgr.name}: ${mgr.node.roleWord}, Health: ${mgr.node.health.word}` : ""}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.sessions.length ? ` (${l.sessions.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
+    .join("; ")}${mgr ? (mgr.pair ? `; EasyManager ${mgr.name}: ${mgr.pair.nodes.map((n) => `${n.title} ${n.roleWord}, Health: ${n.health.word}`).join("; ")}` : `; EasyManager ${mgr.name}: ${mgr.node.roleWord}, Health: ${mgr.node.health.word}`) : ""}. ${links.map((l) => `${l.title}: ${l.bgp ? `${l.lines[0]}${l.sessions.length ? ` (${l.sessions.map((c) => `${c.title} ${c.detail}`).join(", ")})` : ""}` : l.up ? "working" : l.tone === "err" ? "down" : "not known"}`).join("; ")}.`;
   return { pairs, manager: mgr, links, reporter, at: m?.at ?? "", footer, transit: l3 ? "L3 Transit: OSPF" : "Service Network", summary, here: h };
 }
 
@@ -835,8 +931,14 @@ export interface ClusterSwitchResult {
 
 /** ClusterActions are a product's Make Active wiring: what stands against each pair's switchover, and the call that asks a pair to make a node active. */
 export interface ClusterActions {
-  caps: Partial<Record<ClusterKind, ClusterSwitch>>;
+  caps: Partial<Record<ClusterKind | "manager", ClusterSwitch>>;
   onMakeActive: (kind: ClusterKind, node: "a" | "b") => Promise<ClusterSwitchResult>;
+  /**
+   * Make Active on the EasyManager pair's cards (its own action kind, "manager"):
+   * the host app decides the call (EasyManager asks its own POST /api/v1/ha/switchover).
+   * Absent (the products): the manager pair's buttons are not drawn.
+   */
+  onMakeActiveManager?: (node: "a" | "b") => Promise<ClusterSwitchResult>;
 }
 
 /**
@@ -856,14 +958,15 @@ export interface ClusterSwitchBody {
 }
 
 /** The pairs' names in a Make Active question ("Make Core Node B Active?"). */
-export const SWITCH_NAMES: Record<ClusterKind, string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "EasyDNS" };
+export const SWITCH_NAMES: Record<ClusterKind | "manager", string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "EasyDNS", manager: "EasyManager" };
 
 /** What a switchover does to each pair's users, in plain words (the confirm says it before anything happens). */
-export const SWITCH_EFFECT: Record<ClusterKind, string> = {
+export const SWITCH_EFFECT: Record<ClusterKind | "manager", string> = {
   core: "Every UE re-attaches, and the radios reconnect to the new active node (a 5G gNB can take about 4 minutes).",
   ims: "Calls in progress may drop; phones re-register with the new active node.",
   epdg: "Wi-Fi calling tunnels drop and are set up again on the new active node.",
   dns: "DNS queries move to the other node: the floating DNS addresses pause for some seconds; ns1 and ns2 keep answering.",
+  manager: "The web UI and the API move to the other node: the service address pauses for some seconds, sessions may need a new sign-in, and the cluster keeps running meanwhile.",
 };
 
 /** The reasons the shared rule itself gives, each explained. */
@@ -933,6 +1036,16 @@ export interface ClusterMakeActive {
 }
 
 /**
+ * managerMakeActive is a manager pair node's Make Active button: not drawn at
+ * all when the host app gives no call for it (cap null: the products), else
+ * the same rule as every pair's (makeActiveState).
+ */
+export function managerMakeActive(p: ClusterManagerPairView, n: ClusterNodeView, cap: ClusterSwitch | null | undefined): ClusterMakeActive {
+  if (!cap) return { show: false, enabled: false, label: "Make Active", word: "", why: "" };
+  return makeActiveState(p, n, cap);
+}
+
+/**
  * makeActiveState is a node card's Make Active button, in this order: none
  * on an empty slot; Active Now (disabled) on the active node or a single
  * node; then disabled when the page has no wiring, the pair is not known,
@@ -941,7 +1054,7 @@ export interface ClusterMakeActive {
  * node is not a standby, its copy of the data is behind, or the product's
  * own rule says not now (block); otherwise enabled.
  */
-export function makeActiveState(p: ClusterPairView, n: ClusterNodeView, cap: ClusterSwitch | null | undefined): ClusterMakeActive {
+export function makeActiveState(p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView, cap: ClusterSwitch | null | undefined): ClusterMakeActive {
   const name = `${SWITCH_NAMES[p.kind]} ${n.title}`;
   const no = (x: ClusterNo): ClusterMakeActive => ({ show: true, enabled: false, label: "Make Active", word: x.word, why: x.why });
   if (n.empty) return { show: false, enabled: false, label: "Make Active", word: "", why: "" };
@@ -965,7 +1078,7 @@ export function makeActiveState(p: ClusterPairView, n: ClusterNodeView, cap: Clu
 }
 
 /** makeActiveConfirm is the question before a switchover: its title, what it does to users, what the pair does, and the confirm button's label. */
-export function makeActiveConfirm(p: ClusterPairView, n: ClusterNodeView): { title: string; effect: string; what: string; confirm: string } {
+export function makeActiveConfirm(p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView): { title: string; effect: string; what: string; confirm: string } {
   const name = SWITCH_NAMES[p.kind];
   const other = p.nodes.find((x) => x.id !== n.id);
   return {
@@ -983,7 +1096,7 @@ export const SWITCH_WAIT_S = 90;
 export type ClusterSwitchPhase = "sending" | "refused" | "failed" | "waiting" | "done" | "timeout";
 
 /** makeActiveProgress words a Make Active's phase for its dialog (reason: the pair's answer; waited: seconds since it was accepted). */
-export function makeActiveProgress(phase: ClusterSwitchPhase, p: ClusterPairView, n: ClusterNodeView, reason = "", waited = 0): { text: string; tone: ClusterTone } {
+export function makeActiveProgress(phase: ClusterSwitchPhase, p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView, reason = "", waited = 0): { text: string; tone: ClusterTone } {
   const name = `${SWITCH_NAMES[p.kind]} ${n.title}`;
   switch (phase) {
     case "sending":

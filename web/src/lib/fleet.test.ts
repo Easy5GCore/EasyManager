@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ClusterModel, ClusterPair } from "./cluster.ts";
-import { fleetStats, findNode, liveWords, nodeRows, type FleetPairLike, type FleetViewLike } from "./fleet.ts";
+import { fleetStats, findNode, liveWords, managerCard, nodeRows, type FleetPairLike, type FleetViewLike } from "./fleet.ts";
 
 const KINDS = [
   ["core", "EasyOpen5GS", 10],
@@ -133,4 +133,15 @@ test("the live view's words", () => {
   const down = view({ live: { ok: false, failures: 3, interval_seconds: 10, error: "timeout" } });
   assert.deepEqual(liveWords(down, at), { text: "Core Not Answering: 3 Polls", tone: "err" });
   assert.equal(liveWords(view({ live: { ok: false, failures: 0, interval_seconds: 10 } }), at).text, "Waiting for the First Poll");
+});
+
+test("managerCard: the single EasyManager has no nodes; in cluster mode the pair's nodes ride along", () => {
+  const base = { hostname: "MGR", management: "198.51.100.40", version: "v1", db_ok: true, last_poll_ok: true };
+  assert.equal(managerCard(base).nodes, undefined);
+  assert.equal(managerCard({ ...base, nodes: [] }).nodes, undefined);
+  const nodes = (["a", "b"] as const).map((id, i) => ({ id, name: `MGR-${id}`, role: i ? ("standby" as const) : ("active" as const), health: "ok" as const, management: `198.51.100.${40 + i}` }));
+  const c = managerCard({ ...base, transit: "203.0.113.40", address: "192.0.2.40", nodes });
+  assert.deepEqual(c.nodes, nodes);
+  assert.equal(c.address, "192.0.2.40");
+  assert.equal(c.health, "ok");
 });

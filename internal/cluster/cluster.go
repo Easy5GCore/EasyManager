@@ -52,6 +52,8 @@ type Manager struct {
 	URL        string     `json:"url,omitempty" required:"false" doc:"Where to open EasyManager"`
 	Health     string     `json:"health" enum:"ok,failing,unknown" doc:"ok: the owner token was used in the last 2 minutes; unknown: longer ago; failing: more than 10 minutes ago"`
 	SeenAt     *time.Time `json:"seen_at" nullable:"true" doc:"When EasyManager last called with its owner token"`
+	// Nodes are the manager's nodes when it runs as an active/standby pair (two, a then b); empty for the single VM.
+	Nodes []ManagerNode `json:"nodes,omitempty" required:"false" doc:"EasyManager's nodes when it runs as an active/standby pair (two entries, a then b; the Address above is then the floating service /32, held by the active node); absent for a single EasyManager. The core knows each node's name, URL and where it reaches it, not its role (role is unknown there); EasyManager fills the role in its own view"`
 }
 
 // NormalizeBGP gives the sessions their empty form.
@@ -183,3 +185,15 @@ func (p *Pair) Normalize() {
 
 // Bool is a pointer to b.
 func Bool(b bool) *bool { return &b }
+
+// ManagerNode is one node of an EasyManager pair as the model carries it.
+type ManagerNode struct {
+	ID         string `json:"id" enum:"a,b" doc:"The node's letter: a or b"`
+	Name       string `json:"name" doc:"The node's name"`
+	Role       string `json:"role" enum:"active,standby,unknown" doc:"The node's role in the pair; unknown when the reporter cannot tell (the core's owner record carries no role)"`
+	Management string `json:"management,omitempty" required:"false" doc:"The node's management address"`
+	Transit    string `json:"transit,omitempty" required:"false" doc:"The node's address on the transit"`
+	Loopback   string `json:"loopback,omitempty" required:"false" doc:"The node's loopback"`
+	Health     string `json:"health" enum:"ok,failing,unknown" doc:"The node's own health as the reporter knows it"`
+	URL        string `json:"url,omitempty" required:"false" doc:"Where to open the node's own web UI"`
+}

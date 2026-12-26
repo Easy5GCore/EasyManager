@@ -6,9 +6,11 @@ import {
   makeActiveConfirm,
   makeActiveProgress,
   makeActiveState,
+  managerMakeActive,
   SWITCH_NAMES,
   SWITCH_WAIT_S,
   type ClusterActions,
+  type ClusterSwitchResult,
   type ClusterHere,
   type ClusterKind,
   type ClusterManager,
@@ -20,6 +22,7 @@ import {
   type ClusterSwitchPhase,
   type ClusterTone,
   type ClusterView,
+  type ClusterManagerPairView,
   type ClusterManagerView,
 } from "@/lib/cluster";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
@@ -407,7 +410,7 @@ function Dot({ x, y, color, r = 4 }: { x: number; y: number; color: string; r?: 
  * floating addresses. It rests on the transit (Wide: its bottom edge on the
  * line; Tall: its left edge), which runs along its edge and not through it.
  */
-function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView; p: ClusterPairView; b: LBox; head: LCardHead; rowsN: number; act?: LBox; ma?: ClusterMakeActive; onAct?: () => void }) {
+function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView; p: ClusterPairView | ClusterManagerPairView; b: LBox; head: LCardHead; rowsN: number; act?: LBox; ma?: ClusterMakeActive; onAct?: () => void }) {
   const { x, y, h: ch } = b;
   const label = `${p.title} ${n.title}: ${n.empty ? "none" : `${n.roleWord}, Health: ${n.health.word}`}${n.holds ? ", holds the floating addresses" : ""}${n.here ? ", this host" : ""}`;
   if (n.empty)
@@ -532,8 +535,8 @@ function ManagerCard({ m, c, link }: { m: ClusterManagerView; c: LCard; link: LB
 /** ManagerHead is the EasyManager's header, across the top, centred over its column (in line with its drop). */
 function ManagerHead({ m, h }: { m: ClusterManagerView; h: LManager["head"] }) {
   return (
-    <g role="group" aria-label={`${m.title}: ${m.node.roleWord}. ${h.rows.slice(1).map((r) => r.text).join(" ")}`}>
-      <title>{`${m.title} (${m.name}): ${m.node.roleWord}, Health: ${m.node.health.word}`}</title>
+    <g role="group" aria-label={`${m.title}: ${m.pair ? "Pair" : m.node.roleWord}. ${h.rows.slice(1).map((r) => r.text).join(" ")}`}>
+      <title>{m.pair ? `${m.title} (${m.name}): ${m.pair.nodes.map((n) => `${n.title} ${n.roleWord}, Health: ${n.health.word}`).join("; ")}` : `${m.title} (${m.name}): ${m.node.roleWord}, Health: ${m.node.health.word}`}</title>
       {h.rows.map((r, i) => (
         <T key={i} x={h.box.x + h.box.w / 2} y={r.y} anchor="middle" fill={headFill(r)} size={r.size} weight={r.weight}>
           {r.text}
@@ -598,7 +601,7 @@ function MakeActiveButton({ b, ma, name, onAct }: { b: LBox; ma: ClusterMakeActi
  * or receives the copy), its end dots its state. The replication's arrow
  * points the way it copies; the heartbeat glows on each beat.
  */
-function PairLines({ p, lines }: { p: ClusterPairView; lines: LPairLine[] }) {
+function PairLines({ p, lines }: { p: ClusterPairView | ClusterManagerPairView; lines: LPairLine[] }) {
   return (
     <g role="group" aria-label={`${p.title} pair lines: ${p.lines.map((l) => `${l.title} ${l.detail} (Node A: ${l.ends[0]}, Node B: ${l.ends[1]})`).join(", ")}`}>
       {lines.map(({ l, path, label, titleSize: ts, detailSize: ds, details, ends, endSize }) => {
@@ -753,11 +756,11 @@ const PULSE_CSS = `
 `;
 
 /** ClusterSvg is the drawing itself, at the layout's size; actOf is each card's Make Active button, onAct what pressing an enabled one does. */
-function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; actOf: (p: ClusterPairView, n: ClusterNodeView) => ClusterMakeActive; onAct?: (p: ClusterPairView, n: ClusterNodeView) => void }) {
+function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; actOf: (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => ClusterMakeActive; onAct?: (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => void }) {
   const by = Object.fromEntries(v.pairs.map((p) => [p.kind, p])) as Record<string, ClusterPairView>;
   const nodeOf = (kind: string, id: "a" | "b") => by[kind].nodes[id === "a" ? 0 : 1];
-  const isActive = (p: ClusterPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single") && n.attach === "up" && !p.greyed;
-  const portFill = (p: ClusterPairView, n: ClusterNodeView) => (isActive(p, n) ? tok.ok.c : n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
+  const isActive = (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single") && n.attach === "up" && !p.greyed;
+  const portFill = (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => (isActive(p, n) ? tok.ok.c : n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
   const tr = L.transit;
   const [r0, r1] = L.riser.pts;
   const [g0] = L.stub.pts;
@@ -769,7 +772,8 @@ function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; 
   // The nodes of the pairs (the EasyManager's card is drawn on its own: it is no pair's node).
   const pairCards = L.cards.filter((c): c is LCard & { kind: ClusterKind } => c.kind !== "manager");
   const mgr = v.manager;
-  const portOf = (c: LCard) => (c.kind === "manager" ? (mgr ? { p: null, n: mgr.node } : null) : { p: by[c.kind], n: nodeOf(c.kind, c.id) });
+  const portOf = (c: LCard): { p: ClusterPairView | ClusterManagerPairView | null; n: ClusterNodeView } | null =>
+    c.kind === "manager" ? (mgr ? (mgr.pair ? { p: mgr.pair, n: mgr.pair.nodes[c.id === "a" ? 0 : 1] } : { p: null, n: mgr.node }) : null) : { p: by[c.kind], n: nodeOf(c.kind, c.id) };
   // Each lane's look: flowing from the active node, faint from a standby that answers, none from a node down or not known.
   const laneLook = (l: LLane): "flow" | "faint" | null => {
     const c = cardOf.get(l.card);
@@ -794,7 +798,11 @@ function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; 
         return <NodeCard key={box.id} n={n} p={p} b={box} head={head} rowsN={L.rowsN} act={act} ma={actOf(p, n)} onAct={onAct ? () => onAct(p, n) : undefined} />;
       })}
       {/* the transit: a tube across the top and one across the bottom (a wall in its hue round a darker core), each labelled at its far left; the router's riser onto the top one, the bottom one's to the router drawn again under it */}
-      {mgr && L.manager && <ManagerCard m={mgr} c={L.manager.card} link={L.manager.link} />}
+      {mgr && L.manager && !mgr.pair && <ManagerCard m={mgr} c={L.manager.card} link={L.manager.link} />}
+      {mgr?.pair && L.manager?.pair && [L.manager.card, L.manager.pair.b].map((c) => {
+        const n = mgr.pair!.nodes[c.id === "a" ? 0 : 1];
+        return <NodeCard key={c.box.id} n={n} p={mgr.pair!} b={c.box} head={c.head} rowsN={L.rowsN} act={c.act} ma={actOf(mgr.pair!, n)} onAct={onAct ? () => onAct(mgr.pair!, n) : undefined} />;
+      })}
       <g role="group" aria-label={`${tr.labels[0].lines[0]}: ${tr.legend}`}>
         <line x1={r0[0]} y1={r0[1]} x2={r1[0]} y2={r1[1] - half} stroke={hue("transit")} strokeWidth={3} />
         <line x1={g0[0]} y1={g0[1]} x2={g0[0]} y2={tr.bottom + half} stroke={hue("transit")} strokeOpacity={0.7} strokeWidth={3} strokeDasharray="6 4" />
@@ -856,6 +864,7 @@ function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; 
       {L.pairLines.map(({ kind, lines }) => (
         <PairLines key={kind} p={by[kind]} lines={lines} />
       ))}
+      {mgr?.pair && L.manager?.pair && <PairLines p={mgr.pair} lines={L.manager.pair.lines} />}
       {/* the core's BGP sessions, a line each, node to node, hopping every line they cross (the hopping ones drawn last, over the lines they hop) */}
       {[...L.bgp.filter((b) => !L.jumps.some((j) => j.on === b.id)), ...L.bgp.filter((b) => L.jumps.some((j) => j.on === b.id))].map((b) => (
         <BgpLine key={b.id} b={b} jumps={L.jumps} />
@@ -1100,8 +1109,8 @@ function DesignSwitch({ value, onChange }: { value: DesignId; onChange: (d: Desi
  * active later).
  * Above the expanded canvas too.
  */
-function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; ask: { kind: ClusterKind; id: "a" | "b" }; onClose: () => void; onMakeActive: ClusterActions["onMakeActive"] }) {
-  const p = v.pairs.find((x) => x.kind === ask.kind);
+function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; ask: { kind: ClusterKind | "manager"; id: "a" | "b" }; onClose: () => void; onMakeActive: (kind: ClusterKind | "manager", node: "a" | "b") => Promise<ClusterSwitchResult> }) {
+  const p = ask.kind === "manager" ? v.manager?.pair : v.pairs.find((x) => x.kind === ask.kind);
   const n = p?.nodes.find((x) => x.id === ask.id);
   const [phase, setPhase] = useState<ClusterSwitchPhase | null>(null);
   const [reason, setReason] = useState("");
@@ -1205,7 +1214,7 @@ function MakeActiveDialog({ v, ask, onClose, onMakeActive }: { v: ClusterView; a
  * kept in the browser.
  */
 export function ClusterDiagram({ model, now, here, actions, manager }: { model: ClusterModel | null | undefined; now?: number; here?: ClusterHere | null; actions?: ClusterActions | null; manager?: ClusterManager | null }) {
-  const [ask, setAsk] = useState<{ kind: ClusterKind; id: "a" | "b" } | null>(null);
+  const [ask, setAsk] = useState<{ kind: ClusterKind | "manager"; id: "a" | "b" } | null>(null);
   const [design, setDesign] = useState<DesignId>(() => {
     try {
       return readDesign(window.localStorage.getItem(DESIGN_KEY));
@@ -1237,9 +1246,14 @@ export function ClusterDiagram({ model, now, here, actions, manager }: { model: 
     <figure className="ecd w-full">
       <style>{`${PALETTE_CSS}\n${PULSE_CSS}`}</style>
       <ZoomCanvas w={L.W} h={L.H} label="The EasyCore cluster" fitKey={design} extra={<DesignSwitch value={design} onChange={choose} />}>
-        <ClusterSvg L={L} v={v} actOf={(p, n) => makeActiveState(p, n, actions ? actions.caps[p.kind] : null)} onAct={actions ? (p, n) => setAsk({ kind: p.kind, id: n.id }) : undefined} />
+        <ClusterSvg
+          L={L}
+          v={v}
+          actOf={(p, n) => (p.kind === "manager" ? managerMakeActive(p, n, actions?.onMakeActiveManager ? (actions.caps.manager ?? { denied: null, block: null }) : null) : makeActiveState(p, n, actions ? actions.caps[p.kind] : null))}
+          onAct={actions ? (p, n) => setAsk({ kind: p.kind, id: n.id }) : undefined}
+        />
       </ZoomCanvas>
-      {ask && actions && <MakeActiveDialog key={`${ask.kind}:${ask.id}`} v={v} ask={ask} onClose={() => setAsk(null)} onMakeActive={actions.onMakeActive} />}
+      {ask && actions && <MakeActiveDialog key={`${ask.kind}:${ask.id}`} v={v} ask={ask} onClose={() => setAsk(null)} onMakeActive={(kind, node) => (kind === "manager" ? (actions.onMakeActiveManager ?? (() => Promise.reject(new Error("No call for the EasyManager pair"))))(node) : actions.onMakeActive(kind, node))} />}
       <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-fg-muted">
         <LegendBox color="var(--color-ok)" text="Active Node" />
         <LegendBox color={BLUE} text="Standby Node" />
@@ -1248,7 +1262,7 @@ export function ClusterDiagram({ model, now, here, actions, manager }: { model: 
             <svg width="30" height="14" aria-hidden>
               <rect x="1" y="1" width="28" height="12" rx="3" fill="none" stroke={tok.ok.c} strokeWidth="2" />
             </svg>
-            EasyManager: One Node, Not in a Pair, on the Management Network and the Transit (Top Tube Only); No Make Active
+            {v.manager.pair ? "EasyManager: a Pair Like the Others: Node A Drops Up to the Top Tube, Node B Down to the Bottom One; the Service /32 Floats to the Active Node" : "EasyManager: One Node, Not in a Pair, on the Management Network and the Transit (Top Tube Only); No Make Active"}
           </span>
         )}
         <LegendBox color="var(--color-fg-subtle)" text="Not Known" dashed />

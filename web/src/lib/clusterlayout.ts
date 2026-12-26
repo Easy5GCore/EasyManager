@@ -46,7 +46,12 @@
  * in a fifth column at the right end, level with the Node A row, with its
  * drop up to the top tube only (it is one node, not a pair: no Node B, no
  * pair lines, no BGP, no Make Active), its own header centred over it, and
- * its own lane in the top tube. Without one the drawing is unchanged.
+ * its own lane in the top tube. Without one the drawing is unchanged. An
+ * EasyManager that runs as a pair (two nodes) is drawn as the products' pairs
+ * are: Node A in the Node A row with its drop up to the top tube, Node B in
+ * the Node B row with its drop down to the bottom one, the heartbeat between
+ * them on the column's middle, the header centred over the pair, its own lane
+ * in each tube; Make Active on each card when the host app gives a call.
  *
  * Every pair line and every BGP line is labelled at both ends, each end
  * saying what is at that end (the node's address, when it was last heard,
@@ -240,7 +245,7 @@ export interface LCardHead {
 
 /** LCard is a node's card: its box, its header, its Make Active button (act), its drop onto its transit line from its middle (Node A the top one, Node B the bottom one) and its tap (where they meet); a single node's empty slot has none of the three. */
 export interface LCard {
-  /** "manager": the EasyManager's card (Node A's row, drop up to the top tube, no Make Active button). */
+  /** "manager": the EasyManager's card (the single node: Node A's row, drop up to the top tube, no Make Active button; a pair's: Node A's row and Node B's like the products', Make Active when the host app gives a call). */
   kind: ClusterKind | "manager";
   id: "a" | "b";
   box: LBox;
@@ -312,8 +317,11 @@ export interface LPairLine {
 /** LManager is the EasyManager's header (its box and words, centred over its column) and its card's link ("Open EasyManager" when the page has an address for it; else the note in its place). */
 export interface LManager {
   head: { box: LBox; rows: HeadRow[] };
+  /** The card (with a pair: Node A's, level with the products' Node A row). */
   card: LCard;
   link: LBox;
+  /** A pair of two nodes: Node B's card (level with the Node B row, its drop down to the bottom tube) and the heartbeat between the two; null: the single node. */
+  pair: { b: LCard; lines: LPairLine[] } | null;
 }
 
 export interface ClusterLayout {
@@ -474,7 +482,8 @@ export function managerCardHeight(rowsN: number): number {
 /** managerHeadRows are the EasyManager's header lines (y from its top), centred on its column: its name, then its manager's name and when it was last seen; w: the widest line's width. */
 function managerHeadRows(m: ClusterManagerView, w: number): { rows: HeadRow[]; h: number; w: number } {
   const rows: HeadRow[] = [{ text: clipTo(m.title, 15, w, true), y: 16, size: 15, weight: 700, tone: "ink" }];
-  rows.push({ text: clipTo(m.name ? `Single Node: ${m.name}` : "Single Node", 12, w), y: 36, size: 12, weight: 400, tone: "muted" });
+  const kind = m.pair ? "Pair" : "Single Node";
+  rows.push({ text: clipTo(m.name ? `${kind}: ${m.name}` : kind, 12, w), y: 36, size: 12, weight: 400, tone: "muted" });
   let y = 36;
   if (m.seen) {
     y += 16;
@@ -744,14 +753,30 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
 
   // The EasyManager's card: one node, Node A's row, its drop up to the top tube from its middle; shorter than a pair's cards (no floating addresses), its link under its rows.
   let manager: LManager | null = null;
-  if (v.manager) {
+  const mp = v.manager?.pair ?? null;
+  if (v.manager && mp) {
+    // A pair: two cards the size of the products' (Node A's row and Node B's), each with its drop from its middle, Node A up to the top tube, Node B down to the bottom one: the heartbeat between them, the header centred over the column (so over the midpoint of the two drops).
+    const dx = mgrX + CW / 2;
+    const one = (id: "a" | "b"): LCard => {
+      const n = mp.nodes[id === "a" ? 0 : 1];
+      const box: LBox = { id: cardId("manager", id), kind: "card", x: mgrX, y: id === "a" ? ya : yb, w: CW, h: ch };
+      const act = { ...cardParts(box, rowsN).act, id: `act:manager:${id}` };
+      const pts: Pt[] = id === "a" ? [[dx, box.y], [dx, TOP]] : [[dx, box.y + ch], [dx, BOT]];
+      const drop: LPath = { id: `drop:manager:${id}`, kind: "drop", pts, ends: [box.id] };
+      return { kind: "manager", id, box, head: cardHead(n, box), act, onTransit: true, drop, tap: pts[1] };
+    };
+    const [a, b] = [one("a"), one("b")];
+    const head = { box: { id: "head:manager", kind: "head" as const, x: dx - mrows!.w / 2, y: M, w: mrows!.w, h: mrows!.h }, rows: mrows!.rows.map((r) => ({ ...r, y: M + r.y })) };
+    manager = { head, card: a, link: a.act!, pair: { b, lines: [] } };
+    cards.push(a, b);
+  } else if (v.manager) {
     const box: LBox = { id: cardId("manager", "a"), kind: "card", x: mgrX, y: ya, w: CW, h: managerCardHeight(v.manager.node.rows.length) };
     const dx = box.x + CW / 2;
     const drop: LPath = { id: "drop:manager:a", kind: "drop", pts: [[dx, box.y], [dx, TOP]], ends: [box.id] };
     const card: LCard = { kind: "manager", id: "a", box, head: cardHead(v.manager.node, box), onTransit: true, drop, tap: drop.pts[1] };
     const link: LBox = { id: "act:manager:a", kind: "act", x: box.x + 12, y: cardParts(box, v.manager.node.rows.length).act.y, w: CW - 24, h: ACT.h };
     const head = { box: { id: "head:manager", kind: "head" as const, x: dx - mrows!.w / 2, y: M, w: mrows!.w, h: mrows!.h }, rows: mrows!.rows.map((r) => ({ ...r, y: M + r.y })) };
-    manager = { head, card, link };
+    manager = { head, card, link, pair: null };
     cards.push(card);
   }
 
@@ -773,35 +798,34 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
   const lanes = lanesOf(cards, hub, TOP, BOT);
 
   // Each pair's own lines, straight down from Node A to Node B about the column's middle, each labelled right of it: its title and state in the middle, each end's words by that end.
-  const pairLines = DRAW_ORDER.map((kind) => {
-    const p = by[kind];
+  const pairLinesOf = (kind: ClusterKind | "manager", lines: ClusterLineView[], cx: number): LPairLine[] => {
     const room = () => LINE_ROOM;
-    const k = lineLabelScale(p.lines, room);
+    const k = lineLabelScale(lines, room);
     const ts = 10.5 * k;
     const ds = 10 * k;
-    const es = END_SIZE * endScale(p.lines, room);
-    return {
-      kind,
-      lines: p.lines.map((l, i): LPairLine => {
-        const lx = colX[kind] + CW / 2 + lineOffset(i, p.lines.length);
-        const pts: Pt[] = [
-          [lx, ya + ch],
-          [lx, yb],
-        ];
-        const details = detailLines(l);
-        const block = ts + details.length * (ds + 3);
-        const w = Math.max(textW(l.title, ts, false, true), ...details.map((d) => textW(d, ds)));
-        const id = `pair:${kind}:${l.key}`;
-        const lb: LBox = { id: `label:${id}`, kind: "label", x: lx + LABEL_DX, y: (ya + ch + yb) / 2 - block / 2, w, h: block + 3, of: id };
-        const end = (e: 0 | 1): LPairEnd => {
-          const text = clipTo(l.ends[e], es, LINE_ROOM, false, l.endsMono);
-          const eh = es + 3;
-          return { text, box: { id: `label:${id}:${e ? "b" : "a"}`, kind: "label", x: lx + LABEL_DX, y: e ? yb - END_DY - eh : ya + ch + END_DY, w: Math.ceil(textW(text, es, l.endsMono)), h: eh, of: id, end: e } };
-        };
-        return { l, path: { id, kind: "pair", pts, ends: [cardId(kind, "a"), cardId(kind, "b")] }, label: lb, titleSize: ts, detailSize: ds, details, ends: [end(0), end(1)], endSize: es };
-      }),
-    };
-  });
+    const es = END_SIZE * endScale(lines, room);
+    return lines.map((l, i): LPairLine => {
+      const lx = cx + lineOffset(i, lines.length);
+      const pts: Pt[] = [
+        [lx, ya + ch],
+        [lx, yb],
+      ];
+      const details = detailLines(l);
+      const block = ts + details.length * (ds + 3);
+      const w = Math.max(textW(l.title, ts, false, true), ...details.map((d) => textW(d, ds)));
+      const id = `pair:${kind}:${l.key}`;
+      const lb: LBox = { id: `label:${id}`, kind: "label", x: lx + LABEL_DX, y: (ya + ch + yb) / 2 - block / 2, w, h: block + 3, of: id };
+      const end = (e: 0 | 1): LPairEnd => {
+        const text = clipTo(l.ends[e], es, LINE_ROOM, false, l.endsMono);
+        const eh = es + 3;
+        return { text, box: { id: `label:${id}:${e ? "b" : "a"}`, kind: "label", x: lx + LABEL_DX, y: e ? yb - END_DY - eh : ya + ch + END_DY, w: Math.ceil(textW(text, es, l.endsMono)), h: eh, of: id, end: e } };
+      };
+      return { l, path: { id, kind: "pair", pts, ends: [cardId(kind, "a"), cardId(kind, "b")] }, label: lb, titleSize: ts, detailSize: ds, details, ends: [end(0), end(1)], endSize: es };
+    });
+  };
+  const pairLines = DRAW_ORDER.map((kind) => ({ kind, lines: pairLinesOf(kind, by[kind].lines, colX[kind] + CW / 2) }));
+  // The EasyManager's pair, when it is one: its heartbeat on its column's middle, as every pair's lines are.
+  if (manager?.pair) manager.pair.lines = pairLinesOf("manager", v.manager!.pair!.lines, mgrX + CW / 2);
 
   // The BGP sessions: a line each across its gap, EasyIMS's the mirror image of EasyDNS's, each end labelled LABEL_U in from its card.
   const gap: Gap = { G: GAP, ya, yb, ch, mid: (ya + ch + yb) / 2 };
@@ -834,7 +858,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
   // The headers, across the top, each centred over its column (in line with its drops).
   const heads = DRAW_ORDER.map((kind) => placeHead(by[kind], hr[kind].rows, colX[kind] + CW / 2 - hr[kind].w / 2, M, hr[kind].w, hr[kind].h));
 
-  const paths: LPath[] = [...transitPaths, riser, stub, ...cards.flatMap((c) => (c.drop ? [c.drop] : [])), ...pairLines.flatMap((p) => p.lines.map((l) => l.path)), ...bgp.map((b) => b.path)];
+  const paths: LPath[] = [...transitPaths, riser, stub, ...cards.flatMap((c) => (c.drop ? [c.drop] : [])), ...pairLines.flatMap((p) => p.lines.map((l) => l.path)), ...(manager?.pair?.lines ?? []).map((l) => l.path), ...bgp.map((b) => b.path)];
   const jumps = jumpsOf(paths, axis);
 
   // Everything's extent, then the footer under it.
@@ -855,6 +879,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     ...cards.map((c) => c.box),
     ...labels.map((l) => l.box),
     ...pairLines.flatMap((p) => p.lines.flatMap((l) => [l.label, ...l.ends.map((e) => e.box)])),
+    ...(manager?.pair?.lines ?? []).flatMap((l) => [l.label, ...l.ends.map((e) => e.box)]),
     ...bgp.flatMap((b) => b.ends.map((e) => e.box)),
     footer,
   ];

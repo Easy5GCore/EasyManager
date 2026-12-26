@@ -24,7 +24,7 @@
 // SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clusterView, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
+import { clusterView, makeActiveConfirm, managerMakeActive, SWITCH_EFFECT, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
 import { readFileSync } from "node:fs";
 import { ACT, ACT_NOTE_W, CW, cardHead, cardId, cardParts, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, LANE_SEP, LANE_W, layoutCluster, lineOffset, PAIR_DX, readDesign, ROUTE_KEYS, ROUTER_PORT, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
 
@@ -895,4 +895,107 @@ test("the EasyManager's words: Single Node, MGMT, Transit, Service /32 and Versi
   assert.equal(clusterView({ ...full(), manager: {} as never }, NOW).manager, null);
   assert.equal(clusterView(full(), NOW).manager, null);
   assert.doesNotMatch(clusterView(full(), NOW).summary, /EasyManager/);
+});
+
+// ---------------------------------------------------------------- the EasyManager as a pair
+
+const MGR_NODES = (roles: ["active" | "standby" | "unknown", "active" | "standby" | "unknown"] = ["active", "standby"], health: "ok" | "failing" | "unknown" = "ok") =>
+  (["a", "b"] as const).map((id, i) => ({ id, name: `MANAGER-00101${i ? "-B" : ""}`, role: roles[i], management: `198.51.100.${40 + i}`, transit: `203.0.113.${40 + i}`, loopback: `192.0.2.${140 + i}`, health }));
+const PAIR = { ...MANAGER, nodes: MGR_NODES() };
+
+test("the EasyManager pair: two cards the size of the products', Node A level with the Node A row and Node B with the Node B row, in one column right of the ePDG, drops up and down from their middles, a heartbeat between them centred on the column, the header centred over it, in every design, shape, host and role; no new crossings", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes())
+      for (const here of HERES)
+        for (const roles of [["active", "standby"], ["standby", "active"], ["unknown", "unknown"]] as const)
+          for (const health of ["ok", "failing", "unknown"] as const) {
+            const L = layoutCluster(clusterView(m, NOW, here, { ...MANAGER, nodes: MGR_NODES([...roles], health) }), d);
+            const base = layoutCluster(clusterView(m, NOW, here), d);
+            const c = checkLayout(L);
+            const tag = `${d}: ${name} (${hereName(here)}, ${roles.join("/")}, ${health})`;
+            assert.deepEqual(c.faults, [], tag);
+            const mg = L.manager!;
+            const [ca, cb] = [mg.card, mg.pair!.b];
+            assert.equal(L.cards.length, 10, tag);
+            assert.deepEqual([ca.box.id, cb.box.id], [cardId("manager", "a"), cardId("manager", "b")]);
+            const epdg = { a: L.cards.find((x) => x.kind === "epdg" && x.id === "a")!, b: L.cards.find((x) => x.kind === "epdg" && x.id === "b")! };
+            assert.ok(ca.box.x >= epdg.a.box.x + epdg.a.box.w + 40, `${tag}: right of the ePDG, clear of it`);
+            assert.equal(ca.box.x, cb.box.x, "one column");
+            assert.equal(ca.box.y, epdg.a.box.y, "Node A level with the Node A row");
+            assert.equal(cb.box.y, epdg.b.box.y, "Node B level with the Node B row");
+            assert.equal(ca.box.h, epdg.a.box.h, "the products' card height");
+            const mid = ca.box.x + ca.box.w / 2;
+            assert.deepEqual(ca.drop!.pts, [[mid, ca.box.y], [mid, L.transit.top]], "Node A's drop: its middle up to the top tube");
+            assert.deepEqual(cb.drop!.pts, [[mid, cb.box.y + cb.box.h], [mid, L.transit.bottom]], "Node B's drop: its middle down to the bottom tube");
+            assert.equal(L.lanes.filter((l) => l.card === ca.box.id && l.tube === "transit").length, 1);
+            assert.equal(L.lanes.filter((l) => l.card === cb.box.id && l.tube === "transit:bottom").length, 1);
+            assert.equal(mg.head.box.x + mg.head.box.w / 2, mid, "the header is centred over the pair, on the midpoint of the two drops");
+            assert.equal((ca.drop!.pts[0][0] + cb.drop!.pts[0][0]) / 2, mid);
+            assert.equal(mg.pair!.lines.length, 1, "the heartbeat");
+            const hb = mg.pair!.lines[0];
+            assert.equal(hb.l.key, "heartbeat");
+            assert.deepEqual(hb.path.pts, [[mid, ca.box.y + ca.box.h], [mid, cb.box.y]], "the heartbeat from Node A's bottom to Node B's top, on the column's middle");
+            assert.deepEqual(hb.path.ends, [ca.box.id, cb.box.id]);
+            assert.equal(L.pairLines.length, 4);
+            assert.ok(ca.act && cb.act, "both cards have a Make Active box");
+            assert.equal(c.crossings, checkLayout(base).crossings, `${tag}: no new crossings`);
+            assert.equal(L.paths.filter((p) => p.kind === "drop" && p.id.startsWith("drop:manager")).length, 2);
+          }
+});
+
+test("the EasyManager with none or one node keeps the single-node drawing exactly; with two it is a pair", () => {
+  for (const d of IDS)
+    for (const [name, m] of shapes()) {
+      const single = layoutCluster(clusterView(m, NOW, null, MANAGER), d);
+      for (const nodes of [undefined, null, [], MGR_NODES().slice(0, 1)]) {
+        const L = layoutCluster(clusterView(m, NOW, null, { ...MANAGER, nodes }), d);
+        assert.deepEqual(L, single, `${d}: ${name}: ${JSON.stringify(nodes)}`);
+        assert.equal(L.manager!.pair, null);
+        assert.equal(L.cards.length, 9);
+      }
+      assert.ok(layoutCluster(clusterView(m, NOW, null, PAIR), d).manager!.pair);
+    }
+});
+
+test("the EasyManager pair's words: Node A and Node B, Active green and Standby blue, MGMT, Transit, Loopback and Version per node, the floating Service /32 on the active node's card only, the heartbeat between them", () => {
+  const v = clusterView(full(), NOW, null, PAIR);
+  const p = v.manager!.pair!;
+  assert.equal(p.kind, "manager");
+  assert.deepEqual(p.nodes.map((n) => n.title), ["Node A", "Node B"]);
+  assert.deepEqual(p.nodes.map((n) => [n.roleWord, n.roleTone]), [["Active", "ok"], ["Standby", "standby"]]);
+  assert.deepEqual(p.nodes[0].rows.map((r) => `${r.k}: ${r.v}`), ["MGMT: 198.51.100.40", "Transit: 203.0.113.40", "Loopback: 192.0.2.140", "Version: v0.1.0"]);
+  assert.deepEqual(p.nodes.map((n) => n.pills.map((x) => x.address)), [["192.0.2.40"], []], "the service /32 is on the active node only");
+  assert.deepEqual(p.nodes.map((n) => n.holds), [true, false]);
+  assert.equal(p.nodes[1].pillNote, "None: Node A Holds It");
+  assert.equal(p.active, "a");
+  assert.deepEqual(p.lines.map((l) => [l.key, l.detail, l.tone]), [["heartbeat", "Up", "ok"]]);
+  assert.match(v.summary, /EasyManager MANAGER-00101: Node A Active, Health: OK; Node B Standby, Health: OK/);
+  // Standby first: the /32 follows the active node.
+  const sw = clusterView(full(), NOW, null, { ...MANAGER, nodes: MGR_NODES(["standby", "active"]) }).manager!.pair!;
+  assert.deepEqual(sw.nodes.map((n) => n.pills.length), [0, 1]);
+  assert.equal(sw.active, "b");
+  // Roles the reporter cannot tell (the core's owner record has none): no holder, nothing greyed by role alone when the node is known.
+  const un = clusterView(full(), NOW, null, { ...MANAGER, nodes: MGR_NODES(["unknown", "unknown"], "ok") }).manager!.pair!;
+  assert.equal(un.active, "");
+  assert.deepEqual(un.nodes.map((n) => n.pills.length), [0, 0]);
+  assert.equal(un.nodes[0].pillNote, "None: No Node Holds It");
+  // A failing node: the heartbeat is lost and the node is not answering.
+  const bad = clusterView(full(), NOW, null, { ...MANAGER, nodes: [MGR_NODES()[0], { ...MGR_NODES()[1], health: "failing" as const }] }).manager!.pair!;
+  assert.deepEqual([bad.lines[0].detail, bad.nodes[1].attach, bad.nodes[1].health.word], ["Lost", "down", "Failing"]);
+});
+
+test("Make Active on the EasyManager pair: hidden without a call (the products), enabled on the standby with one, Active Now on the active node, off for a node failing", () => {
+  const p = clusterView(full(), NOW, null, PAIR).manager!.pair!;
+  for (const n of p.nodes) assert.equal(managerMakeActive(p, n, null).show, false, "no call: no button");
+  const cap = { denied: null, block: null };
+  assert.deepEqual([managerMakeActive(p, p.nodes[0], cap).label, managerMakeActive(p, p.nodes[0], cap).enabled], ["Active Now", false]);
+  assert.deepEqual([managerMakeActive(p, p.nodes[1], cap).label, managerMakeActive(p, p.nodes[1], cap).enabled], ["Make Active", true]);
+  assert.match(managerMakeActive(p, p.nodes[1], cap).why, /EasyManager Node B/);
+  const denied = managerMakeActive(p, p.nodes[1], { denied: { word: "Needs Control", why: "x" }, block: null });
+  assert.deepEqual([denied.enabled, denied.word], [false, "Needs Control"]);
+  const bad = clusterView(full(), NOW, null, { ...MANAGER, nodes: [MGR_NODES()[0], { ...MGR_NODES()[1], health: "failing" as const }] }).manager!.pair!;
+  assert.equal(managerMakeActive(bad, bad.nodes[1], cap).enabled, false);
+  const q = makeActiveConfirm(p, p.nodes[1]);
+  assert.equal(q.title, "Make EasyManager Node B Active?");
+  assert.equal(q.effect, SWITCH_EFFECT.manager);
 });

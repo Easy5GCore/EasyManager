@@ -1384,6 +1384,8 @@ export interface components {
             management?: string;
             /** @description EasyManager's display name */
             name: string;
+            /** @description EasyManager's nodes when it runs as an active/standby pair (two entries, a then b; the Address above is then the floating service /32, held by the active node); absent for a single EasyManager. The core knows each node's name, URL and where it reaches it, not its role (role is unknown there); EasyManager fills the role in its own view */
+            nodes?: components["schemas"]["ClusterManagerNode"][];
             /**
              * Format: date-time
              * @description When EasyManager last called with its owner token
@@ -1394,6 +1396,33 @@ export interface components {
             /** @description Where to open EasyManager */
             url?: string;
             version?: string;
+        };
+        ClusterManagerNode: {
+            /**
+             * @description The node's own health as the reporter knows it
+             * @enum {string}
+             */
+            health: "ok" | "failing" | "unknown";
+            /**
+             * @description The node's letter: a or b
+             * @enum {string}
+             */
+            id: "a" | "b";
+            /** @description The node's loopback */
+            loopback?: string;
+            /** @description The node's management address */
+            management?: string;
+            /** @description The node's name */
+            name: string;
+            /**
+             * @description The node's role in the pair; unknown when the reporter cannot tell (the core's owner record carries no role)
+             * @enum {string}
+             */
+            role: "active" | "standby" | "unknown";
+            /** @description The node's address on the transit */
+            transit?: string;
+            /** @description Where to open the node's own web UI */
+            url?: string;
         };
         ClusterModel: {
             /**
