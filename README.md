@@ -77,6 +77,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 | [Installation](docs/guides/installation.md) | One VM from a base OS to a signed-in EasyManager: requirements, building, installing, the first administrator, the certificate, upgrades, troubleshooting |
 | [Adopt a cluster](docs/guides/adopt-a-cluster.md) | Reading an existing cluster: the core token, the certificate check, what is stored, the live view, the API calls, forgetting a cluster |
 | [Ownership](docs/guides/ownership.md) | Taking the packet core and EasyIMS with their owner codes: the claim, EasyManager's record, Open (one-time sign-in), rotating and releasing |
+| [The single console](docs/guides/console.md) | Each product's own pages inside EasyManager: the proxy, the one-time sign-in as yourself, the sidebar trees, the ePDG group |
 | [Built-in documentation](web/src/docs/README.md) | The manual shipped in the GUI |
 
 ## Repository layout

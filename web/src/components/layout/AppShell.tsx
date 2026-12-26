@@ -28,6 +28,9 @@ import { useTheme } from "@/lib/theme";
 import { socket, type SocketState } from "@/lib/ws";
 import { cn } from "@/lib/utils";
 import { Badge, Dot, Tip } from "@/components/ui";
+import { consoleTo, itemFor, productPathOf, type ProductKey } from "@/lib/console";
+import { useProductNav } from "@/components/console/useConsole";
+import { EPDG_TABS } from "@/components/console/EpdgPage";
 
 type NavItem = {
   to: string;
@@ -116,26 +119,21 @@ const isActive = (item: NavItem, path: string) =>
  * section lists still shows, in a section of its own at the end. */
 // The groups of the architecture's UI plan (docs/design/architecture.md):
 // Monitoring, Cluster, System, Administration.
-const navSections: { key: string; title?: string; items: string[] }[] = [
-  {
-    key: "monitoring",
-    title: "Monitoring",
-    items: ["/", "/cluster", "/alerts", "/jobs"],
-  },
+const navSections: { key: string; title?: string; items: string[]; custom?: "core" | "ims" | "dns" | "epdg" }[] = [
   {
     key: "cluster",
     title: "Cluster",
-    items: ["/adopt"],
+    items: ["/", "/cluster", "/alerts", "/jobs"],
   },
+  // The single console (design section 10): each product's own pages.
+  { key: "core", title: "Packet Core", items: [], custom: "core" },
+  { key: "ims", title: "IMS", items: [], custom: "ims" },
+  { key: "dns", title: "DNS", items: [], custom: "dns" },
+  { key: "epdg", title: "ePDG", items: [], custom: "epdg" },
   {
-    key: "system",
-    title: "System",
-    items: ["/system"],
-  },
-  {
-    key: "admin",
-    title: "Administration",
-    items: ["/users", "/service-accounts", "/audit"],
+    key: "manager",
+    title: "EasyManager",
+    items: ["/adopt", "/system", "/users", "/service-accounts", "/audit"],
   },
 ];
 
@@ -209,6 +207,50 @@ function NavLink({ item }: { item: NavItem }) {
       <span className="shrink-0">{item.icon}</span>
       <span className="truncate">{item.label}</span>
     </Link>
+  );
+}
+
+/** ProductGroup is a product's part of the sidebar: its own sections and top-level pages, read from its nav manifest; the full tree is beside the page. */
+function ProductGroup({ kind, title, open, onToggle }: { kind: ProductKey | "epdg"; title: string; open: boolean; onToggle: () => void }) {
+  const path = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
+  const here = path.startsWith(`/c/${kind}`);
+  const cur = kind === "epdg" ? "" : (productPathOf(path.split("?")[0], path.includes("?") ? path.slice(path.indexOf("?")) : "")?.path ?? "/");
+  const nav = useProductNav(kind === "epdg" ? "core" : kind, "");
+  const epdgPages = EPDG_TABS.map((t) => ({ path: t.value === "overview" ? "/c/epdg" : `/c/epdg?tab=${t.value}`, label: t.label, tab: t.value }));
+  const active = kind === "epdg" ? undefined : itemFor(nav.sections, cur);
+  return (
+    <NavGroup title={title} open={open || here} onToggle={onToggle}>
+      {kind === "epdg" ? (
+        epdgPages.map((p) => (
+          <Link key={p.path} to="/c/epdg" search={p.tab === "overview" ? {} : { tab: p.tab as "pair" | "wifi" | "host" }} className={navItemClasses(path === p.path)}>
+            <span className="truncate">{p.label}</span>
+          </Link>
+        ))
+      ) : nav.owned ? (
+        nav.loading ? (
+          <p className="px-3 py-1 text-xs text-sidebar-fg/60">Loading pages...</p>
+        ) : nav.error ? (
+          <p className="px-3 py-1 text-xs text-sidebar-fg/60" title={nav.error.message}>
+            Pages not available
+          </p>
+        ) : (
+          nav.sections.flatMap((sec) => [
+            <p key={`t-${sec.id}`} className="px-3 pt-1 text-[10px] font-semibold tracking-wide text-sidebar-fg/45 uppercase">
+              {sec.title}
+            </p>,
+            ...sec.items.map((i) => (
+              <Link key={i.path} to={consoleTo(kind, i.path) as "/c/core"} className={navItemClasses(here && active === i)}>
+                <span className="truncate">{i.label}</span>
+              </Link>
+            )),
+          ])
+        )
+      ) : (
+        <Link to="/adopt" className="block px-3 py-1 text-xs text-sidebar-fg/60 hover:text-white">
+          Not owned: take ownership
+        </Link>
+      )}
+    </NavGroup>
   );
 }
 
@@ -337,6 +379,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const visible = nav.filter((n) => !n.perm || can(n.perm));
   const listed = new Set(navSections.flatMap((s) => s.items));
+  const showProducts = can(CLUSTER_READ);
   const sections = [
     ...navSections.map((s) => ({
       ...s,
@@ -346,8 +389,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       key: "other",
       title: "Other",
       items: visible.filter((n) => !listed.has(n.to)),
+      custom: undefined,
     },
-  ].filter((s) => s.items.length > 0);
+  ].filter((s) => (s.custom ? showProducts : s.items.length > 0));
 
   const name = me?.display_name || me?.username;
   const sidebar = (
@@ -370,7 +414,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {sections.map((sec) =>
-          sec.title ? (
+          sec.custom ? (
+            <ProductGroup key={sec.key} kind={sec.custom} title={sec.title ?? ""} open={!collapsed.has(sec.key)} onToggle={() => toggleSection(sec.key)} />
+          ) : sec.title ? (
             <NavGroup
               key={sec.key}
               title={sec.title}

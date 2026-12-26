@@ -21,3 +21,8 @@ export function validateSystemSearch(s: Record<string, unknown>): {
 export function validateClusterSearch(s: Record<string, unknown>): { node?: string } {
   return typeof s.node === 'string' && /^((core|ims|epdg|dns)-[ab]|manager)$/.test(s.node) ? { node: s.node } : {}
 }
+
+/** validateEpdgSearch reads the ePDG page's ?tab= (the overview is the default and has none). */
+export function validateEpdgSearch(s: Record<string, unknown>): { tab?: "pair" | "wifi" | "host" } {
+  return s.tab === "pair" || s.tab === "wifi" || s.tab === "host" ? { tab: s.tab } : {};
+}

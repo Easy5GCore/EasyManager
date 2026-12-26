@@ -1,0 +1,199 @@
+// The single console (design section 10): each product's own pages shown in
+// EasyManager's shell through its proxy (/p/<product>), with the product's
+// nav tree read from its manifest. Pure (tested in console.test.ts).
+
+export type ProductKey = "core" | "ims" | "dns";
+export type NavScope = "pair" | "node";
+
+/** The three products with a node UI, in sidebar order. */
+export const CONSOLE_PRODUCTS: { key: ProductKey; title: string; owner: "core" | "ims"; kind: "core" | "ims" | "dns" }[] = [
+  { key: "core", title: "Packet Core", owner: "core", kind: "core" },
+  { key: "ims", title: "IMS", owner: "ims", kind: "ims" },
+  { key: "dns", title: "DNS", owner: "core", kind: "dns" },
+];
+
+/** NavItem is one entry of a product's nav manifest (GET /api/v1/ui/nav). */
+export interface NavItem {
+  path: string;
+  label: string;
+  icon?: string;
+  permission?: string;
+  scope?: NavScope;
+  /** false: the product says this user's role lacks it. */
+  allowed?: boolean;
+  children?: NavItem[];
+}
+
+export interface NavSection {
+  id: string;
+  title: string;
+  items: NavItem[];
+}
+
+export interface NavManifest {
+  product: string;
+  sections: NavSection[];
+}
+
+/** isManifest accepts the product's answer when its shape is what EasyManager reads. */
+export function parseManifest(x: unknown): NavManifest | null {
+  if (!x || typeof x !== "object") return null;
+  const m = x as { product?: unknown; sections?: unknown };
+  if (typeof m.product !== "string" || !Array.isArray(m.sections)) return null;
+  const item = (i: unknown): NavItem | null => {
+    if (!i || typeof i !== "object") return null;
+    const r = i as Record<string, unknown>;
+    if (typeof r.path !== "string" || typeof r.label !== "string" || !safePath(r.path)) return null;
+    const kids = Array.isArray(r.children) ? r.children.map(item).filter((k): k is NavItem => !!k) : undefined;
+    return {
+      path: r.path,
+      label: r.label,
+      icon: typeof r.icon === "string" ? r.icon : undefined,
+      permission: typeof r.permission === "string" ? r.permission : undefined,
+      scope: r.scope === "node" ? "node" : "pair",
+      allowed: r.allowed === false ? false : undefined,
+      children: kids,
+    };
+  };
+  const sections = m.sections
+    .map((s): NavSection | null => {
+      if (!s || typeof s !== "object") return null;
+      const r = s as Record<string, unknown>;
+      if (typeof r.id !== "string" || typeof r.title !== "string" || !Array.isArray(r.items)) return null;
+      return { id: r.id, title: r.title, items: r.items.map(item).filter((i): i is NavItem => !!i) };
+    })
+    .filter((s): s is NavSection => !!s);
+  return { product: m.product, sections };
+}
+
+/** roleCan: whether a product role may see an item that needs a permission. The product enforces its own permissions; this only hides what the mapped role plainly lacks (a viewer: nothing that writes, controls or manages; an operator: nothing that manages). */
+export function roleCan(role: string, permission: string | undefined): boolean {
+  if (!permission || role === "admin") return true;
+  if (/\.(write|manage|control|admin)$/.test(permission)) return role === "operator" ? !/\.manage$/.test(permission) && !/\.admin$/.test(permission) : false;
+  return true;
+}
+
+/** filterManifest hides the items the user's mapped role lacks, and sections left empty. */
+export function filterManifest(m: NavManifest | null | undefined, role: string): NavSection[] {
+  if (!m) return [];
+  const keep = (i: NavItem): NavItem | null => {
+    if (i.allowed === false || !roleCan(role, i.permission)) return null;
+    const kids = i.children?.map(keep).filter((k): k is NavItem => !!k);
+    if (i.children && !kids?.length && !i.path) return null;
+    return { ...i, children: kids };
+  };
+  return m.sections.map((s) => ({ ...s, items: s.items.map(keep).filter((i): i is NavItem => !!i) })).filter((s) => s.items.length > 0);
+}
+
+/** flatItems lists every item, children after their parent. */
+export function flatItems(sections: NavSection[]): NavItem[] {
+  const out: NavItem[] = [];
+  const walk = (i: NavItem) => {
+    out.push(i);
+    i.children?.forEach(walk);
+  };
+  sections.forEach((s) => s.items.forEach(walk));
+  return out;
+}
+
+const bare = (p: string) => p.split(/[?#]/)[0] || "/";
+
+/** itemFor is the item a product path belongs to: the longest item path that is the path or a parent of it. */
+export function itemFor(sections: NavSection[], path: string): NavItem | undefined {
+  const p = bare(path);
+  let best: NavItem | undefined;
+  for (const i of flatItems(sections)) {
+    const ip = bare(i.path);
+    if (ip === p || (ip !== "/" && p.startsWith(ip + "/"))) {
+      if (!best || ip.length > bare(best.path).length) best = i;
+    }
+  }
+  return best;
+}
+
+/** sectionFor is the section holding the item for a path. */
+export function sectionFor(sections: NavSection[], path: string): NavSection | undefined {
+  const it = itemFor(sections, path);
+  return it ? sections.find((s) => flatItems([{ ...s, items: s.items }]).includes(it)) : undefined;
+}
+
+/** safePath accepts a path on the product: absolute, no scheme, no host, no control characters. */
+export function safePath(p: string): boolean {
+  return p.startsWith("/") && !p.startsWith("//") && !/[\\\s\u0000-\u001f]/.test(p) && !p.includes("://") && p.length <= 512;
+}
+
+/** consoleTo is EasyManager's route for a product path: /c/<product><path>. */
+export function consoleTo(product: string, path: string): string {
+  return `/c/${product}${path === "/" ? "" : path}`;
+}
+
+/** productPathOf reads the product path out of an EasyManager pathname (/c/ims/wifi -> /wifi) and drops EasyManager's own ?node. */
+export function productPathOf(pathname: string, search: string): { product: string; path: string; node: "a" | "b" | "" } | null {
+  const m = /^\/c\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
+  if (!m) return null;
+  const q = new URLSearchParams(search.startsWith("?") ? search : search ? `?${search}` : "");
+  const node = q.get("node");
+  q.delete("node");
+  const qs = q.toString();
+  return { product: m[1], path: (m[2] ?? "/") + (qs ? `?${qs}` : ""), node: node === "a" || node === "b" ? node : "" };
+}
+
+/** nodeSeg is the proxy segment: the product, or product-a / product-b. */
+export function nodeSeg(product: string, node: "a" | "b" | ""): string {
+  return node ? `${product}-${node}` : product;
+}
+
+/** proxySrc is the iframe address of a product path. */
+export function proxySrc(product: string, node: "a" | "b" | "", path: string): string {
+  return `/p/${nodeSeg(product, node)}${path === "" ? "/" : path}`;
+}
+
+/** The product's messages to EasyManager. */
+export interface ProductMessage {
+  type: "ready" | "route" | "auth";
+  path: string;
+  title: string;
+}
+
+/**
+ * parseProductMessage reads a message from the framed product: only from this
+ * origin and from the product's frame, only the three known types, a path on
+ * the product, and a bounded title. Anything else is nothing.
+ */
+export function parseProductMessage(ev: { origin: string; source: unknown; data: unknown }, selfOrigin: string, frame: unknown): ProductMessage | null {
+  if (ev.origin !== selfOrigin || !frame || ev.source !== frame) return null;
+  const d = ev.data as Record<string, unknown> | null;
+  if (!d || typeof d !== "object" || d.source !== "easy-app") return null;
+  if (d.type !== "ready" && d.type !== "route" && d.type !== "auth") return null;
+  const path = typeof d.path === "string" ? d.path : "/";
+  if (d.type === "route" && !safePath(path)) return null;
+  const title = typeof d.title === "string" ? d.title.slice(0, 200) : "";
+  return { type: d.type, path: safePath(path) ? path : "/", title };
+}
+
+/** navigateMessage is what EasyManager tells the product to open. */
+export function navigateMessage(path: string): { source: "easymanager"; type: "navigate"; path: string } {
+  return { source: "easymanager", type: "navigate", path: safePath(path) ? path : "/" };
+}
+
+/** pageTitle is the browser tab's title for a product page. */
+export function pageTitle(productTitle: string, pageTitle: string): string {
+  const t = pageTitle.replace(/\s*[-|·]\s*Easy[A-Za-z0-9]+\s*$/, "").trim();
+  return t ? `${t} - ${productTitle} - EasyManager` : `${productTitle} - EasyManager`;
+}
+
+/** ownedFor: whether EasyManager may open a product (DNS goes through the core). */
+export function ownedFor(ownership: { product: string; state: string }[] | null | undefined, key: ProductKey): boolean {
+  const need = key === "dns" ? "core" : key;
+  return (ownership ?? []).some((o) => o.product === need && o.state === "owned");
+}
+
+/** mappedRole is the product role an EasyManager user's roles map to (the server's rule: admin, operator, else viewer). */
+export function mappedRole(roles: readonly string[] | null | undefined): "admin" | "operator" | "viewer" {
+  let best: "admin" | "operator" | "viewer" = "viewer";
+  for (const r of roles ?? []) {
+    if (r === "admin") return "admin";
+    if (r === "operator") best = "operator";
+  }
+  return best;
+}
