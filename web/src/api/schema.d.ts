@@ -691,6 +691,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/overview/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Radio and Voice card: 4G, 5G, data, VoLTE, VoNR, VoWiFi and SMS status at a glance
+         * @description Read-only, worked out from what the products report: the packet core's GET /api/v1/core/status and /api/v1/core/ran (NF units, eNodeBs and gNodeBs, UEs, sessions) and EasyIMS's GET /api/v1/ims/overview and /api/v1/ims/health (registrations per access, CSCF and SMSC state), each from the pair's active node, plus the ePDG pair's state from the cluster view. Cached for a few seconds. Each feature has a state (ok, degraded, down, unknown) and a number only when the product reported one: a product EasyManager cannot reach, does not own (EasyIMS) or whose token lacks the read permission gives unknown with the reason in the note and in sources.
+         */
+        get: operations["getServiceOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permissions": {
         parameters: {
             query?: never;
@@ -1932,6 +1952,88 @@ export interface components {
             state: "ok" | "degraded" | "down" | "unknown" | "absent";
             /** Format: date-time */
             updated_at: string;
+        };
+        FleetServiceFeature: {
+            /** @description Short facts under the number, such as eNBs: 2 or AMF: Up */
+            hints: components["schemas"]["FleetServiceHint"][];
+            /**
+             * @description 4g: LTE radio and attach; 5g: NR radio and registration; data: user-plane sessions; volte, vonr, vowifi: IMS registrations over LTE, NR and Wi-Fi; sms: the SMS over IMS service
+             * @enum {string}
+             */
+            key: "4g" | "5g" | "data" | "volte" | "vonr" | "vowifi" | "sms";
+            /** @example VoLTE */
+            label: string;
+            /** @description Why the state is not ok or unknown, in words; empty when ok */
+            note: string;
+            /** @description Names of the connected radios (4g: eNodeBs, 5g: gNodeBs); empty for the other features */
+            radios: string[];
+            /**
+             * @description ok (green), degraded (amber), down (red), unknown (grey: the product is unreachable or does not report it)
+             * @enum {string}
+             */
+            state: "ok" | "degraded" | "down" | "unknown";
+            /**
+             * @description What the number counts: UEs, Sessions or Registrations; empty without a number
+             * @example UEs
+             */
+            unit: string;
+            /**
+             * Format: int64
+             * @description The big number: UEs attached or registered, sessions, or registrations. Absent when it is not known: never a made-up number
+             */
+            value?: number;
+        };
+        FleetServiceHint: {
+            /**
+             * @description What it counts, in Title Case
+             * @example eNBs
+             */
+            label: string;
+            /**
+             * @description ok (green): good; err (red): bad; warn (amber); neutral: just a fact
+             * @enum {string}
+             */
+            tone: "ok" | "warn" | "err" | "neutral";
+            /**
+             * @description Its value: a count, or Up, Down, Node A...
+             * @example 2
+             */
+            value: string;
+        };
+        FleetServiceOverview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetServiceOverview.json
+             */
+            readonly $schema?: string;
+            /** @description A cluster is adopted; false: nothing to read */
+            adopted: boolean;
+            /**
+             * Format: date-time
+             * @description When the products were last read (the answer is cached for a few seconds)
+             */
+            checked_at?: string;
+            /** @description The features in the order 4g, 5g, data, volte, vonr, vowifi, sms */
+            features: components["schemas"]["FleetServiceFeature"][];
+            /**
+             * Format: int64
+             * @description How often the products are read (fleet.service_interval in easymanager.yaml): data older than three intervals is stale
+             */
+            interval_seconds: number;
+            /** @description One entry per product read: core, ims */
+            sources: components["schemas"]["FleetServiceSource"][];
+        };
+        FleetServiceSource: {
+            /** @description Why it did not, when it did not */
+            error?: string;
+            /** @description The product answered every call */
+            ok: boolean;
+            /**
+             * @description The pair read: core (the packet core) or ims (EasyIMS)
+             * @enum {string}
+             */
+            product: "core" | "ims";
         };
         FleetView: {
             /**
@@ -4330,6 +4432,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getServiceOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetServiceOverview"];
+                };
             };
             /** @description Error */
             default: {

@@ -10,6 +10,7 @@ import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Card, CardHeader, Empty, PageHeader } from "@/components/ui";
 import { jobStatusLabel, jobTone } from "@/components/config/JobProgress";
 import { HostCard } from "@/components/overview/HostCard";
+import { ServiceCard } from "@/components/overview/ServiceCard";
 import { Cell, KpiCard, Split, SplitCard, drill } from "@/components/overview/parts";
 import { AlertTable } from "@/components/cluster/AlertList";
 import { alertCounts, type AlertsLike } from "@/lib/alerts";
@@ -118,6 +119,7 @@ function ClusterCards() {
           tone={live.tone === "neutral" ? "neutral" : live.tone}
         />
       </div>
+      <ServiceCard />
       <Card className="mb-4">
         <CardHeader
           title={

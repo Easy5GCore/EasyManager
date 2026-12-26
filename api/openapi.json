@@ -1716,6 +1716,190 @@
         ],
         "type": "object"
       },
+      "FleetServiceFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "hints": {
+            "description": "Short facts under the number, such as eNBs: 2 or AMF: Up",
+            "items": {
+              "$ref": "#/components/schemas/FleetServiceHint"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "4g: LTE radio and attach; 5g: NR radio and registration; data: user-plane sessions; volte, vonr, vowifi: IMS registrations over LTE, NR and Wi-Fi; sms: the SMS over IMS service",
+            "enum": [
+              "4g",
+              "5g",
+              "data",
+              "volte",
+              "vonr",
+              "vowifi",
+              "sms"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "VoLTE"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "description": "Why the state is not ok or unknown, in words; empty when ok",
+            "type": "string"
+          },
+          "radios": {
+            "description": "Names of the connected radios (4g: eNodeBs, 5g: gNodeBs); empty for the other features",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "ok (green), degraded (amber), down (red), unknown (grey: the product is unreachable or does not report it)",
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "description": "What the number counts: UEs, Sessions or Registrations; empty without a number",
+            "examples": [
+              "UEs"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "The big number: UEs attached or registered, sessions, or registrations. Absent when it is not known: never a made-up number",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "state",
+          "unit",
+          "hints",
+          "note",
+          "radios"
+        ],
+        "type": "object"
+      },
+      "FleetServiceHint": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "description": "What it counts, in Title Case",
+            "examples": [
+              "eNBs"
+            ],
+            "type": "string"
+          },
+          "tone": {
+            "description": "ok (green): good; err (red): bad; warn (amber); neutral: just a fact",
+            "enum": [
+              "ok",
+              "warn",
+              "err",
+              "neutral"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Its value: a count, or Up, Down, Node A...",
+            "examples": [
+              "2"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "tone"
+        ],
+        "type": "object"
+      },
+      "FleetServiceOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetServiceOverview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adopted": {
+            "description": "A cluster is adopted; false: nothing to read",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "description": "When the products were last read (the answer is cached for a few seconds)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "features": {
+            "description": "The features in the order 4g, 5g, data, volte, vonr, vowifi, sms",
+            "items": {
+              "$ref": "#/components/schemas/FleetServiceFeature"
+            },
+            "type": "array"
+          },
+          "interval_seconds": {
+            "description": "How often the products are read (fleet.service_interval in easymanager.yaml): data older than three intervals is stale",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sources": {
+            "description": "One entry per product read: core, ims",
+            "items": {
+              "$ref": "#/components/schemas/FleetServiceSource"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "adopted",
+          "features",
+          "interval_seconds",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "FleetServiceSource": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why it did not, when it did not",
+            "type": "string"
+          },
+          "ok": {
+            "description": "The product answered every call",
+            "type": "boolean"
+          },
+          "product": {
+            "description": "The pair read: core (the packet core) or ims (EasyIMS)",
+            "enum": [
+              "core",
+              "ims"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "ok"
+        ],
+        "type": "object"
+      },
       "FleetView": {
         "additionalProperties": false,
         "properties": {
@@ -6490,6 +6674,39 @@
           "jobs"
         ],
         "x-permission": "jobs.read"
+      }
+    },
+    "/overview/service": {
+      "get": {
+        "description": "Read-only, worked out from what the products report: the packet core's GET /api/v1/core/status and /api/v1/core/ran (NF units, eNodeBs and gNodeBs, UEs, sessions) and EasyIMS's GET /api/v1/ims/overview and /api/v1/ims/health (registrations per access, CSCF and SMSC state), each from the pair's active node, plus the ePDG pair's state from the cluster view. Cached for a few seconds. Each feature has a state (ok, degraded, down, unknown) and a number only when the product reported one: a product EasyManager cannot reach, does not own (EasyIMS) or whose token lacks the read permission gives unknown with the reason in the note and in sources.",
+        "operationId": "getServiceOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetServiceOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The Radio and Voice card: 4G, 5G, data, VoLTE, VoNR, VoWiFi and SMS status at a glance",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
       }
     },
     "/permissions": {

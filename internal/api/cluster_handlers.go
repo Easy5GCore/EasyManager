@@ -265,6 +265,24 @@ func (s *Server) registerCluster() {
 			return &struct{ Body fleet.Alerts }{Body: s.d.Fleet.Alerts()}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "getServiceOverview", Method: http.MethodGet, Path: "/overview/service",
+		Summary: "The Radio and Voice card: 4G, 5G, data, VoLTE, VoNR, VoWiFi and SMS status at a glance",
+		Description: "Read-only, worked out from what the products report: the packet core's GET /api/v1/core/status and /api/v1/core/ran " +
+			"(NF units, eNodeBs and gNodeBs, UEs, sessions) and EasyIMS's GET /api/v1/ims/overview and /api/v1/ims/health (registrations per " +
+			"access, CSCF and SMSC state), each from the pair's active node, plus the ePDG pair's state from the cluster view. Cached for a few " +
+			"seconds. Each feature has a state (ok, degraded, down, unknown) and a number only when the product reported one: a product " +
+			"EasyManager cannot reach, does not own (EasyIMS) or whose token lacks the read permission gives unknown with the reason in the note and in sources.",
+		Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body fleet.ServiceOverview }, error) {
+			if _, err := require(ctx, auth.PermClusterRead); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			return &struct{ Body fleet.ServiceOverview }{Body: s.d.Fleet.ServiceOverview(ctx)}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "forgetCluster", Method: http.MethodDelete, Path: "/cluster",
 		Summary: "Forget the adopted cluster: its model and the core's token are deleted; nothing changes on the cluster",
 		Tags:    tags, DefaultStatus: http.StatusNoContent},

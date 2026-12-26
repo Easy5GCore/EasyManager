@@ -141,7 +141,7 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 	switch head {
 	case "jobs", "job":
 		return p.Can(auth.PermJobsRead)
-	case "cluster":
+	case "cluster", "status":
 		return p.Can(auth.PermClusterRead)
 	}
 	return false

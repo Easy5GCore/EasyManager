@@ -47,7 +47,9 @@ test("Make Active needs cluster.control and reads fast while a switchover is fol
   assert.deepEqual(seen, [{ pair: "epdg", node: "b" }]);
   assert.equal(r.accepted, true);
   assert.equal(pollInterval(1000, 500), FAST_POLL_MS);
-  assert.equal(pollInterval(1000, 1500), SLOW_POLL_MS);
+  assert.equal(pollInterval(1000, 1500), SLOW_POLL_MS)
+  assert.equal(pollInterval(1000, 1500, true), false)
+  assert.equal(pollInterval(1000, 500, true), FAST_POLL_MS);
 });
 
 test("the core node EasyManager reads from, and the one to confirm", () => {

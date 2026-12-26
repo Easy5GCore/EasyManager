@@ -34,6 +34,7 @@ var operationAuth = map[string]opAuth{
 	"getMe":                     {},
 	"getNetwork":                {Permissions: []string{"system.read"}},
 	"getSecurity":               {},
+	"getServiceOverview":        {Permissions: []string{"cluster.read"}},
 	"getSetupStatus":            {Public: true},
 	"getSignInOptions":          {Public: true},
 	"getSignInPolicy":           {Permissions: []string{"users.manage"}},

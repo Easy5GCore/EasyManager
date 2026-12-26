@@ -2,7 +2,9 @@ package fleet
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,11 +57,13 @@ type Options struct {
 	// (name, version, web URL, API URL with its certificate pin, the
 	// addresses it calls from); nil: the host name and version only.
 	Identity func() Identity
-	// Interval is how often the core is read (default 10 s); Timeout
+	// Interval is how often the core is read (default 3 s); Timeout
 	// bounds each call to it (default 8 s).
 	Interval time.Duration
-	Timeout  time.Duration
-	Now      func() time.Time
+	// ServiceInterval is how often the Radio and Voice card reads the products (default 3 s).
+	ServiceInterval time.Duration
+	Timeout         time.Duration
+	Now             func() time.Time
 }
 
 // Service holds the adopted cluster.
@@ -88,13 +92,25 @@ type Service struct {
 	alerts    Alerts
 	firstSeen map[string]time.Time
 	kick      chan struct{}
+	// svc is the Radio and Voice card as last read (svcMu serialises the reads).
+	svcMu  sync.Mutex
+	svc    *ServiceOverview
+	svcFor *adoption
+	svcSum [32]byte
+	// svcChanged: the last forced read differed from the one before.
+	svcChanged bool
+	// clusterSum is the hash of what the cluster pages show, as last published.
+	clusterSum [32]byte
 }
 
 // New returns the service; Load reads the adopted cluster, Run keeps its
 // live view.
 func New(o Options) *Service {
 	if o.Interval <= 0 {
-		o.Interval = 10 * time.Second
+		o.Interval = 3 * time.Second
+	}
+	if o.ServiceInterval <= 0 {
+		o.ServiceInterval = 3 * time.Second
 	}
 	if o.Timeout <= 0 {
 		o.Timeout = 8 * time.Second
@@ -537,4 +553,33 @@ func (s *Service) publish() {
 	ev := map[string]any{"ok": s.live.OK, "polled_at": s.live.PolledAt, "failures": s.live.Failures}
 	s.mu.Unlock()
 	s.o.Hub.Publish(ws.Event{Topic: Topic, Type: "cluster.live", TS: s.o.Now().UTC(), Data: ev})
+	s.publishClusterChanged()
+}
+
+// TopicStatusCluster carries a "changed" event whenever what the cluster
+// pages show changes (a pair, a node, a role, an alert); an unchanged poll
+// publishes nothing. The pages then read the cluster once, instead of on a timer.
+const TopicStatusCluster = "status:cluster"
+
+func (s *Service) publishClusterChanged() {
+	s.mu.Lock()
+	snap := struct {
+		Model  *cluster.Model
+		OK     bool
+		Err    string
+		Alerts []Alert
+	}{nil, s.live.OK, s.live.Error, s.alerts.Items}
+	if s.live.Model != nil {
+		m := *s.live.Model
+		m.At = time.Time{}
+		snap.Model = &m
+	}
+	b, _ := json.Marshal(snap)
+	sum := sha256.Sum256(b)
+	changed := sum != s.clusterSum
+	s.clusterSum = sum
+	s.mu.Unlock()
+	if changed {
+		s.o.Hub.Publish(ws.Event{Topic: TopicStatusCluster, Type: "changed", TS: s.o.Now().UTC()})
+	}
 }

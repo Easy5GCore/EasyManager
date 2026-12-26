@@ -125,7 +125,7 @@ func run(cfgPath string) error {
 		return err
 	}
 	netStore := netcfg.NewStore(cfg.StateDir)
-	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log,
+	fleetSvc := fleet.New(fleet.Options{DB: database, Secrets: store, Jobs: runner, Hub: hub, Log: log, ServiceInterval: cfg.Fleet.ServiceInterval,
 		Manager:  func() fleet.Manager { return manager },
 		Identity: managerIdentity(cfg, manager, tlsStore, netStore)})
 	if err := fleetSvc.Load(ctx); err != nil {
@@ -151,6 +151,8 @@ func run(cfgPath string) error {
 	var bg sync.WaitGroup
 	bg.Add(2)
 	go func() { defer bg.Done(); fleetSvc.Run(ctx) }()
+	bg.Add(1)
+	go func() { defer bg.Done(); fleetSvc.RunService(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)

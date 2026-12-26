@@ -65,6 +65,19 @@ func NewHub(log *slog.Logger) *Hub {
 // SetStreamStarter installs the on-demand stream factory.
 func (h *Hub) SetStreamStarter(s StreamStarter) { h.starter = s }
 
+// Subscribers is how many clients are subscribed to topic now.
+func (h *Hub) Subscribers(topic string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for c := range h.clients {
+		if c.topics[topic] {
+			n++
+		}
+	}
+	return n
+}
+
 // Publish sends an event to every client subscribed to its topic, or to a
 // parent topic (subscribers of "jobs" receive "job:42").
 func (h *Hub) Publish(e Event) {
