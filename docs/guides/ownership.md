@@ -128,6 +128,12 @@ one-time sign-in URL (`POST /api/v1/owner/sso`) with the user's name and role (a
 map to the same roles; anything else is viewer), and returns it. The UI opens it in a new tab. Without
 ownership, and for the ePDG, it returns the product's plain address; EasyDNS opens through the core until EasyManager owns it.
 
+## TLS keys: renewals and deliberate changes
+
+A node's TLS certificate renews on its own (30 days before it ends) and **keeps its key**. EasyManager therefore pins the node's key (SPKI, the SHA-256 of its public key), not only the certificate's fingerprint: the first good connection to a node pinned by fingerprint teaches EasyManager its key (`GET /api/v1/cluster/pins` shows `migrated: true`), and from then on a renewal changes nothing. A node installed before this change is migrated the same way, with no action, as long as EasyManager connects to it before its first renewal (about 11 months after its install; it connects every few seconds).
+
+A key changes only deliberately, in two steps that lose nobody: `POST /api/v1/cluster/pins/roll {"node": "core-a", "activate": true}` asks the node to stage a next key (`POST /system/tls/stage` on the node), records the next key as a second accepted pin, acknowledges it (`POST /owner/pins/ack`) and activates it (`POST /system/tls/activate`, which the node refuses before the acknowledgement unless `force`). Without `activate` it stops after staging and acknowledging, so you pick the moment. Once EasyManager has seen the new key served, the old key is refused. A key staged from a node's own page is recorded and acknowledged by EasyManager within 30 seconds. The ePDG has the same calls under `/api/v1/tls` (and `PUT /api/v1/certs` for its own IKEv2 certificates).
+
 ## Rotate and release
 
 - `POST /api/v1/cluster/own/{product}/rotate` rotates the owner token.

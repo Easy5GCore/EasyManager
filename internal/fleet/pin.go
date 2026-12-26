@@ -130,23 +130,29 @@ func certificateOf(c *x509.Certificate) *Certificate {
 	return out
 }
 
-// PinnedClient is an HTTPS client that accepts exactly one certificate:
-// the leaf with the fingerprint given (any CA, any name: the pin is the
-// trust).
+// PinnedClient is an HTTPS client that accepts exactly one node: the one
+// whose key (SPKI) the pin book learned for the fingerprint given, and, until
+// it has learned it, the leaf with that fingerprint (any CA, any name: the pin
+// is the trust). A staged next key is accepted too.
 func PinnedClient(fingerprint string, timeout time.Duration) (*http.Client, error) {
 	fp, err := NormFingerprint(fingerprint)
 	if err != nil {
 		return nil, err
 	}
+	verify := func(raw [][]byte, _ [][]*x509.Certificate) error {
+		if len(raw) == 0 || Fingerprint(raw[0]) != fp {
+			return ErrFingerprint
+		}
+		return nil
+	}
+	if b := pinBook.Load(); b != nil {
+		// The key (SPKI) is what is pinned, and a staged next key is accepted too: see pinbook.go.
+		verify = b.For(fp).Verify
+	}
 	cfg := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: true, //nolint:gosec // replaced by the pin below
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			if len(raw) == 0 || Fingerprint(raw[0]) != fp {
-				return ErrFingerprint
-			}
-			return nil
-		},
+		MinVersion:            tls.VersionTLS12,
+		InsecureSkipVerify:    true, //nolint:gosec // replaced by the pin below
+		VerifyPeerCertificate: verify,
 	}
 	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: cfg, Proxy: nil, MaxIdleConnsPerHost: 2, IdleConnTimeout: 60 * time.Second},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil

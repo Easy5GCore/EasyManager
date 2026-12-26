@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -23,6 +24,8 @@ type TLSState struct {
 	// Suggested names for a new certificate: the hostname and the host's addresses.
 	SuggestedNames []string `json:"suggested_names"`
 	SuggestedIPs   []string `json:"suggested_ips"`
+	// Staged is a certificate made ahead of its use (POST /system/tls/stage), not served yet.
+	Staged *tlsutil.Staged `json:"staged,omitempty" required:"false" doc:"A staged certificate: its key is announced as next_spki and served only after POST /system/tls/activate"`
 }
 
 func (s *Server) registerTLS() {
@@ -41,6 +44,9 @@ func (s *Server) registerTLS() {
 			return nil, err
 		}
 		out := &TLSState{Certificate: ci, CA: ca, SuggestedNames: []string{}, SuggestedIPs: []string{}}
+		if st, err := s.d.TLS.Staged(); err == nil {
+			out.Staged = st
+		}
 		h := readHost()
 		if h.Hostname != "" {
 			out.SuggestedNames = append(out.SuggestedNames, h.Hostname)
@@ -144,6 +150,135 @@ func (s *Server) registerTLS() {
 			return &struct{ Body TLSState }{Body: *st}, nil
 		})
 
+	type stageIn struct {
+		Body struct {
+			Source      string   `json:"source" enum:"issue,upload" doc:"issue: a new key and a certificate from the appliance CA; upload: your own certificate and key"`
+			DNSNames    []string `json:"dns_names,omitempty" required:"false" doc:"For issue: the names (empty: those of the served certificate)"`
+			IPs         []string `json:"ips,omitempty" required:"false" doc:"For issue: the addresses (empty: those of the served certificate)"`
+			Certificate string   `json:"certificate,omitempty" required:"false" doc:"For upload: PEM, the server certificate, then any intermediates"`
+			Key         string   `json:"key,omitempty" required:"false" doc:"For upload: PEM private key; stored on the host only, never returned"`
+		}
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "stageTLS", Method: http.MethodPost, Path: "/system/tls/stage", DefaultStatus: http.StatusCreated,
+		Summary: "Make the next certificate and key ahead of use (not served until activated)",
+		Description: "A deliberate key change is made in two steps so nobody that pins this node loses it: stage makes the next key and certificate and answers " +
+			"{next_spki, next_fingerprint} over the old, trusted connection; GET /owner/nodes shows next_spki, the owner records it and acknowledges it " +
+			"(POST /owner/pins/ack); POST /system/tls/activate then serves it. The automatic renewal never changes the key.", Tags: tags},
+		func(ctx context.Context, in *stageIn) (*struct{ Body TLSState }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			if s.d.TLS == nil {
+				return nil, huma.Error409Conflict("the UI is served without TLS")
+			}
+			var st *tlsutil.Staged
+			var err error
+			switch in.Body.Source {
+			case "upload":
+				st, err = s.d.TLS.StageUpload([]byte(in.Body.Certificate), []byte(in.Body.Key))
+			default:
+				var names []string
+				for _, n := range in.Body.DNSNames {
+					if n = strings.TrimSpace(n); n != "" {
+						if !validDNSName(n) {
+							return nil, huma.Error422UnprocessableEntity(n + " is not a valid DNS name")
+						}
+						names = append(names, n)
+					}
+				}
+				var ips []net.IP
+				for _, x := range in.Body.IPs {
+					if x = strings.TrimSpace(x); x != "" {
+						ip := net.ParseIP(x)
+						if ip == nil {
+							return nil, huma.Error422UnprocessableEntity(x + " is not an IP address")
+						}
+						ips = append(ips, ip)
+					}
+				}
+				st, err = s.d.TLS.StageIssue(names, ips)
+			}
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "tls.stage", TargetType: "certificate", Result: audit.ResultFailure, Error: err.Error()})
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "tls.stage", TargetType: "certificate", TargetID: st.Fingerprint, Result: audit.ResultSuccess,
+				Details: map[string]any{"source": st.Source, "next_spki": st.SPKI, "key_changed": st.KeyChanged}})
+			out, err := tlsState(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body TLSState }{Body: *out}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "discardStagedTLS", Method: http.MethodDelete, Path: "/system/tls/stage",
+		Summary: "Drop the staged certificate", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body TLSState }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			if s.d.TLS == nil {
+				return nil, huma.Error409Conflict("the UI is served without TLS")
+			}
+			if err := s.d.TLS.Discard(); err != nil {
+				return nil, err
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "tls.stage_discard", TargetType: "certificate", Result: audit.ResultSuccess})
+			out, err := tlsState(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body TLSState }{Body: *out}, nil
+		})
+
+	type activateIn struct {
+		Body struct {
+			SPKI  string `json:"spki" doc:"The staged key's SPKI (next_spki): a guard against activating another stage than the one the owner acknowledged"`
+			Force bool   `json:"force,omitempty" required:"false" doc:"Switch although the owner has not acknowledged the staged key: it stops trusting this node until it pins it again"`
+		}
+	}
+	type activateOut struct {
+		TLSState
+		Warnings []string `json:"warnings" doc:"Who was left without the new pin (a forced switch)"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "activateTLS", Method: http.MethodPost, Path: "/system/tls/activate",
+		Summary: "Serve the staged certificate (after the owner acknowledged its key, or with force)",
+		Description: "Refused with 409 tls.not_acknowledged while the owner has not acknowledged the staged key (POST /owner/pins/ack), unless force is set; " +
+			"a forced switch answers a warning. Served immediately, no restart. Pinners accept the old or the new key until they have seen the new one; " +
+			"after that the old key is refused.", Tags: tags},
+		func(ctx context.Context, in *activateIn) (*struct{ Body activateOut }, error) {
+			if _, err := require(ctx, auth.PermSystemWrite); err != nil {
+				return nil, err
+			}
+			if s.d.TLS == nil {
+				return nil, huma.Error409Conflict("the UI is served without TLS")
+			}
+			ci, missing, err := s.d.TLS.Activate(in.Body.SPKI, in.Body.Force, s.pinnersRequired(ctx))
+			var na *tlsutil.NotAckedError
+			switch {
+			case errors.As(err, &na):
+				return nil, problem(http.StatusConflict, "tls.not_acknowledged", err.Error())
+			case errors.Is(err, tlsutil.ErrNotStaged):
+				return nil, problem(http.StatusConflict, "tls.not_staged", err.Error())
+			case errors.Is(err, tlsutil.ErrStageMismatch):
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			case err != nil:
+				s.auditWrite(ctx, audit.Entry{Action: "tls.activate", TargetType: "certificate", Result: audit.ResultFailure, Error: err.Error()})
+				return nil, err
+			}
+			warn := []string{}
+			for _, m := range missing {
+				warn = append(warn, m+" has not acknowledged the new key and stops trusting this node until it pins it again")
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "tls.activate", TargetType: "certificate", TargetID: ci.Fingerprint, Result: audit.ResultSuccess,
+				Details: map[string]any{"spki": ci.SPKI, "forced": in.Body.Force, "unacknowledged": missing}})
+			out, err := tlsState(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body activateOut }{Body: activateOut{TLSState: *out, Warnings: warn}}, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "downloadCA", Method: http.MethodGet, Path: "/system/tls/ca.pem",
 		Summary: "The EasyManager CA certificate, to install as trusted in browsers", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
@@ -182,3 +317,8 @@ func validDNSName(n string) bool {
 	}
 	return true
 }
+
+// pinnersRequired are the pinners whose acknowledgement a key change waits
+// for. Nothing pins EasyManager's own certificate by key: the pair's nodes
+// verify each other against the EasyManager CA, and people use a browser.
+func (s *Server) pinnersRequired(context.Context) []string { return nil }

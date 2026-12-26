@@ -78,6 +78,14 @@ func (s *Server) clusterErr(err error) error {
 	case errors.As(err, &re):
 		return problem(http.StatusBadGateway, "cluster.core_unreachable", re.Error())
 	}
+	var pe *fleet.ProductError
+	if errors.As(err, &pe) {
+		code := "cluster.node_refused"
+		if pe.Code != "" {
+			code = pe.Code
+		}
+		return problem(http.StatusConflict, code, pe.Error())
+	}
 	return s.internal(err)
 }
 
@@ -246,6 +254,60 @@ func (s *Server) registerCluster() {
 			}
 			s.auditWrite(ctx, audit.Entry{Action: "cluster.core_node_pin", TargetType: "cluster", TargetID: u, Result: audit.ResultSuccess, Details: details})
 			return &struct{ Body CoreNodeResult }{Body: CoreNodeResult{Status: "pinned", URL: u}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "listClusterPins", Method: http.MethodGet, Path: "/cluster/pins",
+		Summary: "What EasyManager pins of each node: the key, and a staged next key",
+		Description: "A node is pinned by its certificate fingerprint first (the owner code, or the fingerprint you confirmed). The first good connection teaches " +
+			"EasyManager the node's public key (SPKI), which the nodes' automatic renewals keep: migrated is then true and the pin survives every renewal. " +
+			"next_spki is a key a node staged (POST /system/tls/stage on it) and EasyManager accepts next to the current one until the node serves it.",
+		Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct {
+			Body struct {
+				Pins []fleet.PinState `json:"pins"`
+			}
+		}, error) {
+			if _, err := require(ctx, auth.PermClusterRead); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			out := &struct {
+				Body struct {
+					Pins []fleet.PinState `json:"pins"`
+				}
+			}{}
+			out.Body.Pins = s.d.Fleet.Pins()
+			return out, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "rollClusterPin", Method: http.MethodPost, Path: "/cluster/pins/roll",
+		Summary: "Change a node's TLS key deliberately: stage, acknowledge, activate",
+		Description: "Asks the node to make a next key and certificate (POST /system/tls/stage; the old, trusted connection carries the answer), records the " +
+			"next key as the node's next pin and acknowledges it (POST /owner/pins/ack). With activate it then switches the node (POST /system/tls/activate); " +
+			"EasyManager accepts the old or the new key meanwhile and refuses the old one once it has seen the new one served. Without the acknowledgement the " +
+			"node refuses to activate unless force is sent, and EasyManager says who is left behind. The automatic renewal never changes the key: this is the " +
+			"only way a key changes.",
+		Tags: tags},
+		func(ctx context.Context, in *struct{ Body fleet.PinRollRequest }) (*struct{ Body fleet.PinRollResult }, error) {
+			if _, err := require(ctx, auth.PermClusterControl); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			res, err := s.d.Fleet.RollPin(ctx, in.Body)
+			details := map[string]any{"node": in.Body.Node, "activate": in.Body.Activate, "force": in.Body.Force}
+			if res != nil {
+				details["next_spki"], details["acknowledged"], details["activated"] = res.NextSPKI, res.Acknowledged, res.Activated
+			}
+			if err != nil {
+				s.auditWrite(ctx, audit.Entry{Action: "cluster.pin_roll", TargetType: "node", TargetID: in.Body.Node, Result: audit.ResultFailure, Error: err.Error(), Details: details})
+				return nil, s.clusterErr(err)
+			}
+			s.auditWrite(ctx, audit.Entry{Action: "cluster.pin_roll", TargetType: "node", TargetID: in.Body.Node, Result: audit.ResultSuccess, Details: details})
+			return &struct{ Body fleet.PinRollResult }{Body: *res}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "listClusterAlerts", Method: http.MethodGet, Path: "/cluster/alerts",

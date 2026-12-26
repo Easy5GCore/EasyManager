@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/Easy5GCore/EasyManager/internal/cluster"
+	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 )
 
 // PathDNSSSO is the core's relay to EasyDNS's own owner SSO.
@@ -220,7 +221,23 @@ type peerNodes struct {
 		Name        string `json:"name"`
 		URL         string `json:"url"`
 		Fingerprint string `json:"fingerprint"`
+		SPKI        string `json:"spki"`
 	} `json:"nodes"`
+}
+
+// samePinKey reports whether the key (SPKI) a product lists for a node is the one EasyManager learned for the pin: the
+// node's certificate was renewed with the same key, which is not a change.
+func samePinKey(pin, spki string) bool {
+	b := pinBook.Load()
+	if b == nil || pin == "" || spki == "" {
+		return false
+	}
+	want, err := tlsutil.NormPin(spki)
+	if err != nil {
+		return false
+	}
+	cur := b.Pin(pin).SPKI
+	return cur != "" && cur == want
 }
 
 // refreshPeers asks the claimed node, over its pinned connection with the
@@ -259,7 +276,7 @@ func (s *Service) refreshPeers(ctx context.Context, st *ownState) error {
 		bu, _ := url.Parse(base)
 		if cu != nil && bu.Host == cu.Host {
 			// The claimed node: its pin is the one in the owner code.
-			if fp != st.nodePin {
+			if fp != st.nodePin && !samePinKey(st.nodePin, n.SPKI) {
 				s.notePeer(st.product, n.Letter, "The node's certificate differs from the one in the owner code: the product lists "+fp+".")
 			}
 			continue
@@ -268,7 +285,7 @@ func (s *Service) refreshPeers(ctx context.Context, st *ownState) error {
 		s.learned[st.product+"-"+n.Letter] = learnedNode{base, fp}
 		s.mu.Unlock()
 		if st.product == cluster.KindCore {
-			s.pinCoreAlt(ctx, base, fp, n.Letter)
+			s.pinCoreAlt(ctx, base, fp, n.SPKI, n.Letter)
 		}
 	}
 	return nil
@@ -287,7 +304,7 @@ func (s *Service) notePeer(product, letter, text string) {
 
 // pinCoreAlt stores the pin of the core's second node when none is confirmed;
 // a confirmed pin that differs is kept and reported.
-func (s *Service) pinCoreAlt(ctx context.Context, base, fp, letter string) {
+func (s *Service) pinCoreAlt(ctx context.Context, base, fp, spki, letter string) {
 	s.mu.Lock()
 	a := s.cur
 	if a == nil {
@@ -304,7 +321,7 @@ func (s *Service) pinCoreAlt(ctx context.Context, base, fp, letter string) {
 		s.mu.Unlock()
 		s.notePeer(cluster.KindCore, letter, "The core lists its second node at "+bu.Hostname()+", not at "+hostOf(a.altURL)+" as EasyManager has it.")
 		return
-	case a.altPin == fp:
+	case a.altPin == fp || samePinKey(a.altPin, spki):
 		s.mu.Unlock()
 		s.notePeer(cluster.KindCore, letter, "")
 		return
