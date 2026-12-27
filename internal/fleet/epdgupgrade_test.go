@@ -562,3 +562,26 @@ func TestWaitSyncSettleDefault(t *testing.T) {
 		t.Fatalf("settle %s", u.SyncSettle)
 	}
 }
+
+func TestUpgradeGoesOnWhenOneSleepingPhoneIsSlow(t *testing.T) {
+	f := newPair()
+	f.n["a"].clients, f.reconnects = 1, 0
+	details, err := f.run(t)
+	if err != nil {
+		t.Fatalf("one phone that has not reconnected yet, with a healthy new active node, stops the upgrade: %v", err)
+	}
+	if idx(f.calls, "upgrade b") < 0 {
+		t.Fatal("the second node is upgraded")
+	}
+	if !strings.Contains(strings.Join(details, "\n"), "0 of 1 clients are back") {
+		t.Fatalf("the step says why it went on: %v", details)
+	}
+}
+
+func TestUpgradeStillStopsWhenManyPhonesDoNotReturn(t *testing.T) {
+	f := newPair()
+	f.n["a"].clients, f.reconnects = 3, 0
+	if _, err := f.run(t); err == nil || !strings.Contains(err.Error(), "0 of 3 clients are back") {
+		t.Fatalf("three phones that do not return stop the upgrade: %v", err)
+	}
+}

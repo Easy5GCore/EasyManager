@@ -609,6 +609,17 @@ func (u *EpdgUpgrade) waitClients(ctx context.Context, detail func(string)) erro
 		}
 		return nil
 	})
+	if err != nil && fewClients(want) {
+		// One or two phones: a sleeping phone notices the lost tunnel only at its next keepalive, which can take
+		// longer than the wait. The node serving now passed its own checks (HA check, units, admin API) before
+		// this step, so it is checked again and the upgrade goes on.
+		if _, herr := u.nodeHealthy(ctx, serving); herr == nil {
+			if _, aerr := u.adminHealth(ctx, serving); aerr == nil {
+				detail(fmt.Sprintf("%d of %d clients are back after %s; with this few clients a sleeping phone is the likely cause, and node %s passes its checks, so the upgrade goes on (the phones reconnect on their own schedule)", got, want, u.ReconnectTimeout, up(serving)))
+				return nil
+			}
+		}
+	}
 	if err != nil {
 		if u.Single {
 			return fmt.Errorf("%w (node %s runs the new kit; the phones reconnect on their own schedule)", err, up(u.first))
@@ -618,6 +629,9 @@ func (u *EpdgUpgrade) waitClients(ctx context.Context, detail func(string)) erro
 	detail(fmt.Sprintf("%d of %d clients are connected again", got, want))
 	return nil
 }
+
+// fewClients: too few phones for their return to prove anything within the wait (one asleep is half of them).
+func fewClients(want int) bool { return want <= 2 }
 
 func (u *EpdgUpgrade) finalChecks(ctx context.Context, detail func(string)) error {
 	err := u.until(ctx, u.CheckTimeout, func() error {
