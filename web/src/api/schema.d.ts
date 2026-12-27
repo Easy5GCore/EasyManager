@@ -4,6 +4,169 @@
  */
 
 export interface paths {
+    "/alerts/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge an active alert (no more reminders until it clears), or take the acknowledgement back */
+        post: operations["ackAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the cluster alert engine tracks now: alerts that fired, and conditions waiting out their hold-down
+         * @description The alerts every node reports about itself (GET /api/v1/alerts/active on each core, IMS, DNS and ePDG node), the cluster rules (pair split, node down, BGP, owner record, pin mismatch, backup failed) and EasyManager's own. Read every 5 seconds; the websocket topic status:alerts says when the list changed. Most serious first. An acknowledged alert sends no reminders; a silenced one sends nothing.
+         */
+        get: operations["getActiveAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The notification channels (email, webhook, Slack, ntfy, Telegram); secrets are never returned */
+        get: operations["listAlertChannels"];
+        put?: never;
+        /** Add a notification channel. The secret (password, webhook URL, bot token) is write-only */
+        post: operations["createAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a channel. An empty secret keeps the stored one */
+        put: operations["updateAlertChannel"];
+        post?: never;
+        /** Delete a channel and its stored secret; rules that named it fall back to every enabled channel when no other is named */
+        delete: operations["deleteAlertChannel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test message through a saved channel and return what happened. The attempt is added to the history */
+        post: operations["testAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The alerts sent: what, when, to which channel and whether the channel accepted it (newest first) */
+        get: operations["listAlertHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The alert rules: what each watches and its settings (enabled, severity, hold-down, repeat, resolved message, channels) */
+        get: operations["getAlertRules"];
+        /** Save the alert rules' settings */
+        put: operations["putAlertRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/silences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The silences that have not ended */
+        get: operations["listAlertSilences"];
+        put?: never;
+        /**
+         * Hold back the notifications of the alerts a rule and key prefix match, for a while
+         * @description rule empty: every rule. key_prefix empty: every alert of the rule (an alert's key starts with its node, for example core-a/ or epdg-b/). The alerts stay listed, marked silenced; nothing is sent for them, not even the resolved message, until the silence ends or is deleted.
+         */
+        post: operations["createAlertSilence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/silences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** End a silence now */
+        delete: operations["deleteAlertSilence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -583,7 +746,7 @@ export interface paths {
         };
         /**
          * The cluster's active alerts: what the core's nodes raise and what the cluster view shows
-         * @description Read-only, worked out at every poll (10 s). Alerts a core node raises (its HA alerts, GET /api/v1/ha/status on each pinned core node) and alerts read from the cluster view: a pair degraded, down or unknown, a node in fault or not answering, mixed versions, a BGP session not Established; plus EasyManager's own (the core cannot be read). Each carries severity, product, node, since and the product's own page. Telegram and the other channels stay per product in this release.
+         * @description Read-only, worked out at every poll (10 s). Alerts a core node raises (its HA alerts, GET /api/v1/ha/status on each pinned core node) and alerts read from the cluster view: a pair degraded, down or unknown, a node in fault or not answering, mixed versions, a BGP session not Established; plus EasyManager's own (the core cannot be read). Each carries severity, product, node, since and the product's own page. Notifications, rules, acknowledge and silence are the cluster alert engine: GET /alerts/active.
          */
         get: operations["listClusterAlerts"];
         put?: never;
@@ -2502,6 +2665,38 @@ export interface components {
             /** @description Who was left without the new pin (a forced switch) */
             warnings: string[];
         };
+        ActiveAlert: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ActiveAlert.json
+             */
+            readonly $schema?: string;
+            /** @description Someone acknowledged it: no reminders until it clears (a resolved message is still sent) */
+            acked: boolean;
+            /** Format: date-time */
+            acked_at?: string;
+            acked_by?: string;
+            detail: string;
+            /** @description The hold-down has passed and an alert was sent */
+            firing: boolean;
+            key: string;
+            /** Format: date-time */
+            last_sent: string;
+            rule: string;
+            rule_title: string;
+            severity: string;
+            /** @description A silence covers it: nothing is sent for it until the silence ends */
+            silenced: boolean;
+            /**
+             * Format: date-time
+             * @description When the condition was first seen
+             */
+            since: string;
+            /** @description What the alert is about: a product node, a pair, EasyManager */
+            source: string;
+            title: string;
+        };
         Actor: {
             id: string;
             type: string;
@@ -2577,6 +2772,182 @@ export interface components {
              * @enum {string}
              */
             status: "confirm" | "adopted";
+        };
+        AlertAckInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertAckInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description true: acknowledge; false: take the acknowledgement back
+             * @default true
+             */
+            ack: boolean;
+            /** @description The alert's key, as GET /alerts/active lists it */
+            key: string;
+            rule: string;
+        };
+        AlertChannel: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertChannel.json
+             */
+            readonly $schema?: string;
+            /** @description Telegram: the chat ID (or @channelname); the bot token is the channel's secret */
+            chat_id?: string;
+            /** @description Disabled channels receive nothing (a test can still be sent) */
+            enabled: boolean;
+            /** @description Email: the sender address */
+            from?: string;
+            /** @description Email: the SMTP server */
+            host?: string;
+            /** @description Assigned when created */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Email: the SMTP port (587 for starttls, 465 for tls, 25 for none when 0)
+             */
+            port?: number;
+            /** @description A secret is stored (read only) */
+            secret_set: boolean;
+            /**
+             * @description Email: starttls (upgrade the connection), tls (TLS from the start) or none
+             * @enum {string}
+             */
+            security?: "starttls" | "tls" | "none" | "";
+            /** @description ntfy: the server URL (https://ntfy.sh when empty); an access token, if any, is the channel's secret */
+            server?: string;
+            /** @description Email: don't check the server's certificate (self-signed servers) */
+            skip_verify?: boolean;
+            /** @description Email: the recipients */
+            to?: string[];
+            /** @description ntfy: the topic */
+            topic?: string;
+            /** @enum {string} */
+            type: "email" | "webhook" | "slack" | "ntfy" | "telegram";
+            /** @description Email: the SMTP account (empty: no sign-in); its password is the channel's secret */
+            username?: string;
+        };
+        AlertChannelInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertChannelInput.json
+             */
+            readonly $schema?: string;
+            /** @description Telegram: the chat ID (or @channelname); the bot token is the channel's secret */
+            chat_id?: string;
+            /** @description Disabled channels receive nothing (a test can still be sent) */
+            enabled: boolean;
+            /** @description Email: the sender address */
+            from?: string;
+            /** @description Email: the SMTP server */
+            host?: string;
+            /** @description Assigned when created */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Email: the SMTP port (587 for starttls, 465 for tls, 25 for none when 0)
+             */
+            port?: number;
+            /** @description Write-only. email: the SMTP password. webhook and slack: the webhook URL. ntfy: an access token (optional). telegram: the bot token */
+            secret?: string;
+            /**
+             * @description Email: starttls (upgrade the connection), tls (TLS from the start) or none
+             * @enum {string}
+             */
+            security?: "starttls" | "tls" | "none" | "";
+            /** @description ntfy: the server URL (https://ntfy.sh when empty); an access token, if any, is the channel's secret */
+            server?: string;
+            /** @description Email: don't check the server's certificate (self-signed servers) */
+            skip_verify?: boolean;
+            /** @description Email: the recipients */
+            to?: string[];
+            /** @description ntfy: the topic */
+            topic?: string;
+            /** @enum {string} */
+            type: "email" | "webhook" | "slack" | "ntfy" | "telegram";
+            /** @description Email: the SMTP account (empty: no sign-in); its password is the channel's secret */
+            username?: string;
+        };
+        AlertHistory: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertHistory.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["Delivery"][];
+            /** Format: int64 */
+            total: number;
+        };
+        AlertRule: {
+            /** @description IDs of the channels that receive this rule's alerts (none listed: every enabled channel) */
+            channels: string[];
+            description: string;
+            enabled: boolean;
+            /** @description One message per occurrence: no hold-down, repeat or resolved message */
+            event: boolean;
+            /**
+             * Format: int64
+             * @description The condition must last this long before an alert is sent (0: at once)
+             */
+            hold_minutes: number;
+            id: string;
+            /** @description Send a message when the condition clears */
+            notify_resolved: boolean;
+            /**
+             * Format: int64
+             * @description Send a reminder this often while the condition lasts (0: never); an acknowledged alert gets none
+             */
+            repeat_minutes: number;
+            /**
+             * @description The severity of the rule's alerts; node and EasyManager alerts keep the severity they came with
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            title: string;
+        };
+        AlertRulesBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertRulesBody.json
+             */
+            readonly $schema?: string;
+            rules: components["schemas"]["AlertRule"][];
+        };
+        AlertRulesInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertRulesInput.json
+             */
+            readonly $schema?: string;
+            rules: components["schemas"]["Rule"][];
+        };
+        AlertSilenceInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AlertSilenceInput.json
+             */
+            readonly $schema?: string;
+            /** @description Alerts whose key starts with this; empty: every alert of the rule */
+            key_prefix?: string;
+            /**
+             * Format: int64
+             * @description How long the silence lasts, from now (up to 30 days)
+             */
+            minutes: number;
+            reason?: string;
+            /** @description The rule's ID; empty: every rule */
+            rule?: string;
         };
         BackupInspectRequest: {
             /**
@@ -3258,6 +3629,34 @@ export interface components {
             readonly $schema?: string;
             password: string;
         };
+        Delivery: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Delivery.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            at: string;
+            channel_id: string;
+            channel_name: string;
+            channel_type: string;
+            detail: string;
+            error?: string;
+            /** Format: int64 */
+            id: number;
+            /** @description What the alert is about, for example the function or the target */
+            key: string;
+            /** @description The channel accepted the message */
+            ok: boolean;
+            /** @description The rule's ID (empty for a test) */
+            rule: string;
+            /** @enum {string} */
+            severity: "info" | "warning" | "critical";
+            /** @enum {string} */
+            state: "firing" | "reminder" | "resolved" | "event" | "test";
+            title: string;
+        };
         EpdgBootstrapBody: {
             /**
              * Format: uri
@@ -3475,7 +3874,7 @@ export interface components {
              * @description When they were last worked out
              */
             polled_at?: string;
-            /** @description Where notifications go: Telegram and the other channels stay per product in this release (each product's own Alerts or Notifications page) */
+            /** @description Where notifications are set up: the Alerts page (the cluster alert engine) */
             telegram: string;
         };
         FleetCertificate: {
@@ -5545,6 +5944,29 @@ export interface components {
             /** @example 203.0.113.31/32 */
             prefix: string;
         };
+        Rule: {
+            /** @description IDs of the channels that receive this rule's alerts (none listed: every enabled channel) */
+            channels: string[];
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description The condition must last this long before an alert is sent (0: at once)
+             */
+            hold_minutes: number;
+            id: string;
+            /** @description Send a message when the condition clears */
+            notify_resolved: boolean;
+            /**
+             * Format: int64
+             * @description Send a reminder this often while the condition lasts (0: never); an acknowledged alert gets none
+             */
+            repeat_minutes: number;
+            /**
+             * @description The severity of the rule's alerts; node and EasyManager alerts keep the severity they came with
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+        };
         Schema: {
             /** Format: int64 */
             max_migration: number;
@@ -5774,6 +6196,25 @@ export interface components {
             mac: string;
             /** @description The pairing's progress (the same document as GET /ha/pair/progress) */
             progress: unknown;
+        };
+        Silence: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Silence.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** Format: date-time */
+            ends_at: string;
+            id: string;
+            /** @description Alerts whose key starts with this; empty: every alert of the rule */
+            key_prefix: string;
+            reason: string;
+            /** @description The rule's ID; empty: every rule */
+            rule: string;
         };
         SoftwareVersion: {
             /** @description The package is installed */
@@ -6245,6 +6686,414 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ackAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertAckInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveAlert"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getActiveAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveAlert"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listAlertChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    testAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Delivery"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listAlertHistory: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description Only this kind of message */
+                state?: "firing" | "reminder" | "resolved" | "event" | "test" | "";
+                /** @description Only deliveries that failed */
+                failed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertHistory"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAlertRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRulesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putAlertRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertRulesInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertRulesBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listAlertSilences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Silence"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createAlertSilence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertSilenceInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Silence"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteAlertSilence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     listAudit: {
         parameters: {
             query?: {

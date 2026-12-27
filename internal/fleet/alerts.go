@@ -36,11 +36,11 @@ type Alerts struct {
 	Items    []Alert    `json:"items" doc:"The active alerts, most serious first, oldest first within a severity"`
 	PolledAt *time.Time `json:"polled_at,omitempty" required:"false" doc:"When they were last worked out"`
 	Adopted  bool       `json:"adopted" doc:"A cluster is adopted: without one there is nothing to watch"`
-	Telegram string     `json:"telegram" doc:"Where notifications go: Telegram and the other channels stay per product in this release (each product's own Alerts or Notifications page)"`
+	Telegram string     `json:"telegram" doc:"Where notifications are set up: the Alerts page (the cluster alert engine)"`
 }
 
 // TelegramNote is what the list says about notifications.
-const TelegramNote = "Telegram and other notification channels stay per product in this release: set them up in each product's own settings."
+const TelegramNote = "Notification channels (Telegram, email, webhook, Slack, ntfy), rules, acknowledge and silence are the cluster alert engine: see GET /alerts/active and the Alerts page."
 
 // severityOf maps a core alert level to a severity.
 func severityOf(level string) string {

@@ -215,7 +215,9 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	selfEnv := &selfupgrade.Env{StateDir: filepath.Join(cfg.StateDir, "upgrade"), Releases: relStore.Root, Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) }}
 	selfSvc := selfupgrade.NewService(selfEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), version.Version)
 	osSvc := oshost.NewService(osEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), selfEnv.Registry())
+	alertSvc := newAlertService(database, store, fleetSvc, tlsStore, hub, log)
 	deps := api.Deps{
+		Alerts:   alertSvc,
 		Releases: relStore, SelfUpgrade: selfSvc, OS: osSvc,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
@@ -242,6 +244,8 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	go func() { defer bg.Done(); fleetSvc.RunPinSync(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); backupSvc.Run(ctx) }()
+	bg.Add(1)
+	go func() { defer bg.Done(); alertSvc.Run(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)

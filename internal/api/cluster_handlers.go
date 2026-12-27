@@ -315,7 +315,7 @@ func (s *Server) registerCluster() {
 		Description: "Read-only, worked out at every poll (10 s). Alerts a core node raises (its HA alerts, GET /api/v1/ha/status on each pinned core node) " +
 			"and alerts read from the cluster view: a pair degraded, down or unknown, a node in fault or not answering, mixed versions, a BGP session " +
 			"not Established; plus EasyManager's own (the core cannot be read). Each carries severity, product, node, since and the product's own page. " +
-			"Telegram and the other channels stay per product in this release.",
+			"Notifications, rules, acknowledge and silence are the cluster alert engine: GET /alerts/active.",
 		Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body fleet.Alerts }, error) {
 			if _, err := require(ctx, auth.PermClusterRead); err != nil {
