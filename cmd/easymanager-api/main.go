@@ -228,7 +228,9 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
 	}
-	clusterDiag, err := clusterdiag.New(clusterdiag.Deps{Dir: filepath.Join(cfg.StateDir, "diag", "cluster"), Jobs: runner, Version: version.Version,
+	// The cluster bundles are written by this API itself, so they live in a directory it owns:
+	// diag/ is root's (the root helper writes the node's own captures and bundles there).
+	clusterDiag, err := clusterdiag.New(clusterdiag.Deps{Dir: filepath.Join(cfg.StateDir, "cluster-bundles"), Jobs: runner, Version: version.Version,
 		Notify: func() { hub.Publish(ws.Event{Topic: "diag", Type: "changed"}) }})
 	if err != nil {
 		return fmt.Errorf("cluster support bundles: %w", err)
