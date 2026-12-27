@@ -68,6 +68,8 @@ var standbyScope = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/observability/(query|hosts)$`)},
 	{http.MethodPut, regexp.MustCompile(`^/api/v1/observability/hosts/[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)},
 	{http.MethodDelete, regexp.MustCompile(`^/api/v1/observability/hosts/[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)},
+	// The node's own node-exporter text (EasyIMS, EasyDNS): fed to the core's Prometheus beside the ePDG and manager hosts.
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/metrics/node$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPut, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/(start|stop|restart|enable|disable)$`)},

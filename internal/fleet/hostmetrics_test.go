@@ -193,3 +193,63 @@ func TestHostMetricsArePushedToBothCoreNodes(t *testing.T) {
 		t.Fatalf("deletes %v pushed %v", f.deletes, pushed)
 	}
 }
+
+// The EasyIMS and EasyDNS nodes are read through the product path (the standby node too: the path is in the standby
+// scope) and pushed with their product, pair and node; a pair that is not owned is skipped; the core is not fed.
+func TestIMSAndDNSNodeMetricsAreFed(t *testing.T) {
+	f := &fakeMetricsCore{}
+	s := metricService(t, f)
+	exporter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "node_load1 1\n") }))
+	defer exporter.Close()
+	s.o.NodeExporter = exporter.URL
+	pa, pb := &fakeProduct{}, &fakeProduct{}
+	srvA, srvB := otherServer(t), otherServer(t)
+	for _, x := range []struct {
+		srv *httptest.Server
+		p   *fakeProduct
+		txt string
+	}{{srvA, pa, "node_load1 0.1\n"}, {srvB, pb, "node_load1 0.2\n"}} {
+		srv := x.srv
+		srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			x.p.mu.Lock()
+			x.p.auth = append(x.p.auth, r.Header.Get("Authorization"))
+			x.p.paths = append(x.p.paths, r.Method+" "+r.URL.RequestURI())
+			x.p.mu.Unlock()
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, x.txt)
+		})
+	}
+	s.mu.Lock()
+	s.live.Model.Pairs = append(s.live.Model.Pairs,
+		cluster.Pair{Kind: cluster.KindIMS, State: "ok", Active: "a", Nodes: []cluster.Node{{ID: "a", Role: "active"}, {ID: "b", Role: "standby"}}},
+		cluster.Pair{Kind: cluster.KindDNS, State: "ok", Active: "a", Nodes: []cluster.Node{{ID: "a", Role: "active"}, {ID: "b", Role: "standby"}}})
+	s.owners["ims"] = &ownState{product: "ims", token: "eims_tok", nodeURL: srvA.URL, nodePin: Fingerprint(srvA.Certificate().Raw)}
+	s.learned["ims-a"] = learnedNode{base: srvA.URL, pin: Fingerprint(srvA.Certificate().Raw)}
+	s.learned["ims-b"] = learnedNode{base: srvB.URL, pin: Fingerprint(srvB.Certificate().Raw)}
+	s.mu.Unlock()
+
+	pushed := map[string]bool{}
+	s.pushHostMetrics(context.Background(), pushed)
+	f.mu.Lock()
+	got := strings.Join(f.pushes, "\n")
+	f.mu.Unlock()
+	for _, want := range []string{"ims-a?node=a&pair=ims&product=EasyIMS: node_load1 0.1", "ims-b?node=b&pair=ims&product=EasyIMS: node_load1 0.2"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "dns-") || strings.Contains(got, "core-") {
+		t.Errorf("a pair that is not owned, or the core, was fed:\n%s", got)
+	}
+	for _, p := range [][]string{pa.auth, pb.auth} {
+		if len(p) == 0 || p[0] != "Bearer eims_tok" {
+			t.Errorf("auth %v", p)
+		}
+	}
+	if len(pa.paths) == 0 || pa.paths[0] != "GET /api/v1/metrics/node" {
+		t.Errorf("paths %v", pa.paths)
+	}
+	if !StandbyPathAllowed("GET", NodeMetricsPath) || StandbyPathAllowed("POST", NodeMetricsPath) {
+		t.Error("the standby scope must allow GET of the node metrics only")
+	}
+}
