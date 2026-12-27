@@ -44,6 +44,9 @@ func hostjobEnv(cfg appconfig.Config, gid int) *selfupgrade.Env {
 	osEnv := oshost.ProductionEnv(cfg.StateDir, hostjobConfigPath(), cfg.HTTP.Listen, hanode.Path)
 	// the captures and bundles of the diagnostics are read by the API's group
 	osEnv.Diag = diagenv.New(cfg.StateDir, gid)
+	if !cfg.HTTP.Insecure {
+		osEnv.TLSCert, osEnv.TLSKey = cfg.HTTP.TLSCert, cfg.HTTP.TLSKey
+	}
 	return &selfupgrade.Env{StateDir: cfg.StateDir + "/upgrade", Releases: cfg.StateDir + "/releases", Database: cfg.Database.Name, Exec: exe,
 		Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) },
 		Health: func(ctx context.Context) error {

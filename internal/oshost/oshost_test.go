@@ -1,10 +1,14 @@
 package oshost
 
 import (
+	"net"
+	"slices"
+
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
+	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -532,5 +536,43 @@ func TestCallersKeepANewAddressDuringTheChange(t *testing.T) {
 	}
 	if got := LoadCallers(dir).Add; len(got) != 0 {
 		t.Errorf("a stale address stayed: %v", got)
+	}
+}
+
+// A confirmed re-address signs the self-signed UI certificate again with its own key: the SPKI pin holds, the new
+// address is named and the old one is gone. An uploaded certificate is left alone.
+func TestMgmtConfirmSignsTheCertificateAgain(t *testing.T) {
+	dir := t.TempDir()
+	crt, key := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	if _, err := tlsutil.EnsureSelfSigned(crt, key, []net.IP{net.ParseIP("192.0.2.10")}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := tlsutil.NewStore(crt, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := st.Info()
+	r := newRig(t)
+	r.env.TLSCert, r.env.TLSKey = crt, key
+	j := r.job(KindMgmt, MgmtArgs{Old: oldMgmt, New: newMgmt, Port: 8443})
+	if err := r.svc.Submitter.Act(j.Request.ID, "confirm", actor); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ex.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.state(j.Request.ID) != hostjob.Succeeded {
+		t.Fatalf("state %s", r.state(j.Request.ID))
+	}
+	st2, err := tlsutil.NewStore(crt, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := st2.Info()
+	if after.SPKI != before.SPKI || after.Fingerprint == before.Fingerprint {
+		t.Fatalf("before %+v after %+v", before, after)
+	}
+	if !slices.Contains(after.IPs, "192.0.2.60") || slices.Contains(after.IPs, "192.0.2.10") {
+		t.Fatalf("names %v", after.IPs)
 	}
 }

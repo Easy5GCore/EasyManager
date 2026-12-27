@@ -60,6 +60,9 @@ type Env struct {
 	Now func() time.Time
 	// NodeFile is the HA node file (hanode); on a pair the management address in it follows a re-addressing.
 	NodeFile string
+	// TLSCert and TLSKey are the UI certificate's files (empty: not followed); a confirmed re-address signs the certificate
+	// again for the new listen address, keeping the key (tlsfollow.go).
+	TLSCert, TLSKey string
 	// Sleep is time.Sleep (a test replaces it).
 	Sleep func(time.Duration)
 	// Diag is the diagnostics' configuration (the diag.* and support.bundle kinds); nil registers none.

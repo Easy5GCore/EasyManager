@@ -569,9 +569,11 @@ func (e *Env) commitMgmt(ctx context.Context, c *hostjob.Call) error {
 		if err := e.Sys.Write(e.ListenFile(), []byte("{}"), 0o644); err != nil { // http.listen carries the new address now
 			return err
 		}
+		oldListen := e.currentListen()
 		if err := e.setListen(newIPs[0], a.Port); err != nil {
 			return err
 		}
+		e.followCertificate(c, oldListen, newIPs[0], newIPs)
 		if e.NodeFile != "" {
 			if paired, err := e.followNodeFile(ch); err != nil {
 				c.Logf("node file: %v", err)
@@ -590,6 +592,27 @@ func (e *Env) commitMgmt(ctx context.Context, c *hostjob.Call) error {
 	_ = e.commitSnapshot(ctx, c)
 	_, err = e.Sys.Run(ctx, "systemctl", "restart", "easymanager-api.service")
 	return err
+}
+
+// currentListen is http.listen as the configuration has it now ("" when it cannot be read).
+func (e *Env) currentListen() string {
+	b, err := e.Sys.Read(e.ConfigPath)
+	if err != nil {
+		return ""
+	}
+	in := false
+	for _, l := range strings.Split(string(b), "\n") {
+		t := strings.TrimSpace(l)
+		if !strings.HasPrefix(l, " ") && !strings.HasPrefix(l, "\t") && t != "" && !strings.HasPrefix(t, "#") {
+			in = t == "http:"
+		}
+		if in {
+			if m := listenLineRe.FindStringSubmatch(l); m != nil {
+				return strings.Trim(strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(l, m[1]), m[2])), `"'`)
+			}
+		}
+	}
+	return ""
 }
 
 var listenLineRe = regexp.MustCompile(`(?m)^(\s*listen:\s*)\S+(\s*(#.*)?)$`)
