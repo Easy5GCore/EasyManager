@@ -7,7 +7,7 @@ import type { NavItem, NavManifest } from "@/lib/console";
 /** The page keys behind each menu item. */
 export type EpdgPageKey =
   | "overview" | "subscribers" | "sessions" | "dataplane" | "logs"
-  | "epdg-settings" | "aaa-settings" | "settings" | "certs"
+  | "epdg-settings" | "aaa-settings" | "files" | "settings" | "certs"
   | "services" | "backups" | "ha" | "upgrade" | "pair" | "wifi"
   | "os-host" | "os-updates" | "os-storage" | "os-access" | "os-firewall" | "os-network" | "os-logs";
 
@@ -29,6 +29,7 @@ export const EPDG_ITEMS: EpdgItemDef[] = [
   { key: "logs", label: "Logs", path: "/logs", scope: "node", description: "The ePDG and AAA service logs of one node, read through its management API." },
   { key: "epdg-settings", label: "ePDG Settings", path: "/epdg-settings", scope: "pair", description: "Every key of the ePDG's own configuration, saved on both nodes and applied after review." },
   { key: "aaa-settings", label: "AAA Settings", path: "/aaa-settings", scope: "pair", description: "Every key of the AAA's own configuration, saved on both nodes and applied after review." },
+  { key: "files", label: "Managed Files", path: "/managed-files", scope: "node", description: "The files the kit wrote on one node: read them, hand edit the safe ones, and resolve a newer version the kit kept." },
   { key: "settings", label: "Site Settings", path: "/site-settings", scope: "node", description: "The host's own settings from the kit's site.env: addresses, PLMN and interface." },
   { key: "certs", label: "Certificates", path: "/certificates", scope: "node", description: "The ePDG's IKEv2 certificate and the CA chain it presents to devices." },
   { key: "services", label: "Services", path: "/services", scope: "node", description: "The ePDG's services on one node: status, restart, and recent failures." },
@@ -56,7 +57,7 @@ export const EPDG_MANIFEST: NavManifest = {
   product: "epdg",
   sections: [
     { id: "monitoring", title: "Monitoring", items: (["overview", "subscribers", "sessions", "dataplane", "logs"] as EpdgPageKey[]).map(item) },
-    { id: "configuration", title: "Configuration", items: (["epdg-settings", "aaa-settings", "settings", "certs"] as EpdgPageKey[]).map(item) },
+    { id: "configuration", title: "Configuration", items: (["epdg-settings", "aaa-settings", "files", "settings", "certs"] as EpdgPageKey[]).map(item) },
     { id: "system", title: "System", items: (["services", "backups", "ha", "upgrade"] as EpdgPageKey[]).map(item) },
     { id: "os", title: "Operating System", items: (["os-host", "os-updates", "os-storage", "os-access", "os-firewall", "os-network", "os-logs"] as EpdgPageKey[]).map(item) },
     { id: "related", title: "Related", items: (["pair", "wifi"] as EpdgPageKey[]).map(item) },

@@ -33,6 +33,8 @@ import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { clusterKey, followSwitchover } from "@/components/cluster/useCluster";
 import { useProductNav } from "@/components/console/useConsole";
 import { StandbyNode } from "@/components/console/StandbyNode";
+import { ProductRawFiles } from "@/components/console/RawFiles";
+import { RAW_FILES_PATH } from "@/lib/rawfiles";
 
 /** The tree of one product: sections, items and one level of children. */
 export function ProductTree({ product, sections, current }: { product: ProductKey; sections: NavSection[]; current: string }) {
@@ -233,7 +235,7 @@ export function ConsolePage({ productOverride, pathOverride }: { productOverride
             item && <Badge tone="info">Pair: Active Node</Badge>
           )}
         </div>
-        {standby ? <StandbyCard product={product} letter={node as "a" | "b"} title={meta.title} /> : <iframe ref={frame} key={seg} title={`${meta.title} ${item?.label ?? ""}`.trim()} src={src} className="min-h-0 w-full flex-1 border-0 bg-surface" />}
+        {path.split("?")[0] === RAW_FILES_PATH ? <ProductRawFiles product={product as StandbyProduct} node={(node || "a") as "a" | "b"} /> : standby ? <StandbyCard product={product} letter={node as "a" | "b"} title={meta.title} /> : <iframe ref={frame} key={seg} title={`${meta.title} ${item?.label ?? ""}`.trim()} src={src} className="min-h-0 w-full flex-1 border-0 bg-surface" />}
       </div>
     </div>
   );

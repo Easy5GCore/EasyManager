@@ -75,6 +75,8 @@ var standbyScope = []struct {
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/support/bundle$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/support/bundle/[0-9A-Za-z]{26}$`)},
 	{http.MethodDelete, regexp.MustCompile(`^/api/v1/support/bundle/[0-9A-Za-z]{26}$`)},
+	// Batch 7b: the rendered files and the overrides of the node, read only (the same on every product).
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/config/(rendered|rendered/file|overrides)$`)},
 }
 
 // StandbyPathAllowed reports whether a standby node serves method on path
