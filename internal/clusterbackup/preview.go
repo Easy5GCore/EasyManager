@@ -27,6 +27,9 @@ import (
 // PreviewTTL is how long a preview (and the product stages behind it) is kept.
 var PreviewTTL = 30 * time.Minute
 
+// ItemsListTimeout bounds one part's item listing on its product.
+var ItemsListTimeout = 10 * time.Minute
+
 // Item statuses (the product contract).
 const (
 	ItemChanged   = "changed"
@@ -414,7 +417,10 @@ func (s *Service) previewPart(sc *jobs.StepContext, st *previewState, kind strin
 	var out struct {
 		Items []Item `json:"items"`
 	}
-	err = c.JSON(sc, http.MethodGet, previewPath(epdg, stage)+"/items", nil, nil, &out)
+	// A product reads its live databases to list the items: a large one takes longer than the client's default minute.
+	lctx, lcancel := context.WithTimeout(sc, ItemsListTimeout)
+	err = c.JSON(lctx, http.MethodGet, previewPath(epdg, stage)+"/items", nil, nil, &out)
+	lcancel()
 	if err != nil {
 		if errors.As(err, &he) && he.Status == http.StatusNotFound {
 			// A product too old to list items: its stage is kept for the cleanup, the counts are the inspect's.
