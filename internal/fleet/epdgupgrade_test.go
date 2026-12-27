@@ -44,6 +44,7 @@ type fakeNode struct {
 	pending       bool
 	unhealthy     bool // the HA check fails
 	clients       int
+	ctl           string // the kit's controller report: "" (an older kit says nothing), "stale" or "current"
 }
 
 // fakePair is two ePDG nodes' management APIs.
@@ -101,7 +102,11 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 			// a single node runs no HA pair
 			return put(map[string]any{"paired": false, "status": map[string]any{"role": nd.role}, "check": map[string]any{"ok": false}})
 		}
-		return put(map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": nd.eligible, "not_eligible": "Image Missing"}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}})
+		h := map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": nd.eligible, "not_eligible": "Image Missing"}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}}
+		if nd.ctl != "" {
+			h["controller"] = map[string]any{"running": true, "stale": nd.ctl == "stale", "installed_version": "v0.5.6"}
+		}
+		return put(h)
 	case "GET /api/v1/epdg/health":
 		if nd.role == "standby" {
 			return unavailable()
@@ -583,5 +588,43 @@ func TestUpgradeStillStopsWhenManyPhonesDoNotReturn(t *testing.T) {
 	f.n["a"].clients, f.reconnects = 3, 0
 	if _, err := f.run(t); err == nil || !strings.Contains(err.Error(), "0 of 3 clients are back") {
 		t.Fatalf("three phones that do not return stop the upgrade: %v", err)
+	}
+}
+
+func (f *fakePair) runRestartStep(t *testing.T) (string, error) {
+	t.Helper()
+	u := NewEpdgUpgrade(f, "", "")
+	u.Clock = f.clk
+	u.first, u.second = "a", "b"
+	f.n["a"].role, f.n["b"].role = "standby", "active" // after the switchover
+	var d string
+	err := u.restartController(context.Background(), func(s string) { d = s })
+	return d, err
+}
+
+func TestRefUpgradeRestartsAStaleStandbyController(t *testing.T) {
+	for _, ctl := range []string{"stale", ""} { // a stale one, and a kit that does not say
+		f := newPair()
+		f.n["a"].ctl = ctl
+		f.n["b"].ctl = "stale"
+		d, err := f.runRestartStep(t)
+		if err != nil || idx(f.calls, "restart-controller a") < 0 {
+			t.Fatalf("ctl=%q: %v\n%s", ctl, err, f.order())
+		}
+		if !strings.Contains(d, "node B (the active node now) still runs the old controller") && !strings.Contains(d, "Node A restarted") {
+			t.Fatalf("detail: %s", d)
+		}
+		if !strings.Contains(d, "restarts at its next turn as standby") {
+			t.Fatalf("detail names the node that keeps the old controller: %s", d)
+		}
+	}
+}
+
+func TestRefUpgradeLeavesACurrentControllerAlone(t *testing.T) {
+	f := newPair()
+	f.n["a"].ctl, f.n["b"].ctl = "current", "current"
+	d, err := f.runRestartStep(t)
+	if err != nil || idx(f.calls, "restart-controller") >= 0 || !strings.Contains(d, "nothing to restart") || strings.Contains(d, "still runs the old") {
+		t.Fatalf("%v %s\n%s", err, d, f.order())
 	}
 }

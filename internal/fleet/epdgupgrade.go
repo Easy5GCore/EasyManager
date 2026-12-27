@@ -157,6 +157,13 @@ type epdgNodeHA struct {
 		OK     bool   `json:"ok"`
 		Output string `json:"output"`
 	} `json:"check"`
+	// Controller is the kit's view of its controller process: nil from a kit that predates it. Stale means the
+	// process runs a binary that an upgrade replaced on disk.
+	Controller *struct {
+		Stale            bool   `json:"stale"`
+		Running          bool   `json:"running"`
+		InstalledVersion string `json:"installed_version"`
+	} `json:"controller"`
 }
 
 func (u *EpdgUpgrade) get(ctx context.Context, node, path string, out any) error {
@@ -664,19 +671,28 @@ func (u *EpdgUpgrade) finalChecks(ctx context.Context, detail func(string)) erro
 	return nil
 }
 
-// restartController restarts easycore-ha on the node that is the standby now, when the bundle carries a new one (a
+// restartController restarts easycore-ha on the node that is the standby now: for a bundle when it carries a new one, for a
+// ref upgrade when the kit reports the controller stale (or does not report it) (a
 // running controller keeps its old binary until it is restarted). The active node's controller restarts at its next
 // planned switchover: restarting it now would drop the service.
 func (u *EpdgUpgrade) restartController(ctx context.Context, detail func(string)) error {
-	if u.Bundle == nil || !u.RestartController {
-		detail("Nothing to restart: the controller is not part of this upgrade")
-		return nil
-	}
 	if u.Single {
 		detail("A single node runs no pair controller")
 		return nil
 	}
 	node := u.first // the old active node is the standby now
+	if u.Bundle != nil && !u.RestartController {
+		detail("Nothing to restart: the controller is not part of this upgrade")
+		return nil
+	}
+	if u.Bundle == nil {
+		// A ref upgrade rebuilds the controller from the kit's pin, so the running one may be stale. The kit says
+		// so when it can; a kit that does not report it gets the restart every time (harmless on a standby).
+		if h, err := u.ha(ctx, node); err == nil && h.Controller != nil && h.Controller.Running && !h.Controller.Stale {
+			detail(fmt.Sprintf("Node %s already runs the installed controller: nothing to restart%s", up(node), u.activeControllerNote(ctx)))
+			return nil
+		}
+	}
 	var r struct {
 		JobID string `json:"job_id"`
 	}
@@ -705,8 +721,18 @@ func (u *EpdgUpgrade) restartController(ctx context.Context, detail func(string)
 	if _, err := u.nodeHealthy(ctx, node); err != nil {
 		return err
 	}
-	detail(fmt.Sprintf("Node %s restarted its controller and is healthy", up(node)))
+	detail(fmt.Sprintf("Node %s restarted its controller and is healthy%s", up(node), u.activeControllerNote(ctx)))
 	return nil
+}
+
+// activeControllerNote says which node still runs the old controller: the new active node, whose controller cannot be
+// restarted without dropping the service. The kit restarts it by itself the next time that node is the standby. It is
+// empty when the kit reports that controller as current.
+func (u *EpdgUpgrade) activeControllerNote(ctx context.Context) string {
+	if h, err := u.ha(ctx, u.second); err == nil && h.Controller != nil && h.Controller.Running && !h.Controller.Stale {
+		return ""
+	}
+	return fmt.Sprintf("; node %s (the active node now) still runs the old controller, which restarts at its next turn as standby (the kit does it itself)", up(u.second))
 }
 
 // ---- the service: start, version view
