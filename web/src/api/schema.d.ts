@@ -118,7 +118,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The alert rules: what each watches and its settings (enabled, severity, hold-down, repeat, resolved message, channels) */
+        /** The alert rules: what each watches and its settings (enabled, severity, hold-down, repeat, resolved message, channels, and a threshold on the metric rules) */
         get: operations["getAlertRules"];
         /** Save the alert rules' settings */
         put: operations["putAlertRules"];
@@ -3303,6 +3303,23 @@ export interface components {
              * @enum {string}
              */
             severity: "info" | "warning" | "critical";
+            /**
+             * Format: double
+             * @description The limit of a metric rule, in the rule's threshold_unit (0 and left out on a rule without one); the condition must exceed it for the hold-down before an alert is sent
+             */
+            threshold?: number;
+            /**
+             * Format: double
+             * @description The highest threshold
+             */
+            threshold_max?: number;
+            /**
+             * Format: double
+             * @description The lowest threshold
+             */
+            threshold_min?: number;
+            /** @description The unit of the rule's threshold (percent, per minute); absent on a rule without one */
+            threshold_unit?: string;
             title: string;
         };
         AlertRulesBody: {
@@ -6642,6 +6659,11 @@ export interface components {
              * @enum {string}
              */
             severity: "info" | "warning" | "critical";
+            /**
+             * Format: double
+             * @description The limit of a metric rule, in the rule's threshold_unit (0 and left out on a rule without one); the condition must exceed it for the hold-down before an alert is sent
+             */
+            threshold?: number;
         };
         Schema: {
             /** Format: int64 */

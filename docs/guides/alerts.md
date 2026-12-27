@@ -16,6 +16,14 @@ The alert engine watches the whole cluster from EasyManager and sends what it fi
 | Upgrade failed | An upgrade job failed or was rolled back (one message). |
 | Switchover happened | The active node of a pair changed (one message). |
 | EasyManager's own alert | EasyManager cannot read the core, a disk is 85 percent full (95: critical), or its certificate expires in under 30 days (7: critical). |
+| A network function is down (metrics) | The core's Prometheus cannot scrape a network function (`up == 0` for an `open5gs` target). |
+| Radio network lost | No gNB is connected to the AMF (`gnb`), or no eNB to the MME (`enb`), although one was within the last hour. |
+| Registrations or sessions dropped | The AMF's registered UEs (`fivegs_amffunction_rm_registeredsubnbr`) or the SMF's PDU sessions (`fivegs_smffunction_sm_sessionnbr`) fell by more than the **threshold** (default 50 percent) within 5 minutes. |
+| A host's disk is nearly full (metrics) | A file system of a host the core's Prometheus scrapes is fuller than the **threshold** (default 90 percent). |
+| A host's memory is nearly full | A host's used memory (`node_memory_MemAvailable_bytes`) is above the **threshold** (default 90 percent). |
+| DNS answers SERVFAIL | BIND answers SERVFAIL (`bind_response_rcodes_total`) faster than the **threshold** (default 30 a minute), over 5 minutes. |
+
+The last six are **metric rules**: EasyManager evaluates a query on the core's Prometheus (through the core's `GET /api/v1/observability/query`) every few seconds, and the rule's **threshold** is set beside its hold-down on the Rules tab (or in `PUT /alerts/rules`). The hosts without a Prometheus of their own (the ePDG nodes and EasyManager's host) are read through their APIs and fed to the core's Prometheus, so the disk and memory rules cover them too.
 
 Each rule has its own severity, **hold-down** (how long the condition must last before it is sent), **repeat** (a reminder while it lasts), a **resolved** message and the channels it uses (none chosen: every enabled channel). One alert is sent once: the same condition does not send again until its reminder is due.
 

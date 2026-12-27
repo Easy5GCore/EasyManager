@@ -268,6 +268,9 @@ func (s *Service) AlertObservation(ctx context.Context, rules []alerts.Rule, in 
 	}
 	obs.Known[alerts.RuleOwnerRecord] = true
 
+	// Metric rules, over the core's Prometheus.
+	s.metricObservation(ctx, rules, &obs, coreNodeTitle(live.Model))
+
 	// Backups and upgrades, from the jobs table.
 	if s.o.DB != nil {
 		if title, detail, failed, err := latestBackupFailed(ctx, s.o.DB); err == nil {

@@ -73,7 +73,7 @@ func (s *Store) Rules(ctx context.Context) ([]Rule, error) {
 			if r.Channels == nil {
 				r.Channels = []string{}
 			}
-			out[i] = r
+			out[i] = WithDefaultThreshold(r)
 		}
 	}
 	return out, nil

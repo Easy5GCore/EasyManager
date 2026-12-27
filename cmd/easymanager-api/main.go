@@ -265,6 +265,9 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	// A re-addressed node tells its peer the new management address over the pair link, until the peer has taken it.
 	bg.Add(1)
 	go func() { defer bg.Done(); peerAddressReconciler(cfg).Run(ctx) }()
+	// The ePDG nodes' and EasyManager's own node-exporter metrics go to the core's Prometheus.
+	bg.Add(1)
+	go func() { defer bg.Done(); fleetSvc.RunHostMetrics(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)

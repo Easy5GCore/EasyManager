@@ -229,3 +229,49 @@ func TestLocalConditions(t *testing.T) {
 		t.Fatalf("severities %v", sev)
 	}
 }
+
+func TestMetricRulesHaveThresholdsAndValidate(t *testing.T) {
+	rules := DefaultRules()
+	n := 0
+	for _, r := range rules {
+		if err := ValidateRule(r); err != nil {
+			t.Errorf("default %s: %v", r.ID, err)
+		}
+		for _, c := range Catalog {
+			if c.Info.ID == r.ID && c.Info.ThresholdUnit != "" {
+				n++
+				if r.Threshold == 0 {
+					t.Errorf("%s has a threshold unit but no default", r.ID)
+				}
+			}
+		}
+	}
+	if n != 4 {
+		t.Errorf("%d rules with a threshold", n)
+	}
+	disk := Rule{ID: RuleMetricDiskFull, Severity: SevWarning, Threshold: 120}
+	if ValidateRule(disk) == nil {
+		t.Error("a disk threshold of 120 percent was accepted")
+	}
+	disk.Threshold = 80
+	if err := ValidateRule(disk); err != nil {
+		t.Error(err)
+	}
+	if ValidateRule(Rule{ID: RuleNodeDown, Severity: SevWarning, Threshold: 5}) == nil {
+		t.Error("a threshold on a rule without one was accepted")
+	}
+	if got := WithDefaultThreshold(Rule{ID: RuleMetricMemFull}).Threshold; got != 90 {
+		t.Errorf("default memory threshold %v", got)
+	}
+	// Every metric rule of the catalog has queries, and every query rule is in the catalog.
+	for _, d := range MetricDefs() {
+		if !KnownRule(d.Rule) || len(d.Queries) == 0 {
+			t.Errorf("metric def %s", d.Rule)
+		}
+		for _, q := range d.Queries {
+			if e := q.Expr(50); e == "" || strings.Count(e, "(") != strings.Count(e, ")") || strings.Count(e, "{") != strings.Count(e, "}") {
+				t.Errorf("%s: expression %q", d.Rule, e)
+			}
+		}
+	}
+}

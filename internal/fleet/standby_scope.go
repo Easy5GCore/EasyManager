@@ -64,6 +64,10 @@ var standbyScope = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs$`)},
 	// Batch 7c: the node's own active alerts, read by the cluster alert engine.
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/alerts/active$`)},
+	// Cluster metrics (the core only): the metric alert rules read the node's Prometheus; the ePDG and manager hosts' exporters are pushed to both core nodes.
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/observability/(query|hosts)$`)},
+	{http.MethodPut, regexp.MustCompile(`^/api/v1/observability/hosts/[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/observability/hosts/[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPut, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/(start|stop|restart|enable|disable)$`)},

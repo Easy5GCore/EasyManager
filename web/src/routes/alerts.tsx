@@ -604,7 +604,7 @@ function RulesTab() {
     mutationFn: () =>
       unwrap(
         api.PUT("/alerts/rules", {
-          body: { rules: Object.values(drafts).map((r) => ({ id: r.id, enabled: r.enabled, severity: r.severity, hold_minutes: r.hold_minutes, repeat_minutes: r.repeat_minutes, notify_resolved: r.notify_resolved, channels: r.channels })) },
+          body: { rules: Object.values(drafts).map((r) => ({ id: r.id, enabled: r.enabled, severity: r.severity, hold_minutes: r.hold_minutes, repeat_minutes: r.repeat_minutes, notify_resolved: r.notify_resolved, channels: r.channels, threshold: r.threshold })) },
         }),
       ),
     onSuccess: () => {
@@ -637,6 +637,7 @@ function RulesTab() {
             <Th>Rule</Th>
             <Th>On</Th>
             <Th>Severity</Th>
+            <Th>Threshold</Th>
             <Th>Hold (Min)</Th>
             <Th>Repeat (Min)</Th>
             <Th>Resolved</Th>
@@ -659,6 +660,25 @@ function RulesTab() {
                   <option value="warning">Warning</option>
                   <option value="critical">Critical</option>
                 </Select>
+              </Td>
+              <Td>
+                {r.threshold_unit ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      className="w-20"
+                      inputMode="decimal"
+                      disabled={!write}
+                      value={String(r.threshold ?? "")}
+                      onChange={(e) => {
+                        const n = Number(e.target.value.replace(/[^\d.]/g, ""));
+                        patch(r, { threshold: Number.isFinite(n) ? n : 0 });
+                      }}
+                      aria-label={`${r.title} threshold`}
+                      title={`${r.threshold_min} to ${r.threshold_max}`}
+                    />
+                    <span className="text-[12px] text-fg-subtle">{r.threshold_unit}</span>
+                  </div>
+                ) : null}
               </Td>
               <Td>
                 {r.event ? (

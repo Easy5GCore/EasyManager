@@ -63,7 +63,9 @@ type Options struct {
 	// ServiceInterval is how often the Radio and Voice card reads the products (default 3 s).
 	ServiceInterval time.Duration
 	Timeout         time.Duration
-	Now             func() time.Time
+	// NodeExporter is the URL of EasyManager's own node exporter (default DefaultNodeExporter); tests point it at a stub.
+	NodeExporter string
+	Now          func() time.Time
 }
 
 // Service holds the adopted cluster.

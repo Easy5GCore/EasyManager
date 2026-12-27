@@ -43,6 +43,10 @@ type AlertRule struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Event       bool   `json:"event" doc:"One message per occurrence: no hold-down, repeat or resolved message"`
+	// A metric rule has a threshold: its unit and the range the setting may take.
+	ThresholdUnit string  `json:"threshold_unit,omitempty" doc:"The unit of the rule's threshold (percent, per minute); absent on a rule without one"`
+	ThresholdMin  float64 `json:"threshold_min,omitempty" doc:"The lowest threshold"`
+	ThresholdMax  float64 `json:"threshold_max,omitempty" doc:"The highest threshold"`
 }
 
 // AlertRulesBody holds the rules.
@@ -117,6 +121,7 @@ func (s *Server) alertRules(ctx context.Context) ([]AlertRule, error) {
 			if c.Info.ID == r.ID {
 				inf := c.Info
 				out[i].Title, out[i].Description, out[i].Event = inf.Title, inf.Description, inf.Event
+				out[i].ThresholdUnit, out[i].ThresholdMin, out[i].ThresholdMax = inf.ThresholdUnit, inf.ThresholdMin, inf.ThresholdMax
 			}
 		}
 	}
@@ -320,7 +325,7 @@ func (s *Server) registerAlerts() {
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getAlertRules", Method: http.MethodGet, Path: "/alerts/rules",
-		Summary: "The alert rules: what each watches and its settings (enabled, severity, hold-down, repeat, resolved message, channels)", Tags: tags},
+		Summary: "The alert rules: what each watches and its settings (enabled, severity, hold-down, repeat, resolved message, channels, and a threshold on the metric rules)", Tags: tags},
 		func(ctx context.Context, _ *struct{}) (*struct{ Body AlertRulesBody }, error) {
 			if _, err := require(ctx, auth.PermClusterRead); err != nil {
 				return nil, err
@@ -373,6 +378,12 @@ func (s *Server) registerAlerts() {
 					}
 				}
 				r.Channels = keep
+				// A rule saved without a threshold (an older client) keeps the one it has.
+				if r.Threshold == 0 {
+					if i := slices.IndexFunc(before, func(x alerts.Rule) bool { return x.ID == r.ID }); i >= 0 {
+						r.Threshold = before[i].Threshold
+					}
+				}
 			}
 			// Rules not sent keep their settings.
 			merged := before

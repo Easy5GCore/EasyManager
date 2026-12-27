@@ -318,6 +318,24 @@ else
 fi
 run systemctl enable --now mariadb.service chrony.service rsyslog.service
 
+# The host's metrics: prometheus-node-exporter on the loopback address only. EasyManager reads it itself and feeds it to the
+# core's Prometheus through the core's API (no port is opened). It is optional: an offline upgrade of a host that has it not
+# goes on without, and EasyManager's own host is then left out of the cluster's metrics.
+if [ "$OFFLINE" -eq 0 ]; then
+	"${APT[@]}" install prometheus-node-exporter >>"$LOG" 2>&1 ||
+		echo "warning: prometheus-node-exporter could not be installed; this host's metrics are not shown" >&2
+fi
+if dpkg -s prometheus-node-exporter >/dev/null 2>&1; then
+	if ! grep -qs -- '--web.listen-address=127.0.0.1:9100' /etc/default/prometheus-node-exporter; then
+		cat >/etc/default/prometheus-node-exporter <<'EOF'
+# Written by the EasyManager installer: loopback only. EasyManager reads it and feeds the core's Prometheus.
+ARGS="--web.listen-address=127.0.0.1:9100"
+EOF
+		run systemctl restart prometheus-node-exporter.service
+	fi
+	run systemctl enable --now prometheus-node-exporter.service
+fi
+
 # FRR carries EasyManager's L3 network (OSPF only: ospfd on, the other daemons
 # off). It is installed on every host so the web UI can switch L3 on later; it
 # has no configuration until the network is applied. FRR is restarted, never

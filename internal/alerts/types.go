@@ -199,6 +199,8 @@ type Rule struct {
 	RepeatMinutes  int      `json:"repeat_minutes" minimum:"0" maximum:"10080" doc:"Send a reminder this often while the condition lasts (0: never); an acknowledged alert gets none"`
 	NotifyResolved bool     `json:"notify_resolved" doc:"Send a message when the condition clears"`
 	Channels       []string `json:"channels" doc:"IDs of the channels that receive this rule's alerts (none listed: every enabled channel)"`
+	// Threshold is the limit of a metric rule (the unit and range are in the rule's catalog entry); 0 on a rule without one.
+	Threshold float64 `json:"threshold,omitempty" doc:"The limit of a metric rule, in the rule's threshold_unit (0 and left out on a rule without one); the condition must exceed it for the hold-down before an alert is sent"`
 }
 
 // RuleInfo describes a rule for the page.
@@ -208,6 +210,11 @@ type RuleInfo struct {
 	Description string `json:"description"`
 	// Event rules send one message per occurrence: no hold-down, repeat or resolved message.
 	Event bool `json:"event"`
+	// ThresholdUnit names the unit of the rule's threshold ("percent"); empty: the rule has none.
+	ThresholdUnit string `json:"threshold_unit,omitempty"`
+	// ThresholdMin and ThresholdMax bound the threshold.
+	ThresholdMin float64 `json:"threshold_min,omitempty"`
+	ThresholdMax float64 `json:"threshold_max,omitempty"`
 }
 
 // Rule IDs.
@@ -222,6 +229,14 @@ const (
 	RuleUpgradeFailed = "upgrade_failed"
 	RuleSwitchover    = "switchover"
 	RuleManagerAlert  = "manager_alert"
+
+	// Metric rules: thresholds over the core's Prometheus (see metric.go).
+	RuleMetricNFDown      = "metric_nf_down"
+	RuleMetricRANLost     = "metric_ran_lost"
+	RuleMetricAttachDrop  = "metric_attach_drop"
+	RuleMetricDiskFull    = "metric_disk_full"
+	RuleMetricMemFull     = "metric_mem_full"
+	RuleMetricDNSServfail = "metric_dns_servfail"
 )
 
 // Catalog is every rule, in display order, with its default settings.
@@ -249,6 +264,18 @@ var Catalog = []struct {
 		Rule{Enabled: true, Severity: SevInfo}},
 	{RuleInfo{ID: RuleManagerAlert, Title: "EasyManager's own alert", Description: "EasyManager cannot read the core, its disk is filling, or its own certificate is about to expire. The alert keeps the severity it was raised with."},
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 1, RepeatMinutes: 240, NotifyResolved: true}},
+	{RuleInfo{ID: RuleMetricNFDown, Title: "A network function is down (metrics)", Description: "Prometheus on the core cannot scrape a network function's metrics endpoint (up is 0 for an open5gs target): the function stopped, hangs or does not export metrics."},
+		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 1, RepeatMinutes: 60, NotifyResolved: true}},
+	{RuleInfo{ID: RuleMetricRANLost, Title: "Radio network lost", Description: "No gNB is connected to the AMF (or no eNB to the MME) although one was connected within the last hour."},
+		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 2, RepeatMinutes: 60, NotifyResolved: true}},
+	{RuleInfo{ID: RuleMetricAttachDrop, Title: "Registrations or sessions dropped", Description: "The AMF's registered UEs, or the SMF's PDU sessions, fell by more than the threshold within 5 minutes (at least 2 before the fall).", ThresholdUnit: "percent", ThresholdMin: 10, ThresholdMax: 99},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 1, RepeatMinutes: 60, NotifyResolved: true, Threshold: 50}},
+	{RuleInfo{ID: RuleMetricDiskFull, Title: "A host's disk is nearly full (metrics)", Description: "A file system of a host the core's Prometheus scrapes (the core nodes, the ePDG nodes, EasyManager's host) is fuller than the threshold.", ThresholdUnit: "percent", ThresholdMin: 50, ThresholdMax: 99},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 90}},
+	{RuleInfo{ID: RuleMetricMemFull, Title: "A host's memory is nearly full", Description: "Available memory of a host the core's Prometheus scrapes (the core nodes, the ePDG nodes, EasyManager's host) is below 100 percent minus the threshold.", ThresholdUnit: "percent", ThresholdMin: 50, ThresholdMax: 99},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 90}},
+	{RuleInfo{ID: RuleMetricDNSServfail, Title: "DNS answers SERVFAIL", Description: "The core's BIND answers SERVFAIL faster than the threshold, averaged over 5 minutes (needs the BIND exporter).", ThresholdUnit: "per minute", ThresholdMin: 1, ThresholdMax: 100000},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 30}},
 }
 
 // DefaultRules returns the rules with their default settings.
@@ -292,7 +319,31 @@ func ValidateRule(r Rule) error {
 	if r.HoldMinutes < 0 || r.RepeatMinutes < 0 {
 		return fmt.Errorf("rule %s: minutes can't be negative", r.ID)
 	}
+	for _, c := range Catalog {
+		if c.Info.ID != r.ID {
+			continue
+		}
+		in := c.Info
+		switch {
+		case in.ThresholdUnit == "" && r.Threshold != 0:
+			return fmt.Errorf("rule %s has no threshold", r.ID)
+		case in.ThresholdUnit != "" && r.Threshold != 0 && (r.Threshold < in.ThresholdMin || r.Threshold > in.ThresholdMax):
+			return fmt.Errorf("rule %s: the threshold must be between %g and %g (%s)", r.ID, in.ThresholdMin, in.ThresholdMax, in.ThresholdUnit)
+		}
+	}
 	return nil
+}
+
+// WithDefaultThreshold gives a metric rule saved without a threshold (0) the catalog's default.
+func WithDefaultThreshold(r Rule) Rule {
+	if r.Threshold == 0 {
+		for _, c := range Catalog {
+			if c.Info.ID == r.ID && c.Info.ThresholdUnit != "" {
+				r.Threshold = c.Default.Threshold
+			}
+		}
+	}
+	return r
 }
 
 // KnownRule says whether id is a rule of the catalog.
