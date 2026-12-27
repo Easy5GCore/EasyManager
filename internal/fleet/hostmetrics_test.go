@@ -253,3 +253,38 @@ func TestIMSAndDNSNodeMetricsAreFed(t *testing.T) {
 		t.Error("the standby scope must allow GET of the node metrics only")
 	}
 }
+
+// The disk rule asks only for hosts that raise no disk alert of their own, and a function a core node
+// already reports (nf_metrics) is not raised a second time by the scrape rule.
+func TestMetricRulesDoNotRepeatNodeAlerts(t *testing.T) {
+	for _, d := range alerts.MetricDefs() {
+		if d.Rule != alerts.RuleMetricDiskFull {
+			continue
+		}
+		q := d.Queries[0].Expr(90)
+		if strings.Count(q, `product="EasyIMS"`) != 2 {
+			t.Errorf("the disk query does not select EasyIMS hosts in both selectors: %s", q)
+		}
+	}
+	f := &fakeMetricsCore{answers: map[string]string{
+		`up{job="open5gs"} == 0`: `[{"labels":{"nf":"amf","instance":"127.0.9.8:9090"},"value":0},{"labels":{"nf":"smf","instance":"127.0.9.9:9090"},"value":0}]`,
+	}}
+	s := metricService(t, f)
+	obs := alerts.Observation{Known: map[string]bool{}, Conditions: []alerts.Condition{
+		{Rule: alerts.RuleNodeAlert, Key: "core-a/nf_metrics/amf:unit", Title: "AMF is down"},
+		{Rule: alerts.RuleNodeAlert, Key: "core-a/disk_low//", Title: "x"},
+	}}
+	s.metricObservation(context.Background(), alerts.DefaultRules(), &obs, "core")
+	var nf []string
+	for _, c := range obs.Conditions {
+		if c.Rule == alerts.RuleMetricNFDown {
+			nf = append(nf, c.Key)
+		}
+	}
+	if len(nf) != 1 || nf[0] != "nf:smf" {
+		t.Errorf("metric_nf_down conditions %v, want only nf:smf (amf is a node alert)", nf)
+	}
+	if !obs.Known[alerts.RuleMetricNFDown] {
+		t.Error("metric_nf_down is not known although its query answered")
+	}
+}

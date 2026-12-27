@@ -270,7 +270,7 @@ var Catalog = []struct {
 		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 2, RepeatMinutes: 60, NotifyResolved: true}},
 	{RuleInfo{ID: RuleMetricAttachDrop, Title: "Registrations or sessions dropped", Description: "The AMF's registered UEs, or the SMF's PDU sessions, fell by more than the threshold within 5 minutes (at least 2 before the fall).", ThresholdUnit: "percent", ThresholdMin: 10, ThresholdMax: 99},
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 1, RepeatMinutes: 60, NotifyResolved: true, Threshold: 50}},
-	{RuleInfo{ID: RuleMetricDiskFull, Title: "A host's disk is nearly full (metrics)", Description: "A file system of a host the core's Prometheus scrapes (the core nodes, the ePDG nodes, EasyManager's host) is fuller than the threshold.", ThresholdUnit: "percent", ThresholdMin: 50, ThresholdMax: 99},
+	{RuleInfo{ID: RuleMetricDiskFull, Title: "A host's disk is nearly full (metrics)", Description: "A file system of an EasyIMS node is fuller than the threshold. The other products raise their own disk alert (see A node reports an alert, and EasyManager's own alert), so this rule does not repeat it.", ThresholdUnit: "percent", ThresholdMin: 50, ThresholdMax: 99},
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 90}},
 	{RuleInfo{ID: RuleMetricMemFull, Title: "A host's memory is nearly full", Description: "Available memory of a host the core's Prometheus scrapes (the core nodes, the ePDG nodes, EasyManager's host) is below 100 percent minus the threshold.", ThresholdUnit: "percent", ThresholdMin: 50, ThresholdMax: 99},
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 90}},

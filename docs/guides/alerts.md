@@ -19,7 +19,7 @@ The alert engine watches the whole cluster from EasyManager and sends what it fi
 | A network function is down (metrics) | The core's Prometheus cannot scrape a network function (`up == 0` for an `open5gs` target). |
 | Radio network lost | No gNB is connected to the AMF (`gnb`), or no eNB to the MME (`enb`), although one was within the last hour. |
 | Registrations or sessions dropped | The AMF's registered UEs (`fivegs_amffunction_rm_registeredsubnbr`) or the SMF's PDU sessions (`fivegs_smffunction_sm_sessionnbr`) fell by more than the **threshold** (default 50 percent) within 5 minutes. |
-| A host's disk is nearly full (metrics) | A file system of a host the core's Prometheus scrapes is fuller than the **threshold** (default 90 percent). |
+| A host's disk is nearly full (metrics) | A file system of an EasyIMS node is fuller than the **threshold** (default 90 percent). The core, DNS and ePDG nodes and EasyManager raise their own disk alert, so this rule does not repeat it. |
 | A host's memory is nearly full | A host's used memory (`node_memory_MemAvailable_bytes`) is above the **threshold** (default 90 percent). |
 | DNS answers SERVFAIL | BIND answers SERVFAIL (`bind_response_rcodes_total`) faster than the **threshold** (default 30 a minute), over 5 minutes. |
 

@@ -89,12 +89,41 @@ func (s *Service) metricObservation(ctx context.Context, rules []alerts.Rule, ob
 		}()
 	}
 	wg.Wait()
+	reported := nodeReportedNFs(obs.Conditions)
 	for i, d := range defs {
 		if res[i].ok {
 			obs.Known[d.Rule] = true
 		}
-		obs.Conditions = append(obs.Conditions, res[i].conds...)
+		for _, c := range res[i].conds {
+			// A function a core node already reports (nf_metrics) is not reported a second time from its scrape.
+			if d.Rule == alerts.RuleMetricNFDown && reported[strings.TrimPrefix(c.Key, "nf:")] {
+				continue
+			}
+			obs.Conditions = append(obs.Conditions, c)
+		}
 	}
+}
+
+// nodeReportedNFs are the network functions (lower case) that a core node's own
+// alerts name: node alerts are keyed "<node>/<rule>/<function>:<kind>", rule
+// nf_metrics. Only an NF the core does not report (it hangs while its unit is
+// active and its sockets are bound, so only the scrape fails) is left to the
+// metric rule metric_nf_down.
+func nodeReportedNFs(conds []alerts.Condition) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range conds {
+		if c.Rule != alerts.RuleNodeAlert {
+			continue
+		}
+		parts := strings.SplitN(c.Key, "/", 3)
+		if len(parts) != 3 || parts[1] != "nf_metrics" {
+			continue
+		}
+		if nf, _, ok := strings.Cut(parts[2], ":"); ok && nf != "" {
+			out[strings.ToLower(nf)] = true
+		}
+	}
+	return out
 }
 
 // coreNodeTitle is "EasyOpen5GS node A" for the active core node of the live view.

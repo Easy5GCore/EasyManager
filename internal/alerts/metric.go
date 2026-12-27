@@ -58,6 +58,14 @@ func MetricHost(l map[string]string, coreNode string) string {
 
 const diskFS = `fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|devtmpfs|fuse.*|proc|sysfs|cgroup.*"`
 
+// diskNoOwnAlert selects the hosts that raise no disk alert of their own. A
+// core node, an EasyDNS node and an ePDG node report disk_low in their
+// GET /alerts/active, and EasyManager reports its own disk (manager_alert), so
+// the metric rule would say the same thing twice. EasyIMS has no disk rule: its
+// nodes are the hosts this rule covers. The label is the product name the host
+// feed pushes (cluster.Products); the core nodes' own exporters carry none.
+const diskNoOwnAlert = `product="EasyIMS"`
+
 func pct(v float64) string { return fmt.Sprintf("%.0f%%", v) }
 
 // MetricDefs are the metric rules' queries.
@@ -110,7 +118,8 @@ func MetricDefs() []MetricDef {
 		}},
 		{RuleMetricDiskFull, []MetricQuery{{
 			Expr: func(th float64) string {
-				return fmt.Sprintf(`100 * (1 - node_filesystem_avail_bytes{%[1]s} / node_filesystem_size_bytes{%[1]s}) > %[2]g`, diskFS, th)
+				sel := diskFS + "," + diskNoOwnAlert
+				return fmt.Sprintf(`100 * (1 - node_filesystem_avail_bytes{%[1]s} / node_filesystem_size_bytes{%[1]s}) > %[2]g`, sel, th)
 			},
 			Cond: func(s Sample, th float64, host string) (string, string, string) {
 				mp := s.Labels["mountpoint"]
