@@ -4,6 +4,7 @@
 // what the node says: status, services (restart), time and host name,
 // certificate and reboot. Switching the pair over stays on the card below.
 import { useState, type ReactNode } from "react";
+import { ProductRawFiles } from "@/components/console/RawFiles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Badge, Button, Card, CardHeader, Confirm, ErrorBox, Field, Input, Spinner, Table, Td, Th } from "@/components/ui";
@@ -195,6 +196,7 @@ export function StandbyNode({ product, node }: { product: StandbyProduct; node: 
       <Services product={product} node={node} control={control} />
       <TimeAndHost product={product} node={node} control={control} />
       <Certificate product={product} node={node} control={control} />
+      <ProductRawFiles product={product} node={node} />
       {control && <Reboot product={product} node={node} />}
     </div>
   );

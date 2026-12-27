@@ -17,6 +17,8 @@ import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Inpu
 import { DiffViewer, RawEditor } from "@/components/monaco/editors";
 import { rawLanguage } from "@/lib/rawedit";
 import { JobTail } from "@/components/console/EpdgOwned";
+import { EpdgFileEditor } from "@/components/console/EpdgFiles";
+import { stackFile, type EpdgFileList } from "@/lib/epdgfiles";
 
 function Live({ up, error }: { up: boolean; error: string | null }) {
   if (error) return <Badge tone="err">Status: {error}</Badge>;
@@ -530,6 +532,7 @@ export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
               <DiffViewer original={diffBase} modified={primary.effective_text} language={rawLanguage(kind)} path={`/epdg-config/${kind}`} />
             </div>
           </Box>
+          <RenderedStackFile node={primaryNode} kind={kind} />
         </div>
       ) : (
         stackGroups(primary.fields).map((g) => (
@@ -631,4 +634,13 @@ export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
       </Dialog>
     </div>
   );
+}
+
+/** RenderedStackFile is the Advanced raw view of the file on the node: the rendered epdg.yaml or aaa.config, editable as a hand edit. */
+function RenderedStackFile({ node, kind }: { node: EpdgNode; kind: Kind }) {
+  const q = useQuery({ queryKey: ["epdg-files", node], queryFn: () => epdgFetch<EpdgFileList>(node, "/api/v1/files"), retry: false });
+  const f = q.data ? stackFile(q.data.files, kind) : undefined;
+  if (q.isLoading) return <Spinner className="m-3" />;
+  if (!f) return null;
+  return <EpdgFileEditor node={node} path={f.path} />;
 }
