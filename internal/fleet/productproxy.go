@@ -12,7 +12,15 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
+
+// StandbyScopeError: the node is the pair's standby and the call is outside the operations a standby serves.
+type StandbyScopeError struct{ Product, Node string }
+
+func (e *StandbyScopeError) Error() string {
+	return fmt.Sprintf("%s node %s is the standby: not an operation of a standby node's scope", productName(e.Product), strings.ToUpper(e.Node))
+}
 
 // ProductAPIPath normalises the path of the wildcard (with or without the product API's own /api/v1 prefix) and says
 // whether EasyManager forwards the call: only below the product's /api/v1, never with an escape (.., %, ?, #, \, //,
@@ -56,11 +64,13 @@ func ProductSensitiveRead(path string) bool {
 // active node) with EasyManager's owner token for that product, and returns the raw response; the caller closes the
 // body. Neither the request body nor the response is buffered. The node's status is returned as it is.
 func (s *Service) ProductStream(ctx context.Context, seg, method, path, rawQuery, contentType string, contentLength int64, body io.Reader) (*http.Response, *ConsoleTarget, error) {
-	return s.productStream(ctx, seg, method, path, rawQuery, contentType, contentLength, body, nil)
+	return s.productStream(ctx, seg, method, path, rawQuery, contentType, contentLength, body, nil, 0, true)
 }
 
-// productStream is ProductStream with extra request headers (a release upload carries its sha256 and signature).
-func (s *Service) productStream(ctx context.Context, seg, method, path, rawQuery, contentType string, contentLength int64, body io.Reader, hdr http.Header) (*http.Response, *ConsoleTarget, error) {
+// productStream is ProductStream with extra request headers (a release upload carries its sha256 and signature), a
+// timeout (0: none) and scoped: refuse a standby node any call outside the standby scope (the API forwarder). The
+// orchestrator itself passes false.
+func (s *Service) productStream(ctx context.Context, seg, method, path, rawQuery, contentType string, contentLength int64, body io.Reader, hdr http.Header, timeout time.Duration, scoped bool) (*http.Response, *ConsoleTarget, error) {
 	m := consoleSeg.FindStringSubmatch(seg)
 	if m == nil {
 		return nil, nil, &InputError{"unknown product: use core, ims or dns, with -a or -b for a node"}
@@ -83,7 +93,13 @@ func (s *Service) productStream(ctx context.Context, seg, method, path, rawQuery
 	if !t.Known || t.Base == "" || t.Pin == "" {
 		return nil, t, &ReachError{fmt.Errorf("the address and certificate of %s node %s are not known yet", productName(product), strings.ToUpper(t.Node))}
 	}
-	hc, err := PinnedClient(t.Pin, 0)
+	if t.Standby && scoped {
+		// A standby node serves only its own scope (standby_scope.go), with short operations.
+		if !StandbyPathAllowed(method, path) {
+			return nil, t, &StandbyScopeError{Product: product, Node: t.Node}
+		}
+	}
+	hc, err := PinnedClient(t.Pin, timeout)
 	if err != nil {
 		return nil, t, &ReachError{err}
 	}

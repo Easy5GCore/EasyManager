@@ -82,7 +82,7 @@ func (p *productNodes) do(ctx context.Context, node, method, path string, in, ou
 	}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	resp, _, err := p.s.productStream(cctx, p.kind+"-"+node, method, path, "", "", length, body, hdr)
+	resp, _, err := p.s.productStream(cctx, p.kind+"-"+node, method, path, "", "", length, body, hdr, 0, false)
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func (p *productNodes) Push(ctx context.Context, node string, rel *relstore.Rele
 	defer f.Close()
 	hdr := http.Header{}
 	hdr.Set("X-Release-SHA256", rel.SHA256)
-	resp, _, err := p.s.productStream(ctx, p.kind+"-"+node, http.MethodPost, "/api/v1/system/releases", "", "application/gzip", rel.Size, f, hdr)
+	resp, _, err := p.s.productStream(ctx, p.kind+"-"+node, http.MethodPost, "/api/v1/system/releases", "", "application/gzip", rel.Size, f, hdr, 0, false)
 	if err != nil {
 		return err
 	}

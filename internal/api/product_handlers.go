@@ -6,7 +6,8 @@ package api
 // Reads need cluster.read; writes need cluster.control or products.write; reads of backups, secrets, accounts and
 // tokens count as writes. Every write is audited as product.call (who, product, node, method, path, status; never a
 // body). Only paths below the product's /api/v1 are forwarded, never its owner endpoints. Request and response bodies
-// stream (a backup or an upload is never held whole). The ePDG nodes have their own forwarder, /api/v1/epdg/{a|b}/....
+// stream (a backup or an upload is never held whole). A standby node is reached the same way: the path must then be in
+// the standby scope (fleet.StandbyPathAllowed). /api/v1/standby/{product}/{node}/... is an alias (standby_proxy.go). The ePDG nodes have their own forwarder, /api/v1/epdg/{a|b}/....
 
 import (
 	"context"
@@ -39,14 +40,20 @@ func (s *Server) productForwarder() ProductForwarder {
 }
 
 func (s *Server) productProxy(w http.ResponseWriter, r *http.Request) {
+	s.forwardProduct(w, r, chi.URLParam(r, "product"), chi.URLParam(r, "*"))
+}
+
+// forwardProduct is the one forwarder behind /products/{seg}/... and the /standby/{product}/{node}/... alias: seg is the
+// product with an optional -a or -b, star the product API path. A node that is the pair's standby is reached through the
+// standby scope with the same owner token (fleet.ProductStream picks that by itself).
+func (s *Server) forwardProduct(w http.ResponseWriter, r *http.Request, seg, star string) {
 	ctx := r.Context()
 	p := principalFrom(ctx)
 	if p == nil {
 		writeProblem(w, problem(http.StatusUnauthorized, "", "authentication required"))
 		return
 	}
-	seg := chi.URLParam(r, "product")
-	path, ok := fleet.ProductAPIPath(r.Method, chi.URLParam(r, "*"))
+	path, ok := fleet.ProductAPIPath(r.Method, star)
 	if !ok {
 		writeProblem(w, problem(http.StatusNotFound, "cluster.product_path", "not a product API call EasyManager forwards: the path must be below the product's /api/v1 (and not its owner endpoints)"))
 		return
@@ -88,6 +95,11 @@ func (s *Server) productProxy(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if write {
 			s.auditWrite(ctx, audit.Entry{Action: "product.call", TargetType: "product", TargetID: seg, Result: audit.ResultFailure, Error: err.Error(), Details: details})
+		}
+		var ss *fleet.StandbyScopeError
+		if errors.As(err, &ss) {
+			writeProblem(w, problem(http.StatusNotFound, "cluster.standby_path", err.Error()))
+			return
 		}
 		var no *fleet.NotOwnedError
 		if errors.As(err, &no) {

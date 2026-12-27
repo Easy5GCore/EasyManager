@@ -2,7 +2,7 @@ package fleet
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -103,46 +103,13 @@ func (s *Service) StandbyStream(ctx context.Context, product, letter, method, pa
 	if !StandbyPathAllowed(method, path) {
 		return nil, &InputError{"not an operation of a standby node's scope"}
 	}
-	seg := product + "-" + letter
-	t, err := s.ConsoleTarget(ctx, seg)
+	resp, _, err := s.productStream(ctx, product+"-"+letter, method, path, rawQuery, contentType, -1, body, nil, 60*time.Second, true)
 	if err != nil {
+		var ss *StandbyScopeError
+		if errors.As(err, &ss) {
+			return nil, &InputError{ss.Error()}
+		}
 		return nil, err
-	}
-	if !t.Known || t.Base == "" || t.Pin == "" {
-		return nil, &ReachError{fmt.Errorf("the address and certificate of %s node %s are not known yet", productName(product), strings.ToUpper(letter))}
-	}
-	needs := s.consoleOwner(product)
-	s.mu.Lock()
-	st := s.owners[needs]
-	var tok string
-	if st != nil {
-		tok = st.token
-	}
-	s.mu.Unlock()
-	if st == nil || needs != product {
-		// EasyDNS owned through the core has no token of its own for EasyManager.
-		return nil, &NotOwnedError{Product: product, Needs: product}
-	}
-	cl, err := NewCore(t.Base, t.Pin, tok, 0)
-	if err != nil {
-		return nil, &InputError{err.Error()}
-	}
-	cl.HTTP.Timeout = 60 * time.Second
-	u := cl.Base + path
-	if rawQuery != "" {
-		u += "?" + rawQuery
-	}
-	req, err := http.NewRequestWithContext(ctx, method, u, body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+cl.Token)
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	resp, err := cl.HTTP.Do(req)
-	if err != nil {
-		return nil, ownerCallError(productName(product), scrubURLError(err))
 	}
 	return resp, nil
 }

@@ -65,19 +65,19 @@ func TestProductStreamUsesTheOwnerTokenAndThePin(t *testing.T) {
 		t.Fatalf("the product got %+v %+v %+v %+v", pa.auth, pa.paths, pa.bodies, pa.lens)
 	}
 	// a named node
-	resp, _, err = s.ProductStream(ctx, "ims-b", "GET", "/api/v1/status", "", "", -1, nil)
+	resp, _, err = s.ProductStream(ctx, "ims-b", "GET", "/api/v1/system", "", "", -1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if len(pb.paths) != 1 || pb.paths[0] != "GET /api/v1/status" {
+	if len(pb.paths) != 1 || pb.paths[0] != "GET /api/v1/system" {
 		t.Fatalf("node b got %+v", pb.paths)
 	}
 	// a certificate that is not the pinned one is refused, and the token is not sent
 	s.mu.Lock()
 	s.learned["ims-b"] = learnedNode{base: ub, pin: fa}
 	s.mu.Unlock()
-	if _, _, err = s.ProductStream(ctx, "ims-b", "GET", "/api/v1/status", "", "", -1, nil); err == nil {
+	if _, _, err = s.ProductStream(ctx, "ims-b", "GET", "/api/v1/system", "", "", -1, nil); err == nil {
 		t.Fatal("another certificate than the pin was accepted")
 	}
 	if len(pb.paths) != 1 {

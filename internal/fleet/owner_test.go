@@ -943,6 +943,31 @@ func TestStandbyStream(t *testing.T) {
 	if _, err := s.StandbyStream(ctx, "core", "b", "GET", "/api/v1/users", "", "", nil); !errors.As(err, &ie) || len(got) != 1 {
 		t.Errorf("outside the scope: %v %v", err, got)
 	}
+	// The one forwarder: core-b is the standby, so ProductStream takes the standby scope and the owner token by itself.
+	var ss *StandbyScopeError
+	if _, _, err := s.ProductStream(ctx, "core-b", "GET", "/api/v1/users", "", "", -1, nil); !errors.As(err, &ss) || len(got) != 1 {
+		t.Errorf("standby, outside the scope: %v %v", err, got)
+	}
+	resp, tgt, err := s.ProductStream(ctx, "core-b", "GET", "/api/v1/system", "", "", -1, nil)
+	if err != nil || tgt == nil || !tgt.Standby || tgt.Node != "b" {
+		t.Fatalf("standby, in scope: %v %+v", err, tgt)
+	}
+	resp.Body.Close()
+	if len(got) != 2 || got[1] != "GET /api/v1/system Bearer "+ownerTok {
+		t.Errorf("standby call: %v", got)
+	}
+	// The active node is not limited to the scope; an unknown node is refused before any call.
+	if resp, tgt, err = s.ProductStream(ctx, "core-a", "GET", "/api/v1/users", "", "", -1, nil); err != nil && errors.As(err, &ss) {
+		t.Errorf("active node refused by the standby scope: %v", err)
+	} else if err == nil {
+		resp.Body.Close()
+		if tgt.Standby {
+			t.Errorf("node a is the active node: %+v", tgt)
+		}
+	}
+	if _, _, err := s.ProductStream(ctx, "core-c", "GET", "/api/v1/system", "", "", -1, nil); !errors.As(err, &ie) || len(got) != 2 {
+		t.Errorf("unknown node: %v %v", err, got)
+	}
 }
 
 // The release operations of the products' standby scope (the same list in the products).

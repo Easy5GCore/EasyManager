@@ -2,7 +2,10 @@
 # EasyManager installer.
 #
 # Installs and bootstraps EasyManager on a fresh Ubuntu 26.04 host:
-#   - the host services it relies on: MariaDB and chrony;
+#   - the host services it relies on: MariaDB, chrony, FRR (the routed L3 network's
+#     OSPF), nftables and rsyslog;
+#   - the host tools it uses: iproute2, curl, ca-certificates, cloud-guest-utils
+#     (growpart), and the diagnostics' ping, traceroute, mtr, dig and tcpdump;
 #   - EasyManager itself: the API and web UI (easymanager-api) and the local
 #     maintenance tool (easymanagerctl).
 # Then it prints the web UI's address and the one-time setup token. Everything

@@ -70,7 +70,7 @@ address is not rewritten (see the limits below).
 
 The standby of an EasyManager pair serves the same routes to an API token with the right permissions (no sessions, no
 database writes; the audit goes to the spool file the active node imports). The packet core, EasyIMS and EasyDNS standby
-nodes are reached through `/api/v1/standby/{product}/{node}/...`, which forwards the same list.
+nodes are reached through `/api/v1/standby/{product}/{node}/...`, which is an alias of `/api/v1/products/{product}-{node}/...` (that form reaches a standby too, limited to the standby scope) and forwards the same list.
 
 ## Limits
 
