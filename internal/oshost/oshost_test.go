@@ -16,8 +16,6 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob/hostjobtest"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
-
-	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -142,7 +140,7 @@ func newRig(t *testing.T) *rig {
 	r.sd = hostjobtest.NewSystemd(r.clock)
 	r.env = &Env{Sys: r.sys, StateDir: "/var/lib/easymanager", ConfigPath: "/etc/easymanager/easymanager.yaml", Held: []string{"mariadb-server", "frr"},
 		Units: DefaultUnits(), Now: r.clock.Now, Sleep: func(time.Duration) {},
-		FirewallBase: []oscfgx.BaseRule{{Rule: oscfgx.Rule{Name: "web", Proto: "tcp", Ports: []string{"8443"}}, Management: true}, {Rule: oscfgx.Rule{Name: "ssh", Proto: "tcp", Ports: []string{"22"}}, Management: true}}}
+		FirewallBase: []oscfg.BaseRule{{Rule: oscfg.Rule{Name: "web", Proto: "tcp", Ports: []string{"8443"}}, Management: true}, {Rule: oscfg.Rule{Name: "ssh", Proto: "tcp", Ports: []string{"22"}}, Management: true}}}
 	reg := hostjob.NewRegistry()
 	Register(reg, r.env)
 	r.svc = &Service{Env: r.env, Submitter: &hostjob.Submitter{Store: &hostjob.Store{FS: r.fs, Dir: dir}, Registry: reg, Clock: r.clock}}
@@ -188,11 +186,11 @@ func TestKindsGolden(t *testing.T) {
 	r.job(KindTimeSet, TimeSetArgs{Time: time.Date(2026, 12, 26, 11, 0, 0, 0, time.UTC)})
 	r.job(KindTimeSync, Empty{})
 	r.job(KindPolicy, PolicyArgs{Updates: oscfg.Updates{SecurityAuto: true}})
-	r.job(KindSysctl, SysctlArgs{Sysctl: oscfgx.Sysctl{Values: map[string]string{"net.ipv4.ip_forward": "1"}}})
+	r.job(KindSysctl, SysctlArgs{Sysctl: oscfg.Sysctl{Values: map[string]string{"net.ipv4.ip_forward": "1"}}})
 	sw := 5
-	r.job(KindSwap, SwapArgs{Swap: oscfgx.Swap{Enabled: true, SizeMB: 1024, Swappiness: &sw}})
-	r.job(KindGrow, GrowArgs{Grow: oscfgx.Grow{Disk: "/dev/sda", Part: 1, Device: "/dev/sda1", FSType: "ext4"}})
-	r.job(KindLogShip, LogShipArgs{LogShip: oscfgx.LogShip{Destinations: []oscfgx.LogDestination{{Name: "siem", Host: "198.51.100.9", Port: 514, Proto: "udp"}}}})
+	r.job(KindSwap, SwapArgs{Swap: oscfg.Swap{Enabled: true, SizeMB: 1024, Swappiness: &sw}})
+	r.job(KindGrow, GrowArgs{Grow: oscfg.Grow{Disk: "/dev/sda", Part: 1, Device: "/dev/sda1", FSType: "ext4"}})
+	r.job(KindLogShip, LogShipArgs{LogShip: oscfg.LogShip{Destinations: []oscfg.LogDestination{{Name: "siem", Host: "198.51.100.9", Port: 514, Proto: "udp"}}}})
 	r.job(KindService, ServiceArgs{Unit: "chrony", Action: "restart"})
 	golden(t, "kinds_commands", r.sys.log())
 	golden(t, "kinds_files", r.sys.dump("/etc/", "/var/lib/easymanager/os"))
@@ -210,9 +208,9 @@ func TestRefusals(t *testing.T) {
 		"bad hostname":           {KindHost, HostArgs{Host: oscfg.Host{Hostname: "a b"}}},
 		"bad zone":               {KindHost, HostArgs{Host: oscfg.Host{Hostname: "a"}, Timezone: "../etc"}},
 		"time in the past":       {KindTimeSet, TimeSetArgs{Time: time.Date(1999, 1, 1, 0, 0, 0, 0, time.UTC)}},
-		"scoped without nets":    {KindFirewall, FirewallArgs{Firewall: oscfgx.Firewall{Mode: oscfgx.FirewallScoped}}},
-		"no key, no password":    {KindAccess, AccessArgs{Access: oscfgx.Access{SSH: oscfgx.SSH{RootLogin: "no"}, Users: []oscfgx.User{{Name: "ops"}}}}},
-		"sysctl core_pattern":    {KindSysctl, SysctlArgs{Sysctl: oscfgx.Sysctl{Values: map[string]string{"kernel.core_pattern": "|/x"}}}},
+		"scoped without nets":    {KindFirewall, FirewallArgs{Firewall: oscfg.Firewall{Mode: oscfg.FirewallScoped}}},
+		"no key, no password":    {KindAccess, AccessArgs{Access: oscfg.Access{SSH: oscfg.SSH{RootLogin: "no"}, Users: []oscfg.User{{Name: "ops"}}}}},
+		"sysctl core_pattern":    {KindSysctl, SysctlArgs{Sysctl: oscfg.Sysctl{Values: map[string]string{"kernel.core_pattern": "|/x"}}}},
 		"mgmt duplicate address": {KindMgmt, MgmtArgs{Port: 8443, Old: oscfg.Management{Interface: "ens18", Addresses: []string{"192.0.2.10/24"}}, New: oscfg.Management{Interface: "ens18", Addresses: []string{"192.0.2.9/24", "192.0.2.9/24"}}}},
 		"mgmt to dhcp":           {KindMgmt, MgmtArgs{Port: 8443, Old: oscfg.Management{Interface: "ens18", Addresses: []string{"192.0.2.10/24"}}, New: oscfg.Management{Interface: "ens18", DHCP: true}}},
 	} {
@@ -227,9 +225,9 @@ func TestRefusals(t *testing.T) {
 
 func TestFirewallRevertsOnTimeout(t *testing.T) {
 	r := newRig(t)
-	r.sys.files[oscfgx.PathFirewall] = []byte("old rules")
+	r.sys.files[oscfg.PathFirewall] = []byte("old rules")
 	r.sys.out["systemctl is-active easycore-firewall.service"] = "active"
-	j := r.job(KindFirewall, FirewallArgs{Firewall: oscfgx.Firewall{Mode: oscfgx.FirewallScoped, ManagementFrom: []string{"192.0.2.0/24"}}})
+	j := r.job(KindFirewall, FirewallArgs{Firewall: oscfg.Firewall{Mode: oscfg.FirewallScoped, ManagementFrom: []string{"192.0.2.0/24"}}})
 	id := j.Request.ID
 	if r.state(id) != hostjob.AwaitingConfirm {
 		t.Fatalf("state %s, want awaiting_confirm: %v", r.state(id), j.State.Error)
@@ -237,15 +235,15 @@ func TestFirewallRevertsOnTimeout(t *testing.T) {
 	if !r.sd.Has("easymanager-revert-") {
 		t.Error("the revert timer was not armed before the change")
 	}
-	if !strings.Contains(string(r.sys.files[oscfgx.PathFirewall]), "scoped") {
+	if !strings.Contains(string(r.sys.files[oscfg.PathFirewall]), "scoped") {
 		t.Error("the firewall was not written")
 	}
 	r.clock.Advance(121 * time.Second) // nobody confirmed
 	if err := r.ex.Revert(context.Background(), id); err != nil {
 		t.Fatal(err)
 	}
-	if r.state(id) != hostjob.Reverted || string(r.sys.files[oscfgx.PathFirewall]) != "old rules" {
-		t.Errorf("state %s, firewall %q: not reverted", r.state(id), r.sys.files[oscfgx.PathFirewall])
+	if r.state(id) != hostjob.Reverted || string(r.sys.files[oscfg.PathFirewall]) != "old rules" {
+		t.Errorf("state %s, firewall %q: not reverted", r.state(id), r.sys.files[oscfg.PathFirewall])
 	}
 	if !strings.Contains(r.sys.log(), "systemctl restart --no-block easycore-firewall.service") {
 		t.Errorf("the old firewall was not reloaded:\n%s", r.sys.log())
@@ -254,7 +252,7 @@ func TestFirewallRevertsOnTimeout(t *testing.T) {
 
 func TestFirewallConfirmKeeps(t *testing.T) {
 	r := newRig(t)
-	j := r.job(KindFirewall, FirewallArgs{Firewall: oscfgx.Firewall{Mode: oscfgx.FirewallAppliance}})
+	j := r.job(KindFirewall, FirewallArgs{Firewall: oscfg.Firewall{Mode: oscfg.FirewallAppliance}})
 	if err := r.svc.Submitter.Act(j.Request.ID, "confirm", actor); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +273,7 @@ func TestAccessRevertsOnTimeout(t *testing.T) {
 	r.sys.files["/etc/ssh/sshd_config.d/50-easycore.conf"] = []byte("PasswordAuthentication yes\n")
 	r.sys.files["/home/ops/.ssh/authorized_keys"] = []byte("ssh-ed25519 OLDKEY\n")
 	r.sys.fail["id -u new"] = errors.New("no such user")
-	j := r.job(KindAccess, AccessArgs{Access: oscfgx.Access{SSH: oscfgx.SSH{RootLogin: "no"}, Users: []oscfgx.User{{Name: "ops", Sudo: true, Keys: []string{key}}, {Name: "new", Keys: []string{key}}}}})
+	j := r.job(KindAccess, AccessArgs{Access: oscfg.Access{SSH: oscfg.SSH{RootLogin: "no"}, Users: []oscfg.User{{Name: "ops", Sudo: true, Keys: []string{key}}, {Name: "new", Keys: []string{key}}}}})
 	id := j.Request.ID
 	if r.state(id) != hostjob.AwaitingConfirm {
 		t.Fatalf("state %s: %s", r.state(id), j.State.Error)
@@ -301,7 +299,7 @@ func TestAccessRevertsOnTimeout(t *testing.T) {
 func TestAccessSshdCheckFailureStopsBeforeReload(t *testing.T) {
 	r := newRig(t)
 	r.sys.fail["sshd -t"] = errors.New("exit 255")
-	j := r.job(KindAccess, AccessArgs{Access: oscfgx.Access{SSH: oscfgx.SSH{RootLogin: "no"}, Users: []oscfgx.User{{Name: "ops", Keys: []string{key}}}}})
+	j := r.job(KindAccess, AccessArgs{Access: oscfg.Access{SSH: oscfg.SSH{RootLogin: "no"}, Users: []oscfg.User{{Name: "ops", Keys: []string{key}}}}})
 	if st := r.state(j.Request.ID); st == hostjob.Succeeded || st == hostjob.AwaitingConfirm {
 		t.Errorf("state %s, want a failed or reverted job", st)
 	}

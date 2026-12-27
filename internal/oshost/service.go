@@ -13,8 +13,6 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
-
-	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 )
 
 // Service is the API's side: it reads the settings back and queues jobs.
@@ -159,9 +157,9 @@ func (s *Service) Updates(ctx context.Context) UpdatesView {
 
 // SwapView is GET /system/swap.
 type SwapView struct {
-	Settings oscfgx.Swap `json:"settings"`
-	LiveMB   int         `json:"live_mb" doc:"The swap in use by the kernel now (all swap areas)"`
-	UsedMB   int         `json:"used_mb"`
+	Settings oscfg.Swap `json:"settings"`
+	LiveMB   int        `json:"live_mb" doc:"The swap in use by the kernel now (all swap areas)"`
+	UsedMB   int        `json:"used_mb"`
 }
 
 // Swap reads /proc/swaps.
@@ -191,7 +189,7 @@ type SysctlView struct {
 // Sysctl reads the saved operator parameters.
 func (s *Service) Sysctl() SysctlView {
 	v := SysctlView{Values: map[string]string{}}
-	var m oscfgx.Sysctl
+	var m oscfg.Sysctl
 	if ok, _ := s.Model("sysctl", &m); ok && m.Values != nil {
 		v.Values = m.Values
 	}
@@ -199,28 +197,28 @@ func (s *Service) Sysctl() SysctlView {
 }
 
 // Access reads the saved access settings (an unmanaged node has a default: password login on, key only for root).
-func (s *Service) Access() oscfgx.Access {
-	a := oscfgx.Access{SSH: oscfgx.SSH{PasswordAuth: true, RootLogin: "prohibit-password"}, Users: []oscfgx.User{}}
+func (s *Service) Access() oscfg.Access {
+	a := oscfg.Access{SSH: oscfg.SSH{PasswordAuth: true, RootLogin: "prohibit-password"}, Users: []oscfg.User{}}
 	_, _ = s.Model("access", &a)
 	if a.Users == nil {
-		a.Users = []oscfgx.User{}
+		a.Users = []oscfg.User{}
 	}
 	return a
 }
 
 // Firewall reads the saved firewall.
-func (s *Service) Firewall() oscfgx.Firewall {
-	f := oscfgx.Firewall{Mode: oscfgx.FirewallOff}
+func (s *Service) Firewall() oscfg.Firewall {
+	f := oscfg.Firewall{Mode: oscfg.FirewallOff}
 	_, _ = s.Model("firewall", &f)
 	return f
 }
 
 // LogShip reads the saved log destinations.
-func (s *Service) LogShip() oscfgx.LogShip {
-	l := oscfgx.LogShip{Destinations: []oscfgx.LogDestination{}}
+func (s *Service) LogShip() oscfg.LogShip {
+	l := oscfg.LogShip{Destinations: []oscfg.LogDestination{}}
 	_, _ = s.Model("logship", &l)
 	if l.Destinations == nil {
-		l.Destinations = []oscfgx.LogDestination{}
+		l.Destinations = []oscfg.LogDestination{}
 	}
 	return l
 }
@@ -311,7 +309,7 @@ func (s *Service) ReadCmd(ctx context.Context, name string, args ...string) ([]b
 }
 
 // GrowFor works out the growth of the root file system: the whole disk behind the partition (lsblk).
-func GrowFor(ctx context.Context, s *Service, device, fstype, mount string) *oscfgx.Grow {
+func GrowFor(ctx context.Context, s *Service, device, fstype, mount string) *oscfg.Grow {
 	out, err := s.read(ctx, "lsblk", "-no", "PKNAME,PARTN", device)
 	if err != nil {
 		return nil
@@ -324,7 +322,7 @@ func GrowFor(ctx context.Context, s *Service, device, fstype, mount string) *osc
 	if err != nil {
 		return nil
 	}
-	g := oscfgx.Grow{Disk: "/dev/" + f[0], Part: part, Device: device, FSType: fstype, Mount: mount}
+	g := oscfg.Grow{Disk: "/dev/" + f[0], Part: part, Device: device, FSType: fstype, Mount: mount}
 	if g.Validate() != nil {
 		return nil
 	}

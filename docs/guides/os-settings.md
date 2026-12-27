@@ -74,6 +74,4 @@ nodes are reached through `/api/v1/standby/{product}/{node}/...`, which is an al
 
 ## Limits
 
-- The renderers for the firewall, sysctl, swap, SSH access and log shipping live in `internal/oscfgx` until they move into
-  EasyCore-HA's `oscfg`; the ePDG kit carries the same package.
 - Re-addressing an EasyManager that is half of a pair does not rewrite the peer's `peer.management` line in its node file.

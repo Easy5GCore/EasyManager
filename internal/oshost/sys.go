@@ -1,6 +1,6 @@
 // Package oshost is EasyManager's own node's OS settings: the root side (hostjob kinds that write the host's files and
 // run its tools) and the API side (reading the settings back, queueing a job). The renderers are EasyCore-HA's oscfg
-// and this repository's oscfgx; nothing here decides a file's content.
+// and EasyCore-HA's oscfg; nothing here decides a file's content.
 //
 // The API runs unprivileged: it queues a typed request (EasyCore-HA hostjob) and easymanager-upgrade.path starts
 // "easymanagerctl hostjob process" as root, which runs the kind. The kinds are a closed registry; there is no generic

@@ -307,7 +307,7 @@ func (s *Server) handler() http.Handler {
 				return "Host" + name
 			}
 			// The OS settings: Os... (User, Host, Time, Rule... would collide with other types).
-			if (strings.HasSuffix(t.PkgPath(), "/internal/oscfgx") || strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/oscfg")) && !strings.HasPrefix(name, "Os") {
+			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/oscfg") && !strings.HasPrefix(name, "Os") {
 				return "Os" + name
 			}
 			return name

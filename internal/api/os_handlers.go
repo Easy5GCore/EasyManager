@@ -34,7 +34,6 @@ import (
 
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
-	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 	"github.com/Easy5GCore/EasyManager/internal/oshost"
 )
 
@@ -242,19 +241,19 @@ func (s *Server) registerOS() {
 		return s.storageView(ctx, svc), nil
 	})
 	opSet(s, "growSystemStorage", http.MethodPost, "/system/storage/grow", "Grow the root file system into the free space of its disk", "growpart, then resize2fs (ext4) or xfs_growfs.",
-		oshost.KindGrow, "system.storage_grow", auth.PermSystemWrite, false, func(in oscfgx.Grow) (any, map[string]any) { return oshost.GrowArgs{Grow: in}, nil })
+		oshost.KindGrow, "system.storage_grow", auth.PermSystemWrite, false, func(in oscfg.Grow) (any, map[string]any) { return oshost.GrowArgs{Grow: in}, nil })
 	opGet(s, "getSystemSwap", "/system/swap", "The swap file", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (oshost.SwapView, error) { return svc.Swap(), nil })
 	opSet(s, "putSystemSwap", http.MethodPut, "/system/swap", "Create, resize or remove the swap file", "", oshost.KindSwap, "system.swap", auth.PermSystemWrite, false,
-		func(in oscfgx.Swap) (any, map[string]any) { return oshost.SwapArgs{Swap: in}, nil })
+		func(in oscfg.Swap) (any, map[string]any) { return oshost.SwapArgs{Swap: in}, nil })
 	opGet(s, "getSystemSysctl", "/system/sysctl", "The operator's kernel parameters", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (oshost.SysctlView, error) { return svc.Sysctl(), nil })
 	opSet(s, "putSystemSysctl", http.MethodPut, "/system/sysctl", "Set the operator's kernel parameters", "Only net., vm., fs. and kernel. keys; the ones that run a program (kernel.core_pattern, ...) are refused.",
-		oshost.KindSysctl, "system.sysctl", auth.PermSystemWrite, false, func(in oscfgx.Sysctl) (any, map[string]any) { return oshost.SysctlArgs{Sysctl: in}, nil })
+		oshost.KindSysctl, "system.sysctl", auth.PermSystemWrite, false, func(in oscfg.Sysctl) (any, map[string]any) { return oshost.SysctlArgs{Sysctl: in}, nil })
 
 	// ---- access, firewall
-	opGet(s, "getSystemAccess", "/system/access", "SSH and the operator accounts", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (oscfgx.Access, error) { return svc.Access(), nil })
+	opGet(s, "getSystemAccess", "/system/access", "SSH and the operator accounts", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (oscfg.Access, error) { return svc.Access(), nil })
 	opSet(s, "putSystemAccess", http.MethodPut, "/system/access", "Set SSH (password login, root login, port) and the accounts with their keys",
 		"Refused when password login is off and no account would hold a key. sshd -t runs before the reload."+confirmDoc,
-		oshost.KindAccess, "system.access", auth.PermSystemWrite, true, func(in oscfgx.Access) (any, map[string]any) {
+		oshost.KindAccess, "system.access", auth.PermSystemWrite, true, func(in oscfg.Access) (any, map[string]any) {
 			return oshost.AccessArgs{Access: in}, map[string]any{"users": len(in.Users), "password_auth": in.SSH.PasswordAuth}
 		})
 	opGet(s, "getSystemFirewall", "/system/firewall", "The firewall", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (FirewallView, error) {
@@ -262,7 +261,7 @@ func (s *Server) registerOS() {
 	})
 	opSet(s, "putSystemFirewall", http.MethodPut, "/system/firewall", "Set the firewall: off, appliance (this node's own ports) or scoped (management ports only from the given networks)",
 		"One nftables table (easycore_fw); nothing else on the host is touched."+confirmDoc,
-		oshost.KindFirewall, "system.firewall", auth.PermSystemWrite, true, func(in oscfgx.Firewall) (any, map[string]any) {
+		oshost.KindFirewall, "system.firewall", auth.PermSystemWrite, true, func(in oscfg.Firewall) (any, map[string]any) {
 			return oshost.FirewallArgs{Firewall: in}, map[string]any{"mode": in.Mode}
 		})
 
@@ -304,9 +303,9 @@ func (s *Server) registerOS() {
 			}
 			return &struct{ Body []oshost.LogLine }{Body: l}, nil
 		})
-	opGet(s, "getLogDestinations", "/logs/destinations", "Where the logs are shipped (syslog)", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (oscfgx.LogShip, error) { return svc.LogShip(), nil })
+	opGet(s, "getLogDestinations", "/logs/destinations", "Where the logs are shipped (syslog)", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (oscfg.LogShip, error) { return svc.LogShip(), nil })
 	opSet(s, "putLogDestinations", http.MethodPut, "/logs/destinations", "Ship the logs to syslog servers", "rsyslog forwards everything to each destination.",
-		oshost.KindLogShip, "system.logship", auth.PermSystemWrite, false, func(in oscfgx.LogShip) (any, map[string]any) {
+		oshost.KindLogShip, "system.logship", auth.PermSystemWrite, false, func(in oscfg.LogShip) (any, map[string]any) {
 			return oshost.LogShipArgs{LogShip: in}, map[string]any{"destinations": len(in.Destinations)}
 		})
 
@@ -326,8 +325,8 @@ func (s *Server) registerOS() {
 
 // FirewallView is GET /system/firewall.
 type FirewallView struct {
-	Firewall oscfgx.Firewall   `json:"firewall"`
-	Base     []oscfgx.BaseRule `json:"base" doc:"This node's own ports, always open; scoped mode limits the ones marked management to management_from"`
+	Firewall oscfg.Firewall   `json:"firewall"`
+	Base     []oscfg.BaseRule `json:"base" doc:"This node's own ports, always open; scoped mode limits the ones marked management to management_from"`
 }
 
 // SettingsView is GET /system/settings.
@@ -344,7 +343,7 @@ type SettingsView struct {
 type StorageView struct {
 	Disks []StorageDisk `json:"disks"`
 	// Grow is what POST /system/storage/grow would run for the root file system (empty when it cannot be worked out).
-	Grow *oscfgx.Grow `json:"grow,omitempty" required:"false"`
+	Grow *oscfg.Grow `json:"grow,omitempty" required:"false"`
 }
 
 // StorageDisk is one file system.

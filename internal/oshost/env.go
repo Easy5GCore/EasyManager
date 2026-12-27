@@ -4,8 +4,8 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/Easy5GCore/EasyCore-HA/oscfg"
 	"github.com/Easy5GCore/EasyManager/internal/diagenv"
-	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 )
 
 // ProductionEnv is the Env of a real node: the host, the state directory, the config file and EasyManager's own ports.
@@ -23,13 +23,13 @@ func ProductionEnv(stateDir, configPath, listen, nodeFile string) *Env {
 
 // FirewallBase is what EasyManager itself needs open: the web UI and API and SSH (both management ports), the pair's
 // heartbeat and WireGuard link, the pair link interface, OSPF and ping.
-func FirewallBase(webPort int) []oscfgx.BaseRule {
-	return []oscfgx.BaseRule{
-		{Rule: oscfgx.Rule{Name: "web", Proto: "tcp", Ports: []string{strconv.Itoa(webPort)}}, Management: true},
-		{Rule: oscfgx.Rule{Name: "ssh", Proto: "tcp", Ports: []string{"22"}}, Management: true},
-		{Rule: oscfgx.Rule{Name: "ha heartbeat", Proto: "udp", Ports: []string{"7843"}}},
-		{Rule: oscfgx.Rule{Name: "ha wireguard", Proto: "udp", Ports: []string{"51844"}}},
-		{Rule: oscfgx.Rule{Name: "ha link"}, Iface: "ha0"},
-		{Rule: oscfgx.Rule{Name: "ospf", Proto: "ospf"}},
+func FirewallBase(webPort int) []oscfg.BaseRule {
+	return []oscfg.BaseRule{
+		{Rule: oscfg.Rule{Name: "web", Proto: "tcp", Ports: []string{strconv.Itoa(webPort)}}, Management: true},
+		{Rule: oscfg.Rule{Name: "ssh", Proto: "tcp", Ports: []string{"22"}}, Management: true},
+		{Rule: oscfg.Rule{Name: "ha heartbeat", Proto: "udp", Ports: []string{"7843"}}},
+		{Rule: oscfg.Rule{Name: "ha wireguard", Proto: "udp", Ports: []string{"51844"}}},
+		{Rule: oscfg.Rule{Name: "ha link"}, Iface: "ha0"},
+		{Rule: oscfg.Rule{Name: "ospf", Proto: "ospf"}},
 	}
 }

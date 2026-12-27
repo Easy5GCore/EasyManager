@@ -13,8 +13,6 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
-
-	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 )
 
 // Kind names.
@@ -53,7 +51,7 @@ type Env struct {
 	// Held are the packages an OS update never touches (the product's pinned components).
 	Held []string
 	// FirewallBase are EasyManager's own ports.
-	FirewallBase []oscfgx.BaseRule
+	FirewallBase []oscfg.BaseRule
 	// Units are the units svc.action may act on (name to the actions allowed).
 	Units map[string][]string
 	// Now is the clock (nil: the wall clock).
@@ -104,14 +102,6 @@ func (e *Env) writeFiles(files []oscfg.File) error {
 	return nil
 }
 
-func xfiles(l []oscfgx.File) []oscfg.File {
-	out := make([]oscfg.File, len(l))
-	for i, f := range l {
-		out[i] = oscfg.File{Path: f.Path, Mode: f.Mode, Content: f.Content}
-	}
-	return out
-}
-
 func (e *Env) run(ctx context.Context, c *hostjob.Call, name string, args ...string) error {
 	out, err := e.Sys.Run(ctx, name, args...)
 	if s := trim(out); s != "" {
@@ -125,7 +115,7 @@ func (e *Env) run(ctx context.Context, c *hostjob.Call, name string, args ...str
 	return nil
 }
 
-func (e *Env) runCmds(ctx context.Context, c *hostjob.Call, cmds []oscfgx.Cmd) error {
+func (e *Env) runCmds(ctx context.Context, c *hostjob.Call, cmds []oscfg.Cmd) error {
 	for _, x := range cmds {
 		if err := e.run(ctx, c, x.Argv[0], x.Argv[1:]...); err != nil {
 			return err
@@ -190,7 +180,7 @@ func (*PolicyArgs) Validate() error { return nil }
 
 // SwapArgs is os.swap.
 type SwapArgs struct {
-	Swap oscfgx.Swap `json:"swap"`
+	Swap oscfg.Swap `json:"swap"`
 }
 
 // Validate checks it.
@@ -198,7 +188,7 @@ func (a *SwapArgs) Validate() error { return a.Swap.Validate() }
 
 // GrowArgs is storage.grow.
 type GrowArgs struct {
-	Grow oscfgx.Grow `json:"grow"`
+	Grow oscfg.Grow `json:"grow"`
 }
 
 // Validate checks it.
@@ -206,7 +196,7 @@ func (a *GrowArgs) Validate() error { return a.Grow.Validate() }
 
 // SysctlArgs is os.sysctl.
 type SysctlArgs struct {
-	Sysctl oscfgx.Sysctl `json:"sysctl"`
+	Sysctl oscfg.Sysctl `json:"sysctl"`
 }
 
 // Validate checks it.
@@ -214,7 +204,7 @@ func (a *SysctlArgs) Validate() error { return a.Sysctl.Validate() }
 
 // AccessArgs is os.access.
 type AccessArgs struct {
-	Access oscfgx.Access `json:"access"`
+	Access oscfg.Access `json:"access"`
 }
 
 // Validate checks it.
@@ -222,7 +212,7 @@ func (a *AccessArgs) Validate() error { return a.Access.Validate() }
 
 // FirewallArgs is os.firewall.
 type FirewallArgs struct {
-	Firewall oscfgx.Firewall `json:"firewall"`
+	Firewall oscfg.Firewall `json:"firewall"`
 }
 
 // Validate checks it.
@@ -230,7 +220,7 @@ func (a *FirewallArgs) Validate() error { return a.Firewall.Validate() }
 
 // LogShipArgs is os.logship.
 type LogShipArgs struct {
-	LogShip oscfgx.LogShip `json:"logship"`
+	LogShip oscfg.LogShip `json:"logship"`
 }
 
 // Validate checks it.

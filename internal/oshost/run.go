@@ -18,8 +18,6 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
-
-	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 )
 
 func (e *Env) runHost(ctx context.Context, c *hostjob.Call) (json.RawMessage, error) {
@@ -177,7 +175,7 @@ func (e *Env) runSwap(ctx context.Context, c *hostjob.Call) (json.RawMessage, er
 	if err != nil {
 		return nil, err
 	}
-	cur := int(e.Sys.Size(oscfgx.SwapPath) >> 20)
+	cur := int(e.Sys.Size(oscfg.SwapPath) >> 20)
 	cmds, err := a.Swap.Plan(cur)
 	if err != nil {
 		return nil, err
@@ -186,11 +184,11 @@ func (e *Env) runSwap(ctx context.Context, c *hostjob.Call) (json.RawMessage, er
 		return nil, err
 	}
 	fstab, _ := e.Sys.Read("/etc/fstab")
-	if err := e.Sys.Write("/etc/fstab", []byte(oscfgx.EditFstab(string(fstab), a.Swap.Enabled)), 0o644); err != nil {
+	if err := e.Sys.Write("/etc/fstab", []byte(oscfg.EditFstab(string(fstab), a.Swap.Enabled)), 0o644); err != nil {
 		return nil, err
 	}
 	if a.Swap.Swappiness != nil {
-		body := oscfgx.Header + "vm.swappiness = " + strconv.Itoa(*a.Swap.Swappiness) + "\n"
+		body := oscfg.Header + "vm.swappiness = " + strconv.Itoa(*a.Swap.Swappiness) + "\n"
 		if err := e.Sys.Write(swappinessFile, []byte(body), 0o644); err != nil {
 			return nil, err
 		}
@@ -210,7 +208,7 @@ func (e *Env) runSysctl(ctx context.Context, c *hostjob.Call) (json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	if err := e.writeFiles(xfiles([]oscfgx.File{f})); err != nil {
+	if err := e.writeFiles([]oscfg.File{f}); err != nil {
 		return nil, err
 	}
 	if err := e.run(ctx, c, "sysctl", "-p", f.Path); err != nil {
@@ -228,7 +226,7 @@ func (e *Env) runLogShip(ctx context.Context, c *hostjob.Call) (json.RawMessage,
 	if err != nil {
 		return nil, err
 	}
-	if err := e.writeFiles(xfiles([]oscfgx.File{f})); err != nil {
+	if err := e.writeFiles([]oscfg.File{f}); err != nil {
 		return nil, err
 	}
 	if err := e.run(ctx, c, "systemctl", "restart", "rsyslog"); err != nil {
@@ -340,7 +338,7 @@ func (e *Env) runFirewall(ctx context.Context, c *hostjob.Call) (json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	paths := []string{oscfgx.PathFirewall, oscfgx.PathFirewallUnit, e.modelPath("firewall"), path.Join(e.rollDir(c.ID), "active")}
+	paths := []string{oscfg.PathFirewall, oscfg.PathFirewallUnit, e.modelPath("firewall"), path.Join(e.rollDir(c.ID), "active")}
 	was := trim(mustOut(e.Sys.Run(ctx, "systemctl", "is-active", "easycore-firewall.service")))
 	if err := e.takeSnapshot(c.ID, paths[:3]); err != nil {
 		return nil, err
@@ -348,13 +346,13 @@ func (e *Env) runFirewall(ctx context.Context, c *hostjob.Call) (json.RawMessage
 	if err := e.Sys.Write(paths[3], []byte(was), 0o600); err != nil {
 		return nil, err
 	}
-	if err := e.writeFiles(xfiles(files)); err != nil {
+	if err := e.writeFiles(files); err != nil {
 		return nil, err
 	}
 	if err := e.run(ctx, c, "systemctl", "daemon-reload"); err != nil {
 		return nil, err
 	}
-	if a.Firewall.Mode == oscfgx.FirewallOff {
+	if a.Firewall.Mode == oscfg.FirewallOff {
 		if err := e.run(ctx, c, "systemctl", "disable", "--now", "easycore-firewall.service"); err != nil {
 			return nil, err
 		}
@@ -384,7 +382,7 @@ func (e *Env) revertFirewall(ctx context.Context, c *hostjob.Call) error {
 	}
 	_, _ = e.Sys.Run(ctx, "systemctl", "disable", "--no-block", "easycore-firewall.service")
 	// the table may stay loaded when the unit never ran: delete it, a missing one is fine
-	_, _ = e.Sys.Run(ctx, "nft", "delete", "table", "inet", oscfgx.FirewallTable)
+	_, _ = e.Sys.Run(ctx, "nft", "delete", "table", "inet", oscfg.FirewallTable)
 	return nil
 }
 
@@ -406,7 +404,7 @@ func (e *Env) runAccess(ctx context.Context, c *hostjob.Call) (json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	paths := []string{oscfgx.PathSSHD, e.modelPath("access")}
+	paths := []string{oscfg.PathSSHD, e.modelPath("access")}
 	for _, u := range a.Access.Users {
 		paths = append(paths, e.homeOf(u.Name)+"/.ssh/authorized_keys")
 	}
@@ -415,7 +413,7 @@ func (e *Env) runAccess(ctx context.Context, c *hostjob.Call) (json.RawMessage, 
 	}
 	for _, u := range a.Access.Users {
 		_, err := e.Sys.Run(ctx, "id", "-u", u.Name)
-		if err := e.runCmds(ctx, c, oscfgx.UserCmds(u, err == nil)); err != nil {
+		if err := e.runCmds(ctx, c, oscfg.UserCmds(u, err == nil)); err != nil {
 			return nil, err
 		}
 		kp := e.homeOf(u.Name) + "/.ssh/authorized_keys"
