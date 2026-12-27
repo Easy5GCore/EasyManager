@@ -34,6 +34,8 @@ import { Badge, Dot, Tip } from "@/components/ui";
 import { subsystemEntries } from "@/lib/console";
 import type { FleetViewLike } from "@/lib/fleet";
 import { useCluster } from "@/components/cluster/useCluster";
+import { useEngineAlerts } from "@/components/alerts/useEngine";
+import { badgeText, badgeTone, engineCounts } from "@/lib/alertengine";
 
 type NavItem = {
   to: string;
@@ -206,8 +208,29 @@ function NavLink({ item }: { item: NavItem }) {
   return (
     <Link to={item.to} className={navItemClasses(active)}>
       <span className="shrink-0">{item.icon}</span>
-      <span className="truncate">{item.label}</span>
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.to === "/alerts" && <AlertsBadge />}
     </Link>
+  );
+}
+
+/** AlertsBadge is the live count of alerts firing and not silenced, coloured by the worst severity. */
+function AlertsBadge() {
+  const q = useEngineAlerts();
+  const c = engineCounts(q.data);
+  const text = badgeText(c);
+  if (!text) return null;
+  return (
+    <span
+      data-alerts-badge
+      aria-label={`${c.loud} active alerts`}
+      className={cn(
+        "shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold",
+        badgeTone(c) === "err" ? "bg-err-soft text-err" : badgeTone(c) === "warn" ? "bg-warn-soft text-warn" : "bg-info-soft text-info",
+      )}
+    >
+      {text}
+    </span>
   );
 }
 

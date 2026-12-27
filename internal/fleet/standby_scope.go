@@ -62,6 +62,8 @@ var standbyScope = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/os-jobs(/[0-9A-Za-z]{26})?$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/os-jobs/[0-9A-Za-z]{26}/(confirm|revert|cancel)$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs$`)},
+	// Batch 7c: the node's own active alerts, read by the cluster alert engine.
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/alerts/active$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPut, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/(start|stop|restart|enable|disable)$`)},

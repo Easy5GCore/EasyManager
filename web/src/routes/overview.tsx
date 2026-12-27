@@ -129,7 +129,7 @@ function ClusterCards() {
               <Badge tone={ac.critical ? "err" : ac.warning ? "warn" : ac.total ? "info" : "ok"}>{ac.total ? `${ac.total} Active` : "None Active"}</Badge>
             </span>
           }
-          description="What the core's nodes raise and what the cluster view shows. Open takes you to the product's own page. Telegram stays per product."
+          description="What the core's nodes raise and what the cluster view shows. Open takes you to the product's own page. Channels and rules are on the Alerts page."
           actions={
             <Link to="/alerts" className="text-[12.5px] text-accent hover:underline">
               All Alerts

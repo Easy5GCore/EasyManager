@@ -139,3 +139,6 @@ func interfaces() []Interface {
 	}
 	return out
 }
+
+// Disks sizes the file systems holding /, /var/lib and /var/log, each once.
+func Disks() []Disk { return disks() }

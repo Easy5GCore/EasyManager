@@ -88,7 +88,7 @@ view shows (a pair degraded, down or unreadable, a node in fault or silent, mixe
 session not established), plus EasyManager's own (the core cannot be read). Each row has severity,
 product, node, since, and **Open** to the product's own page. `GET /cluster/alerts` serves the same.
 
-Telegram and the other notification channels stay **per product** in this release.
+EasyManager is the cluster alert engine: Telegram, email, webhook, Slack and ntfy channels, rules, acknowledge and silence are described in [Alerts](alerts.md).
 
 ## EasyManager's own node
 

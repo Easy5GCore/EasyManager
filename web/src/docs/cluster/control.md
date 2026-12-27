@@ -3,7 +3,7 @@ title: Make Active and alerts
 summary: Switching any pair over from EasyManager, how it reaches the packet core's active node, the second node's certificate, and the Alerts page.
 order: 3
 routes: [/alerts]
-tags: [Make Active, switchover, failover, cluster.control, ha.write, 503, standby, core node, certificate, pin, alerts, severity, Telegram, audit]
+tags: [Make Active, switchover, failover, cluster.control, ha.write, 503, standby, core node, certificate, pin, alerts, severity, audit]
 ---
 
 EasyManager switches the cluster's pairs over and watches the result:
@@ -46,7 +46,7 @@ The [Alerts](/alerts) page and the Overview list what needs attention, read-only
 Each row has a **severity** (critical, warning, info), the **product**, the **node**, **since** when it has stood and **Open**, a link to the product's own page for it. Critical alerts come first.
 
 > [!NOTE]
-> Telegram and the other notification channels stay per product in this release: set them up in each product's own settings. EasyManager lists the alerts; it does not send them yet.
+> EasyManager is the alert engine of the cluster: channels (Telegram, email, webhook, Slack, ntfy), rules, acknowledge and silence are on the [Alerts](/alerts) page. See [Alerts](/docs/operations/alerts).
 
 ## See also
 

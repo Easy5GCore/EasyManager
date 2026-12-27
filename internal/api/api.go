@@ -26,6 +26,7 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/diag"
 
+	"github.com/Easy5GCore/EasyManager/internal/alerts"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
@@ -99,6 +100,8 @@ type Deps struct {
 	ClusterDiag *clusterdiag.Service
 	// Backups is the unified cluster backup (nil: the /backups operations answer 503).
 	Backups *clusterbackup.Service
+	// Alerts is the cluster alert engine (nil: the /alerts operations answer 503).
+	Alerts *alerts.Service
 	// Network is the exchange directory with the root network helper (nil: the
 	// /system/network operations answer 503); NetExec reads the live state
 	// (nil: the real ip and vtysh); Now is the clock (nil: the wall clock).
@@ -329,6 +332,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCluster()
 		s.registerClusterOwn()
 		s.registerBackups()
+		s.registerAlerts()
 		s.registerReleases()
 		s.registerSystemUpgrade()
 		s.registerEpdgUpgrade()
