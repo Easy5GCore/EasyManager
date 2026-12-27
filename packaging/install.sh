@@ -299,8 +299,9 @@ run install -m 0644 "$HERE/packaging/etc/apt-easymanager-os-updates" /etc/apt/ap
 
 export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
-# nftables (the firewall), rsyslog (log shipping) and cloud-guest-utils (growpart) belong to the OS settings API.
-HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils)
+# nftables (the firewall), rsyslog (log shipping) and cloud-guest-utils (growpart) belong to the OS settings API; the
+# ping, traceroute, mtr, dig and tcpdump tools to the diagnostics API (/diag).
+HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils iputils-ping traceroute mtr-tiny dnsutils tcpdump)
 
 if [ "$OFFLINE" -eq 1 ]; then
 	step "Checking the host services (offline: no package source is used)"
@@ -354,6 +355,8 @@ run install -d -m 0700 -o root -g root /var/lib/easymanager-net
 run install -d -m 0750 -o easymanager -g easymanager /var/lib/easymanager/releases
 run install -d -m 0770 -o root -g easymanager /var/lib/easymanager/hostjobs
 run install -d -m 0700 -o root -g root /var/lib/easymanager/upgrade
+# The diagnostics' captures and bundles: written by the root helper, read by the API's group.
+run install -d -m 0750 -o root -g easymanager /var/lib/easymanager/diag
 run install -d -m 0750 -o root -g easymanager /etc/easymanager/release-keys.d
 # High availability: the API and the root helper meet here (request, progress,
 # the join code of a node that is added).

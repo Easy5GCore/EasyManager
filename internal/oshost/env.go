@@ -4,6 +4,7 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/Easy5GCore/EasyManager/internal/diagenv"
 	"github.com/Easy5GCore/EasyManager/internal/oscfgx"
 )
 
@@ -16,7 +17,8 @@ func ProductionEnv(stateDir, configPath, listen, nodeFile string) *Env {
 		}
 	}
 	return &Env{Sys: OSSys{}, StateDir: stateDir, ConfigPath: configPath, NodeFile: nodeFile, Units: DefaultUnits(),
-		Held: []string{"mariadb-server", "mariadb-client", "frr", "frr-pythontools"}, FirewallBase: FirewallBase(port)}
+		Held: []string{"mariadb-server", "mariadb-client", "frr", "frr-pythontools"}, FirewallBase: FirewallBase(port),
+		Diag: diagenv.New(stateDir, -1)}
 }
 
 // FirewallBase is what EasyManager itself needs open: the web UI and API and SSH (both management ports), the pair's

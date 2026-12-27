@@ -886,6 +886,334 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/diag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The diagnostic tools of this node, their limits and the units whose journal can be read
+         * @description Needs diag.run; works on a standby with the owner token.
+         */
+        get: operations["getDiag"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Capture packets on an interface (tcpdump), as a job
+         * @description Runs tcpdump into a file on the node. It stops at the first of the packet limit (200 000), the byte limit (64 MiB) and the duration (120 s); filter characters are checked and the filter is one argument, never a shell string. One capture runs at a time on a node; the newest five (256 MiB) are kept. Download the pcap from GET /diag/captures/{id} when the job succeeded. A capture holds subscriber traffic: every start and download is audited. Audited as diag.capture. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["startDiagCapture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/captures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a packet capture (pcap)
+         * @description The file of a succeeded job. Audited as diag.capture.download. Needs diag.run; works on a standby with the owner token.
+         */
+        get: operations["downloadDiagCapture"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a packet capture (pcap) from the node
+         * @description Queues the root job diag.purge, which removes the file. Audited as diag.capture.delete. Needs diag.run; works on a standby with the owner token.
+         */
+        delete: operations["deleteDiagCapture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/cluster-bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build one support bundle of the whole cluster (a job)
+         * @description Has every node (EasyManager, the core, EasyIMS, EasyDNS and ePDG nodes, both of each pair) build its own support bundle through its API, one node after the other, and packs them into one tar.gz with a manifest (its last member). A node that is not owned, not reachable or fails is left out and the bundle ends partial and says why. The newest five are kept. Audited as support.cluster_bundle. Needs diag.run.
+         */
+        post: operations["startClusterSupportBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/cluster-bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The finished cluster support bundles, newest first
+         * @description Each with its manifest: which nodes are in it and which were left out and why. Needs diag.run.
+         */
+        get: operations["listClusterSupportBundles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/cluster-bundles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a cluster support bundle (tar.gz)
+         * @description Audited as support.cluster_bundle.download. Needs diag.run.
+         */
+        get: operations["downloadClusterSupportBundle"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a cluster support bundle
+         * @description Audited as support.cluster_bundle.delete. Needs diag.run.
+         */
+        delete: operations["deleteClusterSupportBundle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/dig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look a name up with dig
+         * @description Runs dig with one query, against the node's resolvers or against a server you give (an IP address, optional port, optionally over TCP). Audited as diag.dig. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagDig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/dump": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dump the node's addresses, links, routes, rules, neighbours or socket summary
+         * @description One of addr, link, route, route6, rule, neigh or sockets-summary, optionally for one interface. Audited as diag.dump. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagDump"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent diagnostics jobs, newest first
+         * @description Tool runs, captures, bundles and deletions of this node, from the job files (so it works on a standby and across a restart). Needs diag.run.
+         */
+        get: operations["listDiagJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One diagnostics job: state, result
+         * @description Needs diag.run.
+         */
+        get: operations["getDiagJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a diagnostics job that has not started
+         * @description A job that already runs is bounded by its own limits and ends by itself. Audited as diag.cancel. Needs diag.run.
+         */
+        post: operations["cancelDiagJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the journal of one of the node's units
+         * @description The last lines (at most 2000) of one unit of this node's allow-list, or the kernel, optionally since N minutes, from a priority, matching a pattern. Secret-looking values are masked. Audited as diag.journal. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagJournal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ping a host from this node
+         * @description Runs ping (count 1 to 20, no flood, at most 1472 payload bytes) as a root job and answers with its output. Audited as diag.ping. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagPing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/port": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check that a TCP or UDP port answers
+         * @description A TCP connect, or a UDP datagram (a zero byte or a payload you give). A UDP port that stays silent is open|filtered. Audited as diag.port. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagPort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/sockets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the node's sockets (ss)
+         * @description Listening or all sockets of one protocol, with the owning process and an optional port filter. Audited as diag.sockets. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagSockets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diag/traceroute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trace the route to a host (traceroute or mtr)
+         * @description Runs traceroute (udp, icmp or tcp probes) or mtr in report mode, at most 30 hops. Audited as diag.traceroute. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["runDiagTraceroute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/epdg/upgrade": {
         parameters: {
             query?: never;
@@ -1642,6 +1970,50 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build the support bundle (a job)
+         * @description A tar.gz with a manifest (its last member): versions, unit status, recent journals, configuration files with secrets masked, the HA state, network state and disk use, under a size cap (4 to 256 MiB, default 32). The newest three are kept on the node. Download it from GET /support/bundle/{id} when the job succeeded. Audited as support.bundle. Needs diag.run; works on a standby with the owner token.
+         */
+        post: operations["startSupportBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/bundle/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a support bundle (tar.gz)
+         * @description The file of a succeeded job. Audited as support.bundle.download. Needs diag.run; works on a standby with the owner token.
+         */
+        get: operations["downloadSupportBundle"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a support bundle (tar.gz) from the node
+         * @description Queues the root job diag.purge, which removes the file. Audited as support.bundle.delete. Needs diag.run; works on a standby with the owner token.
+         */
+        delete: operations["deleteSupportBundle"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2578,6 +2950,28 @@ export interface components {
              */
             status: "confirm" | "adopted";
         };
+        Args: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Args.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Journal lines per unit (50 to 5000; 0: 500)
+             */
+            journal_lines?: number;
+            /**
+             * Format: int64
+             * @description Cap of each node's bundle in MiB (4 to 256; 0: 16)
+             */
+            max_mb?: number;
+            /** @description Leave the journals out (a small bundle) */
+            no_journal?: boolean;
+            /** @description A note kept in every bundle's manifest (a ticket number) */
+            note?: string;
+        };
         BackupInspectRequest: {
             /**
              * Format: uri
@@ -2629,6 +3023,70 @@ export interface components {
             readonly $schema?: string;
             /** @description Your password, to confirm it's you */
             password: string;
+        };
+        BundleArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BundleArgs.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            journal_lines?: number;
+            /** Format: int64 */
+            max_mb?: number;
+            no_journal?: boolean;
+            note?: string;
+        };
+        BundleManifest: {
+            /**
+             * Format: int64
+             * @description The size of the archive
+             */
+            bytes: number;
+            /** Format: date-time */
+            created: string;
+            id: string;
+            note?: string;
+            parts: components["schemas"]["Part"][];
+            /** @description The archive's digest; not set while the manifest is inside the archive */
+            sha256: string;
+            /** @enum {string} */
+            status: "complete" | "partial";
+            /** @description EasyManager's version */
+            version: string;
+        };
+        CaptureArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CaptureArgs.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            duration_sec?: number;
+            filter?: string;
+            iface: string;
+            /** Format: int64 */
+            max_bytes?: number;
+            /** Format: int64 */
+            max_packets?: number;
+            note?: string;
+            /** Format: int64 */
+            snap_len?: number;
+        };
+        Catalog: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Catalog.json
+             */
+            readonly $schema?: string;
+            limits: components["schemas"]["Limits"];
+            product: string;
+            tools: string[];
+            /** @description The units whose journal can be read. */
+            units: string[];
         };
         CertInfo: {
             /** Format: int64 */
@@ -2939,6 +3397,21 @@ export interface components {
              * @description For weekly runs: the day, 0 is Sunday
              */
             weekday: number;
+        };
+        ClusterBundleStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBundleStarted.json
+             */
+            readonly $schema?: string;
+            /** @description The bundle's id: GET /diag/cluster-bundles/{id} downloads it once the job succeeded */
+            id: string;
+            /**
+             * Format: int64
+             * @description The job to follow (GET /jobs/{id}, or the Jobs page)
+             */
+            job_id: number;
         };
         ClusterHealth: {
             /** @description The nodes hear each other */
@@ -3257,6 +3730,71 @@ export interface components {
              */
             readonly $schema?: string;
             password: string;
+        };
+        DiagActor: {
+            id: string;
+            type: string;
+            via?: string;
+        };
+        DiagJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DiagJob.json
+             */
+            readonly $schema?: string;
+            actor: components["schemas"]["DiagActor"];
+            /** Format: date-time */
+            created: string;
+            /** @description A capture or bundle that is ready: the path to GET it from. */
+            download?: string;
+            error?: string;
+            /** Format: date-time */
+            finished?: string;
+            job_id: string;
+            /** @description diag.ping, diag.traceroute, diag.dig, diag.port, diag.dump, diag.sockets, diag.journal, diag.capture, diag.purge or support.bundle. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description 0 to 100.
+             */
+            progress: number;
+            /** @description A tool's result: tool, command, exit_code, output, truncated. A capture's: file, bytes, sha256, stopped_by. A bundle's: file, bytes, sha256, complete and the manifest. */
+            result?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            started?: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "awaiting_confirm" | "succeeded" | "failed" | "reverted" | "canceled";
+            step?: string;
+        };
+        DigArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DigArgs.json
+             */
+            readonly $schema?: string;
+            name: string;
+            /** Format: int64 */
+            port?: number;
+            server?: string;
+            short?: boolean;
+            tcp?: boolean;
+            /** Format: int64 */
+            timeout_sec?: number;
+            type?: string;
+        };
+        DumpArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/DumpArgs.json
+             */
+            readonly $schema?: string;
+            iface?: string;
+            what: string;
         };
         EpdgBootstrapBody: {
             /**
@@ -4599,6 +5137,44 @@ export interface components {
             started_at?: string;
             status: string;
         };
+        JournalArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/JournalArgs.json
+             */
+            readonly $schema?: string;
+            grep?: string;
+            /** Format: int64 */
+            lines?: number;
+            priority?: string;
+            /** Format: int64 */
+            since_min?: number;
+            unit: string;
+        };
+        Limits: {
+            /** Format: int64 */
+            bundle_mb_max: number;
+            /** Format: int64 */
+            bundles_kept: number;
+            /** Format: int64 */
+            capture_bytes_max: number;
+            /** Format: int64 */
+            capture_packets_max: number;
+            /** Format: int64 */
+            capture_seconds_max: number;
+            /** Format: int64 */
+            captures_kept: number;
+            dig_types: string[];
+            dump_kinds: string[];
+            /** Format: int64 */
+            journal_lines_max: number;
+            one_capture_at_a_time: boolean;
+            /** Format: int64 */
+            ping_count_max: number;
+            /** Format: int64 */
+            traceroute_hops_max: number;
+        };
         ListClusterPinsResponse: {
             /**
              * Format: uri
@@ -5098,6 +5674,20 @@ export interface components {
              */
             web_port?: number;
         };
+        Part: {
+            /** Format: int64 */
+            bytes?: number;
+            /** @description The member of the archive: the node's own support bundle (tar.gz) */
+            file?: string;
+            /** @description core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a, epdg-b or manager */
+            node: string;
+            /** @description Why a part is failed or skipped */
+            reason?: string;
+            sha256?: string;
+            /** @enum {string} */
+            status: "ok" | "failed" | "skipped";
+            title: string;
+        };
         Passkey: {
             /**
              * Format: uri
@@ -5175,6 +5765,24 @@ export interface components {
             description: string;
             name: string;
         };
+        PingArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PingArgs.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            count?: number;
+            /** Format: int64 */
+            family?: number;
+            host: string;
+            iface?: string;
+            /** Format: int64 */
+            size?: number;
+            /** Format: int64 */
+            timeout_sec?: number;
+        };
         Policy: {
             /**
              * Format: uri
@@ -5186,6 +5794,21 @@ export interface components {
             passkey_signin: boolean;
             /** @description Every user must sign in with a passkey or an authenticator app. Users without one set it up at their next sign-in. */
             require_2fa: boolean;
+        };
+        PortArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PortArgs.json
+             */
+            readonly $schema?: string;
+            host: string;
+            payload_hex?: string;
+            /** Format: int64 */
+            port: number;
+            proto?: string;
+            /** Format: int64 */
+            timeout_sec?: number;
         };
         PowerInBody: {
             /**
@@ -5775,6 +6398,19 @@ export interface components {
             /** @description The pairing's progress (the same document as GET /ha/pair/progress) */
             progress: unknown;
         };
+        SocketsArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SocketsArgs.json
+             */
+            readonly $schema?: string;
+            listening?: boolean;
+            /** Format: int64 */
+            port?: number;
+            process?: boolean;
+            proto?: string;
+        };
         SoftwareVersion: {
             /** @description The package is installed */
             installed: boolean;
@@ -6117,6 +6753,23 @@ export interface components {
             readonly $schema?: string;
             code: string;
             ticket: string;
+        };
+        TracerouteArgs: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/TracerouteArgs.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            count?: number;
+            /** Format: int64 */
+            family?: number;
+            host: string;
+            /** Format: int64 */
+            max_hops?: number;
+            method?: string;
+            mode?: string;
         };
         UpdateUserInputBody: {
             /**
@@ -7914,6 +8567,558 @@ export interface operations {
             };
         };
     };
+    getDiag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startDiagCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloadDiagCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteDiagCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startClusterSupportBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Args"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBundleStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listClusterSupportBundles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleManifest"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    downloadClusterSupportBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteClusterSupportBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    runDiagDig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runDiagDump: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DumpArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listDiagJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getDiagJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancelDiagJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    runDiagJournal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JournalArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runDiagPing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PingArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runDiagPort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runDiagSockets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocketsArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runDiagTraceroute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TracerouteArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getEpdgUpgrade: {
         parameters: {
             query?: never;
@@ -9393,6 +10598,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupStatusOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startSupportBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BundleArgs"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
+                };
+            };
+            /** @description The tool is still running: poll GET /diag/jobs/{id}. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloadSupportBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteSupportBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagJob"];
                 };
             };
             /** @description Error */

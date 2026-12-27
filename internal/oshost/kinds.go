@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
 
@@ -61,6 +62,8 @@ type Env struct {
 	NodeFile string
 	// Sleep is time.Sleep (a test replaces it).
 	Sleep func(time.Duration)
+	// Diag is the diagnostics' configuration (the diag.* and support.bundle kinds); nil registers none.
+	Diag *diag.Config
 }
 
 func (e *Env) modelPath(name string) string {
@@ -295,6 +298,11 @@ func Register(r *hostjob.Registry, e *Env) {
 	cf := &hostjob.ConfirmSpec{Window: ConfirmWindow}
 	reg(hostjob.Kind{Name: KindAccess, Validate: hostjob.Typed[AccessArgs, *AccessArgs](), Run: e.runAccess, Revert: e.revertAccess, Commit: e.commitSnapshot, Confirm: cf, Timeout: 2 * time.Minute, Lock: "os.lockout"})
 	reg(hostjob.Kind{Name: KindFirewall, Validate: hostjob.Typed[FirewallArgs, *FirewallArgs](), Run: e.runFirewall, Revert: e.revertFirewall, Commit: e.commitSnapshot, Confirm: cf, Timeout: 2 * time.Minute, Lock: "os.lockout"})
+	if e.Diag != nil {
+		if err := diag.Register(r, e.Diag); err != nil {
+			panic(err)
+		}
+	}
 	reg(hostjob.Kind{Name: KindMgmt, Validate: hostjob.Typed[MgmtArgs, *MgmtArgs](), Run: e.runMgmt, Revert: e.revertMgmt, Commit: e.commitMgmt, Confirm: cf, Timeout: 3 * time.Minute, Lock: "os.lockout"})
 }
 
