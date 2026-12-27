@@ -78,3 +78,6 @@ export function pagePermission(path: string): string {
   }
   return "";
 }
+
+/** Run the diagnostic tools and build the support bundles (of this node, of any node, of the cluster). */
+export const DIAG_RUN = "diag.run";

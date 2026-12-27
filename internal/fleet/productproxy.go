@@ -40,10 +40,11 @@ func ProductAPIPath(method, star string) (string, bool) {
 }
 
 // ProductSensitiveRead says whether a GET needs the write permission: backups, secrets, accounts and tokens hold
-// material a plain cluster.read must not reach through the owner token.
+// material a plain cluster.read must not reach through the owner token (a support bundle holds the configuration, a capture
+// holds subscriber traffic).
 func ProductSensitiveRead(path string) bool {
 	rest := strings.TrimPrefix(path, "/api/v1/")
-	for _, p := range []string{"backup", "backups", "secrets", "service-accounts", "users", "tokens", "audit"} {
+	for _, p := range []string{"backup", "backups", "secrets", "service-accounts", "users", "tokens", "audit", "support", "diag/captures"} {
 		if rest == p || strings.HasPrefix(rest, p+"/") {
 			return true
 		}

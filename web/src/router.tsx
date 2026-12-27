@@ -40,6 +40,7 @@ const ServiceAccountsPage = page(() => import("@/routes/service-accounts"), (m) 
 const ProfilePage = page(() => import("@/routes/profile"), (m) => m.ProfilePage);
 const SystemPage = page(() => import("@/routes/system"), (m) => m.SystemPage);
 const UpgradesPage = page(() => import("@/routes/upgrades"), (m) => m.UpgradesPage);
+const DiagnosticsPage = page(() => import("@/routes/diagnostics"), (m) => m.DiagnosticsPage);
 const BackupsPage = page(() => import("@/routes/backups"), (m) => m.BackupsPage);
 
 // The built-in documentation carries its pages and diagrams; load on demand.
@@ -171,6 +172,7 @@ export function makeRouter(qc: QueryClient) {
       }),
       route("/backups", () => <BackupsPage />),
       route("/upgrades", () => <UpgradesPage />),
+      route("/diagnostics", () => <DiagnosticsPage />),
       route("/c/$product", () => <ConsolePage />),
       route("/c/$product/$", () => <ConsolePage />),
       createRoute({

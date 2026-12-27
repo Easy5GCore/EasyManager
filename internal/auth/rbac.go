@@ -31,6 +31,10 @@ const (
 	// PermBackupFull makes, downloads, inspects, schedules and restores the unified cluster backup. The file holds every
 	// key and subscriber of the cluster, so only admin has it by default.
 	PermBackupFull Permission = "backup.full"
+	// PermDiagRun runs the diagnostic tools of this node (ping, traceroute, dig, port checks, interface and socket dumps,
+	// journal reads, a packet capture) and builds and downloads the support bundles, its own and the cluster's. A capture
+	// holds subscriber traffic and a bundle holds the configuration, so it is admin and operator only.
+	PermDiagRun Permission = "diag.run"
 )
 
 // AllPermissions lists every permission with a description.
@@ -48,6 +52,7 @@ var AllPermissions = []struct {
 	{PermClusterWrite, "Adopt a cluster (pin the packet core's certificate, store its API token) and forget it"},
 	{PermClusterControl, "Control the cluster: make a node of any pair active (switchover) through the packet core"},
 	{PermProductsWrite, "Change product settings through the API forwarder (/products/{core|ims|dns}/api/v1/...): EasyManager calls the product with its owner token and audits every write; also lets a token read the products' backups, secrets and accounts that way"},
+	{PermDiagRun, "Run the diagnostic tools (ping, traceroute, dig, port check, packet capture, journal reads) and build and download the support bundle, of this node and of every node of the cluster (a capture holds subscriber traffic)"},
 	{PermBackupFull, "Make, download, inspect, schedule and restore the unified cluster backup (it holds every secret of the cluster: SIM keys, SUCI keys, certificates, owner tokens)"},
 }
 
@@ -70,7 +75,7 @@ var BuiltinRoles = []BuiltinRole{
 		Description: "Day-to-day operation: the cluster, its adoption, jobs and the audit log",
 		Permissions: []Permission{
 			PermSystemRead, PermAuditRead, PermJobsRead,
-			PermClusterRead, PermClusterWrite, PermClusterControl,
+			PermClusterRead, PermClusterWrite, PermClusterControl, PermDiagRun,
 		},
 	},
 	{

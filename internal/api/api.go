@@ -24,10 +24,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
+
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
 	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
+	"github.com/Easy5GCore/EasyManager/internal/clusterdiag"
 	"github.com/Easy5GCore/EasyManager/internal/console"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
@@ -90,6 +93,10 @@ type Deps struct {
 	OS *oshost.Service
 	// SelfUpgrade is this node's own release-push upgrade (nil: /system/upgrade answers 503).
 	SelfUpgrade *selfupgrade.Service
+	// Diag is this node's diagnostics (nil: the /diag and /support operations answer 503).
+	Diag *diag.Manager
+	// ClusterDiag builds the cluster support bundle (nil: that operation answers 503).
+	ClusterDiag *clusterdiag.Service
 	// Backups is the unified cluster backup (nil: the /backups operations answer 503).
 	Backups *clusterbackup.Service
 	// Network is the exchange directory with the root network helper (nil: the
@@ -313,6 +320,8 @@ func (s *Server) handler() http.Handler {
 		s.registerTLS()
 		s.registerNetwork()
 		s.registerOS()
+		s.registerDiag()
+		s.registerClusterDiag()
 		s.registerHA()
 		s.registerJobs()
 		s.registerHistory()

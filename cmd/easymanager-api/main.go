@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyManager/internal/api"
@@ -29,7 +30,9 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
 	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
+	"github.com/Easy5GCore/EasyManager/internal/clusterdiag"
 	"github.com/Easy5GCore/EasyManager/internal/db"
+	"github.com/Easy5GCore/EasyManager/internal/diagenv"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/logging"
@@ -215,13 +218,22 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	selfEnv := &selfupgrade.Env{StateDir: filepath.Join(cfg.StateDir, "upgrade"), Releases: relStore.Root, Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) }}
 	selfSvc := selfupgrade.NewService(selfEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), version.Version)
 	osSvc := oshost.NewService(osEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), selfEnv.Registry())
+	// Diagnostics: the root helper (easymanager-upgrade.path) runs the tools; the API reads the job files.
+	diagMgr := &diag.Manager{Cfg: diagenv.New(cfg.StateDir, -1), Registry: selfEnv.Registry()}
 	deps := api.Deps{
-		Releases: relStore, SelfUpgrade: selfSvc, OS: osSvc,
+		Releases: relStore, SelfUpgrade: selfSvc, OS: osSvc, Diag: diagMgr,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
 	}
+	clusterDiag, err := clusterdiag.New(clusterdiag.Deps{Dir: filepath.Join(cfg.StateDir, "diag", "cluster"), Jobs: runner, Version: version.Version,
+		Notify: func() { hub.Publish(ws.Event{Topic: "diag", Type: "changed"}) }})
+	if err != nil {
+		return fmt.Errorf("cluster support bundles: %w", err)
+	}
+	deps.ClusterDiag = clusterDiag
 	apiSrv := api.NewServer(deps)
+	clusterDiag.SetNodes(apiSrv.ClusterDiagNodes)
 	backupSvc.SetAudit(apiSrv.BackupAudit())
 	handler := apiSrv.Handler()
 

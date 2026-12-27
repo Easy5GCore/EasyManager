@@ -26,6 +26,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hanode"
 
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
+	"github.com/Easy5GCore/EasyManager/internal/diagenv"
 	"github.com/Easy5GCore/EasyManager/internal/oshost"
 	"github.com/Easy5GCore/EasyManager/internal/selfupgrade"
 )
@@ -33,7 +34,7 @@ import (
 // HostjobDir is where the API queues requests (writable by the easymanager user, read by root).
 const HostjobDir = "/var/lib/easymanager/hostjobs"
 
-func hostjobEnv(cfg appconfig.Config) *selfupgrade.Env {
+func hostjobEnv(cfg appconfig.Config, gid int) *selfupgrade.Env {
 	exe := func(ctx context.Context, dir string, stdin io.Reader, name string, args ...string) ([]byte, error) {
 		c := exec.CommandContext(ctx, name, args...)
 		c.Dir = dir
@@ -41,6 +42,8 @@ func hostjobEnv(cfg appconfig.Config) *selfupgrade.Env {
 		return c.CombinedOutput()
 	}
 	osEnv := oshost.ProductionEnv(cfg.StateDir, hostjobConfigPath(), cfg.HTTP.Listen, hanode.Path)
+	// the captures and bundles of the diagnostics are read by the API's group
+	osEnv.Diag = diagenv.New(cfg.StateDir, gid)
 	return &selfupgrade.Env{StateDir: cfg.StateDir + "/upgrade", Releases: cfg.StateDir + "/releases", Database: cfg.Database.Name, Exec: exe,
 		Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) },
 		Health: func(ctx context.Context) error {
@@ -98,7 +101,17 @@ func hostjobCmd(cfgPath string, args []string) error {
 			uids = append(uids, n)
 		}
 	}
-	ex := selfupgrade.NewExecutor(hostjobEnv(cfg), hostjob.OSFS{}, hostjob.ExecSystemd{}, HostjobDir, "/usr/bin/easymanagerctl", uids)
+	gid := -1
+	if g, err := user.LookupGroup("easymanager"); err == nil {
+		if n, err := strconv.Atoi(g.Gid); err == nil {
+			gid = n
+		}
+	}
+	henv := hostjobEnv(cfg, gid)
+	if err := diagenv.New(cfg.StateDir, gid).PrepareDirs(); err != nil {
+		fmt.Fprintln(os.Stderr, "diagnostics output directories:", err)
+	}
+	ex := selfupgrade.NewExecutor(henv, hostjob.OSFS{}, hostjob.ExecSystemd{}, HostjobDir, "/usr/bin/easymanagerctl", uids)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if code := hostjob.RunCLI(ctx, ex, args, os.Stdout); code != 0 {

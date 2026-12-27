@@ -30,6 +30,7 @@ func (s *Server) standbyOS(r chi.Router, fallback http.HandlerFunc) {
 		sub.d.Audit = nil // no database writes on a standby: standbyLeaveAudit spools
 		sub.api = humachi.New(ar, cfg)
 		sub.registerOS()
+		sub.registerDiag()
 	})
 	inner.NotFound(fallback)
 	h := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -39,7 +40,7 @@ func (s *Server) standbyOS(r chi.Router, fallback http.HandlerFunc) {
 		}
 		inner.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), principalKey, p)))
 	})
-	for _, pat := range []string{"/api/v1/system/*", "/api/v1/services", "/api/v1/services/*", "/api/v1/logs", "/api/v1/logs/*"} {
+	for _, pat := range []string{"/api/v1/system/*", "/api/v1/services", "/api/v1/services/*", "/api/v1/logs", "/api/v1/logs/*", "/api/v1/diag", "/api/v1/diag/*", "/api/v1/support/*"} {
 		r.Handle(pat, h)
 	}
 }

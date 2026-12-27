@@ -65,6 +65,16 @@ var standbyScope = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPut, regexp.MustCompile(`^/api/v1/logs/destinations$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/(start|stop|restart|enable|disable)$`)},
+	// Batch 7a: the diagnostics and the support bundle of the node (the job files are the state, so a standby serves them).
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/diag$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/diag/(ping|traceroute|dig|port|dump|sockets|journal|capture)$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/diag/jobs(/[0-9A-Za-z]{26})?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/diag/jobs/[0-9A-Za-z]{26}/cancel$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/diag/captures/[0-9A-Za-z]{26}$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/diag/captures/[0-9A-Za-z]{26}$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/support/bundle$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/support/bundle/[0-9A-Za-z]{26}$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v1/support/bundle/[0-9A-Za-z]{26}$`)},
 }
 
 // StandbyPathAllowed reports whether a standby node serves method on path

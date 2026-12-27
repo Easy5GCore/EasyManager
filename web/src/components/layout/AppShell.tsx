@@ -22,6 +22,7 @@ import {
   Bot,
   Waypoints,
   DatabaseBackup,
+  Stethoscope,
 } from "lucide-react";
 import { CLUSTER_READ, CLUSTER_WRITE } from "@/lib/permissions";
 import { api, unwrap } from "@/lib/api";
@@ -125,7 +126,7 @@ const navSections: { key: string; title?: string; items: string[]; custom?: "sub
   {
     key: "cluster",
     title: "Cluster",
-    items: ["/", "/cluster", "/alerts", "/jobs"],
+    items: ["/", "/cluster", "/alerts", "/jobs", "/diagnostics"],
   },
   // The single console (design section 10): one entry per subsystem; its
   // whole menu is beside the page.
@@ -324,6 +325,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Jobs",
       icon: <ListChecks className="size-4" />,
       perm: "jobs.read",
+    },
+    {
+      to: "/diagnostics",
+      label: "Diagnostics",
+      icon: <Stethoscope className="size-4" />,
+      perm: "diag.run",
     },
     {
       to: "/adopt",
