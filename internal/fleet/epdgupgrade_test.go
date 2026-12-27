@@ -36,6 +36,7 @@ type fakeNode struct {
 	eligible      bool
 	eligibleAfter int // ha reads of the standby before it can take over
 	haReads       int
+	eligibleFn    func(reads int) bool // when set, decides eligibility by the ha read count
 	jobPolls      int
 	jobFail       bool
 	jobLost       bool // the job list is gone after the upgrade (the API restarted)
@@ -92,6 +93,9 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 		if nd.role == "standby" {
 			nd.haReads++
 			nd.eligible = nd.haReads > nd.eligibleAfter
+			if nd.eligibleFn != nil {
+				nd.eligible = nd.eligibleFn(nd.haReads)
+			}
 		}
 		if f.single {
 			// a single node runs no HA pair
@@ -523,5 +527,38 @@ func TestBundleSingleNodeHasNoControllerRestart(t *testing.T) {
 	}
 	if idx(f.calls, "restart-controller") >= 0 || idx(f.calls, "push a") < 0 {
 		t.Fatalf("\n%s", f.order())
+	}
+}
+
+// The standby must stay eligible for the settle window: an eligible reading
+// that is followed by a not-eligible one (the files arrived after it) does
+// not count, and the window starts again.
+func TestWaitSyncSettleRestartsOnNotEligible(t *testing.T) {
+	f := newPair()
+	// Reads 1-4 eligible (12 s at a 3 s poll), read 5 not (the image is missing now), then eligible for good.
+	f.n["b"].eligibleFn = func(r int) bool { return r != 5 }
+	f.run(t)
+	reads := f.n["b"].haReads
+	// The settle window (40 s, 3 s poll) needs 14 reads after read 5: without the restart it would be ~15 in all.
+	if reads < 5+14 {
+		t.Fatalf("the settle window did not restart after the not-eligible reading: %d reads", reads)
+	}
+	if f.n["b"].role != "active" {
+		t.Fatal("the upgrade still completes")
+	}
+}
+
+func TestWaitSyncSettleTimesOutWhileFlapping(t *testing.T) {
+	f := newPair()
+	f.n["b"].eligibleFn = func(r int) bool { return r%10 != 0 } // never eligible for 40 s in a row
+	_, err := f.run(t)
+	if err == nil || !strings.Contains(err.Error(), "gave up") || idx(f.calls, "switchover") >= 0 {
+		t.Fatalf("err %v\n%s", err, f.order())
+	}
+}
+
+func TestWaitSyncSettleDefault(t *testing.T) {
+	if u := NewEpdgUpgrade(newPair(), "main", newCommit); u.SyncSettle != 40*time.Second || u.SyncSettle <= 30*time.Second+5*time.Second {
+		t.Fatalf("settle %s", u.SyncSettle)
 	}
 }

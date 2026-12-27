@@ -58,6 +58,9 @@ func (realClock) Sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// DefaultSyncSettle is 40 s: one file sync pass (30 s) plus one health read (5 s), and a margin.
+const DefaultSyncSettle = 40 * time.Second
+
 // EpdgUpgrade is one pair upgrade. API is the nodes' management API (the Service; a fake in tests).
 type EpdgUpgrade struct {
 	API   EpdgCaller
@@ -65,10 +68,14 @@ type EpdgUpgrade struct {
 	// Ref and Commit: the ref the nodes fetch and the full commit it must resolve to.
 	Ref, Commit string
 
-	Poll             time.Duration // how often a wait looks again
-	JobTimeout       time.Duration // a node's upgrade job
-	RestartSettle    time.Duration // the node API restarts itself a few seconds after its upgrade job
-	SyncTimeout      time.Duration // the standby receives files and image
+	Poll          time.Duration // how often a wait looks again
+	JobTimeout    time.Duration // a node's upgrade job
+	RestartSettle time.Duration // the node API restarts itself a few seconds after its upgrade job
+	SyncTimeout   time.Duration // the standby receives files and image (the bound of the whole wait)
+	// SyncSettle: the standby must be eligible without a break for this long before the switchover. Its eligibility
+	// can come from a health reading taken before the file sync wrote the new files, and a pass of the file sync
+	// runs every 30 s (filesync.DefaultInterval) plus one 5 s health read: so the window is longer than both.
+	SyncSettle       time.Duration
 	SwitchTimeout    time.Duration // the standby becomes active
 	ReconnectTimeout time.Duration // the clients come back to the new active node
 	CheckTimeout     time.Duration // a health check settles
@@ -92,7 +99,7 @@ type EpdgUpgrade struct {
 // NewEpdgUpgrade has the production timings.
 func NewEpdgUpgrade(api EpdgCaller, ref, commit string) *EpdgUpgrade {
 	return &EpdgUpgrade{API: api, Clock: realClock{}, Ref: ref, Commit: commit, Single: len(api.EpdgOwnedNodes()) == 1,
-		Poll: 3 * time.Second, JobTimeout: 30 * time.Minute, RestartSettle: 10 * time.Second, SyncTimeout: 15 * time.Minute,
+		Poll: 3 * time.Second, JobTimeout: 30 * time.Minute, RestartSettle: 10 * time.Second, SyncTimeout: 15 * time.Minute, SyncSettle: DefaultSyncSettle,
 		SwitchTimeout: 3 * time.Minute, ReconnectTimeout: 5 * time.Minute, CheckTimeout: 2 * time.Minute}
 }
 
@@ -479,24 +486,35 @@ func (u *EpdgUpgrade) verifyNode(ctx context.Context, detail func(string), node 
 }
 
 func (u *EpdgUpgrade) waitSync(ctx context.Context, detail func(string)) error {
+	var since time.Time // when the standby became eligible, without a break since
 	err := u.until(ctx, u.SyncTimeout, func() error {
 		h, err := u.ha(ctx, u.second)
 		if err != nil {
+			since = time.Time{}
 			return fmt.Errorf("node %s: %w", up(u.second), err)
 		}
 		if !h.Status.Eligible {
+			since = time.Time{}
 			why := h.Status.NotEligible
 			if why == "" {
 				why = "not eligible to take over"
 			}
 			return fmt.Errorf("node %s cannot take over yet: %s", up(u.second), why)
 		}
+		now := u.Clock.Now()
+		if since.IsZero() {
+			since = now
+		}
+		if now.Sub(since) < u.SyncSettle {
+			return fmt.Errorf("node %s is eligible; waiting until it stays eligible for %s (%s so far), as its eligibility may come from a reading taken before the files arrived",
+				up(u.second), u.SyncSettle, now.Sub(since).Round(time.Second))
+		}
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("%w (the old active node keeps serving)", err)
 	}
-	detail(fmt.Sprintf("Node %s has the files and the image and can take over", up(u.second)))
+	detail(fmt.Sprintf("Node %s has the files and the image and has stayed eligible for %s, so it can take over", up(u.second), u.SyncSettle))
 	return nil
 }
 
