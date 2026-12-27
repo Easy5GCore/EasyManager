@@ -248,9 +248,7 @@ func samePinKey(pin, spki string) bool {
 // (a different one is reported on the Cluster page instead).
 func (s *Service) refreshPeers(ctx context.Context, st *ownState) error {
 	var r peerNodes
-	s.mu.Lock()
-	cl, err := st.client(s.o.Timeout)
-	s.mu.Unlock()
+	cl, err := s.ownerClient(ctx, st, s.o.Timeout)
 	if err != nil {
 		return &InputError{err.Error()}
 	}

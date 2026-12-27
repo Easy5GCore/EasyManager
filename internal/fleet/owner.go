@@ -612,6 +612,49 @@ func (o *ownState) client(timeout time.Duration) (*Core, error) {
 	return NewCore(o.nodeURL, o.nodePin, o.token, timeout)
 }
 
+// ownerClient is a pinned client with the owner token of the product's ACTIVE
+// node. The claimed node is fixed at claim time, but a standby serves only its
+// standby scope (not PUT /owner), so after a switchover an owner call must go
+// to the node that is active now; both nodes of a pair share the owner token.
+// A single node, an ePDG node (claimed per node) and a pair whose active node
+// is not known (yet) use the claimed node.
+func (s *Service) ownerClient(ctx context.Context, st *ownState, timeout time.Duration) (*Core, error) {
+	if !IsEpdgKey(st.product) && s.o.DB != nil {
+		if base, pin, ok := s.activeNodeOf(ctx, st); ok {
+			s.mu.Lock()
+			tok := st.token
+			s.mu.Unlock()
+			return NewCore(base, pin, tok, timeout)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return st.client(timeout)
+}
+
+// activeNodeOf is the address and pin of the product's active node when it
+// is known and is not the claimed node.
+func (s *Service) activeNodeOf(ctx context.Context, st *ownState) (base, pin string, ok bool) {
+	_, pairs, err := loadModel(ctx, s.o.DB)
+	if err != nil {
+		return "", "", false
+	}
+	pair := findPair(pairs, st.product)
+	if pair == nil || !pair.Paired || pair.Active == "" || claimedLetter(pair, st) == pair.Active {
+		return "", "", false
+	}
+	t := &ConsoleTarget{Product: st.product, Node: pair.Active}
+	s.fillTarget(t, pair, st)
+	if !t.Known && st.product == cluster.KindDNS {
+		_ = s.learnDNSNodes(ctx)
+		s.fillTarget(t, pair, st)
+	}
+	if !t.Known || t.Base == "" || t.Pin == "" {
+		return "", "", false
+	}
+	return t.Base, t.Pin, true
+}
+
 // ownerCall maps an answer of a product's owner endpoint.
 func ownerCallError(name string, err error) error {
 	var ce *CoreError
@@ -658,9 +701,7 @@ func (s *Service) putRecord(ctx context.Context, st *ownState, id Identity) erro
 }
 
 func (s *Service) sendRecord(ctx context.Context, st *ownState, rec OwnerRecord) error {
-	s.mu.Lock()
-	cl, err := st.client(s.o.Timeout)
-	s.mu.Unlock()
+	cl, err := s.ownerClient(ctx, st, s.o.Timeout)
 	if err != nil {
 		return err
 	}
@@ -809,9 +850,7 @@ func (s *Service) Rotate(ctx context.Context, product string) (*Ownership, error
 	if st == nil {
 		return nil, ErrNotOwned
 	}
-	s.mu.Lock()
-	cl, err := st.client(s.o.Timeout)
-	s.mu.Unlock()
+	cl, err := s.ownerClient(ctx, st, s.o.Timeout)
 	if err != nil {
 		return nil, &InputError{err.Error()}
 	}
@@ -870,9 +909,7 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 	}
 	name := productName(product)
 	res := &ReleaseResult{Product: product}
-	s.mu.Lock()
-	cl, err := st.client(s.o.Timeout)
-	s.mu.Unlock()
+	cl, err := s.ownerClient(ctx, st, s.o.Timeout)
 	if err == nil {
 		cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
 		err = cl.do(cctx, http.MethodPost, PathOwnerRelease, nil, nil, 1<<20, "the owner token")
