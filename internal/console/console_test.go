@@ -38,6 +38,12 @@ type product struct {
 	sessions map[string]bool
 	ssoCalls []map[string]string
 	redeemed int
+	// csrfCheck makes /page check X-CSRF-Token of an unsafe request against the session's own token, which
+	// /api/v1/auth/me serves (csrf_token) and a new session changes; pageHits counts the requests /page got.
+	csrfCheck  bool
+	csrf       map[string]string
+	pageHits   int
+	forbidHits int
 }
 
 func selfSigned(t *testing.T, cn string) tls.Certificate {
@@ -57,7 +63,7 @@ func selfSigned(t *testing.T, cn string) tls.Certificate {
 
 func newProduct(t *testing.T, name string) *product {
 	t.Helper()
-	p := &product{name: name, sessions: map[string]bool{}}
+	p := &product{name: name, sessions: map[string]bool{}, csrf: map[string]string{}}
 	mux := http.NewServeMux()
 	has := func(r *http.Request) bool {
 		c, err := r.Cookie(name + "_session")
@@ -81,6 +87,7 @@ func newProduct(t *testing.T, name string) *product {
 		id := NewKey()
 		p.mu.Lock()
 		p.sessions[id] = true
+		p.csrf[id] = "tok-" + id
 		p.redeemed++
 		p.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: name + "_session", Value: id, Path: "/", HttpOnly: true, Secure: true})
@@ -93,9 +100,43 @@ func newProduct(t *testing.T, name string) *product {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"product": name, "sections": []any{}})
 	})
+	mux.HandleFunc("GET /api/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		if !has(r) {
+			w.WriteHeader(401)
+			return
+		}
+		c, _ := r.Cookie(name + "_session")
+		p.mu.Lock()
+		tok := p.csrf[c.Value]
+		p.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]string{"username": "ana", "csrf_token": tok})
+	})
+	mux.HandleFunc("/forbid", func(w http.ResponseWriter, r *http.Request) {
+		if !has(r) {
+			w.WriteHeader(401)
+			return
+		}
+		p.mu.Lock()
+		p.forbidHits++
+		p.mu.Unlock()
+		w.WriteHeader(403)
+		_, _ = io.WriteString(w, `{"detail":"you may not write this"}`)
+	})
 	mux.HandleFunc("/page", func(w http.ResponseWriter, r *http.Request) {
 		if !has(r) {
 			w.WriteHeader(401)
+			return
+		}
+		p.mu.Lock()
+		p.pageHits++
+		check := p.csrfCheck
+		c, _ := r.Cookie(name + "_session")
+		want := p.csrf[c.Value]
+		p.mu.Unlock()
+		if check && r.Method != http.MethodGet && r.Header.Get("X-CSRF-Token") != want {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(403)
+			_, _ = io.WriteString(w, `{"status":403,"detail":"missing or invalid CSRF token"}`)
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -506,5 +547,77 @@ func TestProductCSRFTokenGoesOnAndEasyManagersDoesNot(t *testing.T) {
 	}
 	if m := echo(t, body); m["csrf"] != "" {
 		t.Errorf("EasyManager's token reached the product: %+v", m)
+	}
+}
+
+// The product checks the CSRF token per session. A page's save that arrives after the proxy signed in again carries
+// the old session's token: the proxy puts the new session's token on the retry; a token that went stale without a
+// new sign-in (403 with the products' CSRF problem) is read again and sent once more; any other 403 is not retried;
+// and EasyManager's own token never reaches the product.
+func TestSaveAfterReSignInCarriesTheNewSessionsCSRFToken(t *testing.T) {
+	r := newRig(t)
+	r.a.csrfCheck = true
+	// The page reads its token through the proxy, as the products' pages do.
+	resp, body := r.do(t, "GET", "/p/core-a/api/v1/auth/me", "", nil)
+	var me struct {
+		CSRF string `json:"csrf_token"`
+	}
+	_ = json.Unmarshal([]byte(body), &me)
+	if resp.StatusCode != 200 || me.CSRF == "" {
+		t.Fatalf("auth/me: %d %s", resp.StatusCode, body)
+	}
+	oldTok := me.CSRF
+
+	// Written with the right token: no extra work.
+	resp, body = r.do(t, "PUT", "/p/core-a/page", `{"a":1}`, map[string]string{"Origin": r.srv.URL, "X-CSRF-Token": oldTok})
+	if resp.StatusCode != 200 || echo(t, body)["csrf"] != oldTok {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+
+	// The product session ends; the save carries the old token and EasyManager's own is in the way too.
+	r.a.expire()
+	resp, body = r.do(t, "PUT", "/p/core-a/page", `{"a":2}`, map[string]string{"Origin": r.srv.URL, "X-CSRF-Token": oldTok})
+	m := echo(t, body)
+	if resp.StatusCode != 200 || m["body"] != `{"a":2}` || m["csrf"] == "" || m["csrf"] == oldTok {
+		t.Fatalf("after the new sign-in: %d %s", resp.StatusCode, body)
+	}
+	if r.a.redeemed != 2 {
+		t.Errorf("redeemed %d", r.a.redeemed)
+	}
+	newTok := m["csrf"]
+
+	// The page's next save still has the old token: 403 from the product, one retry with the session's own.
+	hits := r.a.pageHits
+	resp, body = r.do(t, "PUT", "/p/core-a/page", `{"a":3}`, map[string]string{"Origin": r.srv.URL, "X-CSRF-Token": oldTok})
+	if m := echo(t, body); resp.StatusCode != 200 || m["csrf"] != newTok || m["body"] != `{"a":3}` {
+		t.Fatalf("stale token: %d %s", resp.StatusCode, body)
+	}
+	if r.a.pageHits != hits+2 {
+		t.Errorf("the page saw %d requests, want 2 (refused, then retried)", r.a.pageHits-hits)
+	}
+	// A save with no product token at all (EasyManager's own is dropped) is fixed the same way, never with EasyManager's.
+	resp, body = r.do(t, "PUT", "/p/core-a/page", `{"a":4}`, map[string]string{"Origin": r.srv.URL, "X-CSRF-Token": "csrf-ok"})
+	if m := echo(t, body); resp.StatusCode != 200 || m["csrf"] != newTok {
+		t.Fatalf("no product token: %d %s", resp.StatusCode, body)
+	}
+	// A safe request is never retried and gets no token.
+	r.a.mu.Lock()
+	r.a.csrfCheck = false
+	r.a.mu.Unlock()
+	if _, body = r.do(t, "GET", "/p/core-a/page", "", nil); echo(t, body)["csrf"] != "" {
+		t.Errorf("a GET got a token: %s", body)
+	}
+}
+
+// A 403 that is not the CSRF check is returned as it is, with its body, and not sent again.
+func TestOtherForbiddenAnswersAreNotRetried(t *testing.T) {
+	r := newRig(t)
+	r.do(t, "GET", "/p/core-a/page", "", nil) // signs in
+	resp, body := r.do(t, "PUT", "/p/core-a/forbid", `{"a":1}`, map[string]string{"Origin": r.srv.URL, "X-CSRF-Token": "x"})
+	if resp.StatusCode != 403 || !strings.Contains(body, "you may not write this") {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	if r.a.forbidHits != 1 {
+		t.Errorf("the product saw %d requests, want 1", r.a.forbidHits)
 	}
 }

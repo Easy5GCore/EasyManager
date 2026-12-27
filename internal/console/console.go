@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -433,17 +434,82 @@ type signedTransport struct {
 func (s *signedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	st := req.Context().Value(ctxKey{}).(*reqState)
 	resp, err := s.once(req, st)
-	if err != nil || resp.StatusCode != http.StatusUnauthorized || isUpgrade(req) {
+	if err != nil || isUpgrade(req) || !resendable(req) {
 		return resp, err
 	}
-	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
-		return resp, nil // the body cannot be sent again
+	if resp.StatusCode == http.StatusUnauthorized {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		if err := st.p.signIn(req.Context(), st.e, st.t, st.user, st.started, false); err != nil {
+			return nil, err
+		}
+		retry, err := s.again(req, st, false)
+		if err != nil {
+			return nil, err
+		}
+		resp, err = s.once(retry, st)
+		if err != nil || resp.StatusCode != http.StatusForbidden {
+			return resp, err
+		}
+		// The new session may have refused a token it did not issue: see below, with its own token.
+		return s.csrfRetry(req, st, resp)
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return s.csrfRetry(req, st, resp)
+	}
+	return resp, nil
+}
+
+// resendable says the request can be sent again: it has no body, or a body that can be read again.
+func resendable(req *http.Request) bool {
+	return req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
+}
+
+func unsafeMethod(m string) bool {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return false
+	}
+	return true
+}
+
+// csrfProblem is what the products answer to a write with no token, or with a token of another session.
+const csrfProblem = "missing or invalid CSRF token"
+
+// csrfRetry handles a 403 of an unsafe request. When it is the products' CSRF check (the page's token belongs to
+// a session this proxy no longer holds), it reads the token of the current session and sends the request once more
+// with it. Any other 403, and a body that is not readable, is returned as it came.
+func (s *signedTransport) csrfRetry(req *http.Request, st *reqState, resp *http.Response) (*http.Response, error) {
+	if !unsafeMethod(req.Method) {
+		return resp, nil
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	// Whatever the answer is, the caller gets the whole body back unless it is retried.
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(b), resp.Body), resp.Body}
+	if !strings.Contains(string(b), csrfProblem) {
+		return resp, nil
+	}
+	tok := s.freshCSRF(req, st)
+	if tok == "" {
+		return resp, nil
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	resp.Body.Close()
-	if err := st.p.signIn(req.Context(), st.e, st.t, st.user, st.started, false); err != nil {
+	retry, err := s.again(req, st, true)
+	if err != nil {
 		return nil, err
 	}
+	retry.Header.Set("X-CSRF-Token", tok)
+	return s.once(retry, st)
+}
+
+// again is req for another try: the same request with a fresh body. After a new sign-in an unsafe request also
+// gets the new session's CSRF token (the page's token was the old session's); EasyManager's own token never gets
+// here (ServeHTTP took it out). skipToken says the caller sets the header itself.
+func (s *signedTransport) again(req *http.Request, st *reqState, skipToken bool) (*http.Request, error) {
 	retry := req.Clone(req.Context())
 	if req.GetBody != nil {
 		b, err := req.GetBody()
@@ -452,7 +518,41 @@ func (s *signedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		retry.Body = b
 	}
-	return s.once(retry, st)
+	if !skipToken && unsafeMethod(req.Method) {
+		if tok := s.freshCSRF(req, st); tok != "" {
+			retry.Header.Set("X-CSRF-Token", tok)
+		}
+	}
+	return retry, nil
+}
+
+// freshCSRF reads the CSRF token of the session this proxy holds now (GET /api/v1/auth/me, which the products
+// answer with csrf_token). "" when it cannot be read.
+func (s *signedTransport) freshCSRF(req *http.Request, st *reqState) string {
+	me := req.Clone(req.Context())
+	me.Method, me.Body, me.GetBody, me.ContentLength = http.MethodGet, nil, nil, 0
+	u := *req.URL
+	u.Path, u.RawPath, u.RawQuery = "/api/v1/auth/me", "", ""
+	me.URL = &u
+	me.Header.Del("Content-Type")
+	me.Header.Del("Content-Length")
+	me.Header.Del("X-CSRF-Token")
+	me.Header.Set("Accept", "application/json")
+	resp, err := s.once(me, st)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var body struct {
+		CSRFToken string `json:"csrf_token"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body) != nil {
+		return ""
+	}
+	return body.CSRFToken
 }
 
 func (s *signedTransport) once(req *http.Request, st *reqState) (*http.Response, error) {
