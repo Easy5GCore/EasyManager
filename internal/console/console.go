@@ -271,6 +271,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			t = t2
 		}
 	}
+	// The product's page sends the product's own CSRF token (from its /auth/me, read through this proxy): it goes on,
+	// so a save passes the product's check against the session this proxy holds. EasyManager's own token never
+	// leaves EasyManager.
+	if tok := r.Header.Get("X-CSRF-Token"); tok != "" && p.o.CSRFOK != nil && p.o.CSRFOK(sess, tok) {
+		r.Header.Del("X-CSRF-Token")
+	}
 	p.forward(w, r, seg, rest, t, e, user, started)
 }
 
@@ -373,9 +379,11 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, seg, rest string
 			// EasyManager's host stays: the node sees the address the browser used.
 			out.Host = pr.In.Host
 			// Nothing of the browser's credentials goes to the product.
-			for _, h := range []string{"Cookie", "Authorization", "X-Csrf-Token", forwardedPrefix, embedHeader} {
+			for _, h := range []string{"Cookie", "Authorization", forwardedPrefix, embedHeader} {
 				out.Header.Del(h)
 			}
+			// X-CSRF-Token goes on: it is the product's own token for the session this proxy holds (ServeHTTP
+			// took EasyManager's out).
 			pr.SetXForwarded()
 			out.Header.Set(forwardedPrefix, prefix)
 			out.Header.Set(embedHeader, "1")

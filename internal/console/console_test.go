@@ -103,7 +103,7 @@ func newProduct(t *testing.T, name string) *product {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
 		_ = json.NewEncoder(w).Encode(map[string]string{"method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery, "prefix": r.Header.Get("X-Forwarded-Prefix"),
-			"embed": r.Header.Get("X-Easy-Embed"), "cookie": r.Header.Get("Cookie"), "auth": r.Header.Get("Authorization"), "body": string(body), "node": name})
+			"embed": r.Header.Get("X-Easy-Embed"), "cookie": r.Header.Get("Cookie"), "auth": r.Header.Get("Authorization"), "csrf": r.Header.Get("X-CSRF-Token"), "body": string(body), "node": name})
 	})
 	mux.HandleFunc("/redir", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("to") {
@@ -487,5 +487,24 @@ func TestStandbyIsNotSignedInTo(t *testing.T) {
 	// The active node still works.
 	if resp, _ := r.do(t, "GET", "/p/core-b/page", "", nil); resp.StatusCode != 200 {
 		t.Errorf("active node: %d", resp.StatusCode)
+	}
+}
+
+// A product page's save carries the product's own CSRF token through the proxy; EasyManager's never reaches a product.
+func TestProductCSRFTokenGoesOnAndEasyManagersDoesNot(t *testing.T) {
+	r := newRig(t)
+	resp, body := r.do(t, "PUT", "/p/core/page", `{"a":1}`, map[string]string{"Origin": r.srv.URL, "X-CSRF-Token": "product-token"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	if m := echo(t, body); m["csrf"] != "product-token" {
+		t.Errorf("the product's token did not reach the product: %+v", m)
+	}
+	resp, body = r.do(t, "PUT", "/p/core/page", `{"a":1}`, map[string]string{"X-CSRF-Token": "csrf-ok"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	if m := echo(t, body); m["csrf"] != "" {
+		t.Errorf("EasyManager's token reached the product: %+v", m)
 	}
 }
