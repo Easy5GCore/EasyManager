@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Easy5GCore/EasyManager/internal/cluster"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
@@ -196,9 +197,9 @@ func (s *Service) consoleOwner(product string) string {
 // ConsoleForget drops what was learned about a node (its certificate
 // changed): the next sign-in learns it again.
 func (s *Service) ConsoleForget(t *ConsoleTarget) {
-	s.mu.Lock()
-	delete(s.learned, t.Product+"-"+t.Node)
-	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.unlearn(ctx, t.Product, t.Node)
 }
 
 // ssoRelay is the answer of an owner SSO: the ticket URL and, for EasyDNS
@@ -247,11 +248,28 @@ func samePinKey(pin, spki string) bool {
 // manual confirmation; a pin the user already confirmed is never replaced
 // (a different one is reported on the Cluster page instead).
 func (s *Service) refreshPeers(ctx context.Context, st *ownState) error {
-	var r peerNodes
 	cl, err := s.ownerClient(ctx, st, s.o.Timeout)
 	if err != nil {
 		return &InputError{err.Error()}
 	}
+	err = s.refreshPeersWith(ctx, st, cl)
+	if err == nil || cl.Base == st.nodeURL {
+		return err
+	}
+	// The active node did not answer: the claimed node serves the list too,
+	// also as a standby.
+	s.mu.Lock()
+	direct, derr := st.client(s.o.Timeout)
+	s.mu.Unlock()
+	if derr != nil {
+		return err
+	}
+	return s.refreshPeersWith(ctx, st, direct)
+}
+
+// refreshPeersWith is refreshPeers over the client given.
+func (s *Service) refreshPeersWith(ctx context.Context, st *ownState, cl *Core) error {
+	var r peerNodes
 	cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
 	defer cancel()
 	if err := cl.do(cctx, http.MethodGet, PathOwnerNodes, nil, &r, 1<<20, "the owner token"); err != nil {
@@ -279,9 +297,7 @@ func (s *Service) refreshPeers(ctx context.Context, st *ownState) error {
 			}
 			continue
 		}
-		s.mu.Lock()
-		s.learned[st.product+"-"+n.Letter] = learnedNode{base, fp}
-		s.mu.Unlock()
+		s.learn(ctx, st.product, n.Letter, base, fp)
 		if st.product == cluster.KindCore {
 			s.pinCoreAlt(ctx, base, fp, n.SPKI, n.Letter)
 		}
@@ -395,9 +411,7 @@ func (s *Service) ConsoleSignIn(ctx context.Context, t *ConsoleTarget, u Console
 			return nil, &ReachError{fmt.Errorf("the core vouched for a node with an unusable fingerprint: %w", err)}
 		}
 		base, pin = nb, fp
-		s.mu.Lock()
-		s.learned[t.Product+"-"+t.Node] = learnedNode{base, pin}
-		s.mu.Unlock()
+		s.learn(ctx, t.Product, t.Node, base, pin)
 	} else {
 		if base == "" || pin == "" {
 			return nil, &ReachError{fmt.Errorf("%s did not list this node: its address and certificate are not known", productName(t.Product))}

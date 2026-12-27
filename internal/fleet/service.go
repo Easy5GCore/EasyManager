@@ -81,6 +81,8 @@ type Service struct {
 	owners map[string]*ownState
 	// learned are node addresses and pins a product vouched for (console).
 	learned map[string]learnedNode
+	// peerTry is when each product's claimed node was last asked for its pair (peerRefresh).
+	peerTry map[string]time.Time
 	// dnsPending is the EasyDNS transfer code the core made, until it is
 	// claimed with or expires (memory only).
 	dnsPending *pendingTransfer
@@ -135,7 +137,7 @@ func New(o Options) *Service {
 	if o.Manager == nil {
 		o.Manager = func() Manager { return Manager{} }
 	}
-	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, owners: map[string]*ownState{}, learned: map[string]learnedNode{}, peerNotes: map[string]string{}, firstSeen: map[string]time.Time{},
+	return &Service{o: o, kick: make(chan struct{}, 1), clients: map[string]*Core{}, owners: map[string]*ownState{}, learned: map[string]learnedNode{}, peerTry: map[string]time.Time{}, peerNotes: map[string]string{}, firstSeen: map[string]time.Time{},
 		live: Live{IntervalSeconds: int(o.Interval / time.Second)}}
 }
 
@@ -151,6 +153,7 @@ func (s *Service) Load(ctx context.Context) error {
 	if err := s.loadOwnersAndTokens(ctx); err != nil {
 		return err
 	}
+	s.loadLearned(ctx)
 	a, err := loadAdoption(ctx, s.o.DB)
 	if err != nil || a == nil {
 		return err
@@ -400,9 +403,10 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 			return nil, err
 		}
 	}
+	s.unlearn(ctx, "", "")
 	s.mu.Lock()
 	s.owners = ownersOnly(s.owners, IsEpdgKey)
-	s.learned, s.peerNotes = map[string]learnedNode{}, map[string]string{}
+	s.learned, s.peerNotes, s.peerTry = map[string]learnedNode{}, map[string]string{}, map[string]time.Time{}
 	s.cur, s.token, s.reading, s.clients = nil, "", "", map[string]*Core{}
 	s.live = Live{IntervalSeconds: int(s.o.Interval / time.Second)}
 	s.alerts, s.firstSeen = Alerts{}, map[string]time.Time{}

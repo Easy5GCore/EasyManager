@@ -185,9 +185,7 @@ func (s *Service) learnDNSNodes(ctx context.Context) error {
 			}
 			continue
 		}
-		s.mu.Lock()
-		s.learned[cluster.KindDNS+"-"+n.Node] = learnedNode{base, fp}
-		s.mu.Unlock()
+		s.learn(ctx, cluster.KindDNS, n.Node, base, fp)
 	}
 	return nil
 }

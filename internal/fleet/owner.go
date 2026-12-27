@@ -648,6 +648,11 @@ func (s *Service) activeNodeOf(ctx context.Context, st *ownState) (base, pin str
 	if !t.Known && st.product == cluster.KindDNS {
 		_ = s.learnDNSNodes(ctx)
 		s.fillTarget(t, pair, st)
+	} else if !t.Known && st.product != cluster.KindDNS && !IsEpdgKey(st.product) {
+		// After a restart nothing is learned: ask the claimed node (it may be
+		// the standby) for its pair, at most every peerRefreshEvery.
+		s.peerRefresh(ctx, st)
+		s.fillTarget(t, pair, st)
 	}
 	if !t.Known || t.Base == "" || t.Pin == "" {
 		return "", "", false
@@ -924,14 +929,11 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 	}
 	s.mu.Lock()
 	delete(s.owners, product)
-	if product == cluster.KindDNS {
-		delete(s.learned, "dns-a")
-		delete(s.learned, "dns-b")
-	}
 	if product == cluster.KindCore && s.cur != nil && s.cur.tokenRef == st.tokenRef {
 		s.token, s.clients = "", map[string]*Core{}
 	}
 	s.mu.Unlock()
+	s.unlearn(ctx, product, "")
 	switch {
 	case res.OnNode && product == cluster.KindDNS:
 		res.Note = "EasyDNS accepted the release. If the core owned it before EasyManager took it over, the core owns it again (its delegate became the owner, with the token it kept); otherwise EasyDNS is standalone. Its configuration is intact."
