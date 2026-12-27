@@ -2,6 +2,7 @@ package oshost
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"io/fs"
@@ -16,6 +17,8 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob/hostjobtest"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
+
+	"github.com/Easy5GCore/EasyManager/internal/peeraddr"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -351,7 +354,7 @@ func TestMgmtRevertsOnTimeout(t *testing.T) {
 func TestMgmtConfirmFollowsListen(t *testing.T) {
 	r := newRig(t)
 	r.env.NodeFile = "/etc/easycore-ha/node.yaml"
-	r.sys.files[r.env.NodeFile] = []byte("id: a\nmanagement: 192.0.2.10\nlink: 203.0.113.1\n")
+	r.sys.files[r.env.NodeFile] = []byte("id: a\nmanagement: 192.0.2.10\nlink: 203.0.113.1\npeer:\n    id: b\n    management: 192.0.2.11\n")
 	j := r.job(KindMgmt, MgmtArgs{Old: oldMgmt, New: newMgmt, Port: 8443})
 	if err := r.svc.Submitter.Act(j.Request.ID, "confirm", actor); err != nil {
 		t.Fatal(err)
@@ -371,6 +374,65 @@ func TestMgmtConfirmFollowsListen(t *testing.T) {
 	}
 	if !strings.Contains(string(r.sys.files[r.env.NodeFile]), "management: 192.0.2.60") {
 		t.Errorf("node file: %s", r.sys.files[r.env.NodeFile])
+	}
+	if !strings.Contains(string(r.sys.files[r.env.NodeFile]), "    management: 192.0.2.11\n") {
+		t.Errorf("the peer's line changed on this node: %s", r.sys.files[r.env.NodeFile])
+	}
+	// The other node must be told: the announcement waits for the API to deliver it.
+	var p peeraddr.Pending
+	if err := json.Unmarshal(r.sys.files[peeraddr.Path(r.env.StateDir)], &p); err != nil || p.Management != "192.0.2.60" || p.Since.IsZero() {
+		t.Errorf("announcement %q: %v", r.sys.files[peeraddr.Path(r.env.StateDir)], err)
+	}
+}
+
+func TestMgmtConfirmOnASingleNodeAnnouncesNothing(t *testing.T) {
+	r := newRig(t)
+	r.env.NodeFile = "/etc/easycore-ha/node.yaml" // no file: not a pair
+	j := r.job(KindMgmt, MgmtArgs{Old: oldMgmt, New: newMgmt, Port: 8443})
+	if err := r.svc.Submitter.Act(j.Request.ID, "confirm", actor); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ex.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.sys.files[peeraddr.Path(r.env.StateDir)]; ok {
+		t.Error("a single node announced its address")
+	}
+}
+
+const peerNode = "id: b\nmanagement: 192.0.2.11\npeer:\n  id: a\n  management: 192.0.2.10 # node a\n  link: 169.254.59.1\n"
+
+func TestPeerAddrRewritesThePeerLine(t *testing.T) {
+	r := newRig(t)
+	r.env.NodeFile = "/etc/easycore-ha/node.yaml"
+	r.sys.files[r.env.NodeFile] = []byte(peerNode)
+	j := r.job(KindPeerAddr, PeerAddrArgs{Node: "a", Management: "192.0.2.60"})
+	if r.state(j.Request.ID) != hostjob.Succeeded {
+		t.Fatalf("state %s", r.state(j.Request.ID))
+	}
+	want := "id: b\nmanagement: 192.0.2.11\npeer:\n  id: a\n  management: 192.0.2.60 # node a\n  link: 169.254.59.1\n"
+	if got := string(r.sys.files[r.env.NodeFile]); got != want {
+		t.Errorf("node file:\n%s", got)
+	}
+	// The same announcement twice leaves the file alone.
+	j = r.job(KindPeerAddr, PeerAddrArgs{Node: "a", Management: "192.0.2.60"})
+	if r.state(j.Request.ID) != hostjob.Succeeded || string(r.sys.files[r.env.NodeFile]) != want {
+		t.Errorf("second run: %s %s", r.state(j.Request.ID), r.sys.files[r.env.NodeFile])
+	}
+}
+
+func TestPeerAddrOnASingleNodeFails(t *testing.T) {
+	r := newRig(t)
+	r.env.NodeFile = "/etc/easycore-ha/node.yaml"
+	j := r.job(KindPeerAddr, PeerAddrArgs{Node: "a", Management: "192.0.2.60"})
+	if r.state(j.Request.ID) != hostjob.Failed {
+		t.Errorf("state %s", r.state(j.Request.ID))
+	}
+	if _, err := r.svc.Queue(KindPeerAddr, PeerAddrArgs{Node: "c", Management: "192.0.2.60"}, actor, ""); err == nil {
+		t.Error("node c accepted")
+	}
+	if _, err := r.svc.Queue(KindPeerAddr, PeerAddrArgs{Node: "a", Management: "peer.example"}, actor, ""); err == nil {
+		t.Error("a name accepted")
 	}
 }
 

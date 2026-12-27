@@ -37,6 +37,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/hapair"
 	"github.com/Easy5GCore/EasyManager/internal/oshost"
+	"github.com/Easy5GCore/EasyManager/internal/peeraddr"
 	"github.com/Easy5GCore/EasyManager/internal/secrets"
 	"github.com/Easy5GCore/EasyManager/internal/selfupgrade"
 	"github.com/Easy5GCore/EasyManager/internal/tlsutil"
@@ -57,6 +58,15 @@ func haDeps(cfg appconfig.Config, ctl hactl.Control, _ *tlsutil.Store) *api.HA {
 		}
 		return scheme + "://" + net.JoinHostPort(n.Peer.Management.String(), portOf(cfg.HTTP.Listen)), pins.get(n)
 	}}
+}
+
+// peerAddressReconciler tells the other node of a pair this node's new management address (see peeraddr).
+func peerAddressReconciler(cfg appconfig.Config) *peeraddr.Reconciler {
+	return &peeraddr.Reconciler{
+		StateDir: cfg.StateDir,
+		Node:     func() (*hanode.Node, error) { return hanode.LoadOrNil(nodeFile) },
+		Sender:   &peeraddr.Client{Port: portOf(cfg.HTTP.Listen), Insecure: cfg.HTTP.Insecure},
+	}
 }
 
 // listeners are the API's listeners: http.listen, and on a node of a pair also
@@ -145,7 +155,7 @@ func serve(srv *http.Server, lns []net.Listener, cfg appconfig.Config, tlsStore 
 }
 
 // runStandby serves the standby node's API (api.StandbyHandler): no
-// migration, no write to its replica, no background loop. It returns
+// migration, no write to its replica, no background loop (but the peer-address announcement). It returns
 // errModeChange when this node becomes active (or leaves the pair).
 func runStandby(parent context.Context, cfg appconfig.Config, log *slog.Logger, ctl hactl.Control) error {
 	log.Info("high availability: this node is the standby; serving the standby API only")
@@ -161,8 +171,12 @@ func runStandby(parent context.Context, cfg appconfig.Config, log *slog.Logger, 
 	}
 	osEnv := oshost.ProductionEnv(cfg.StateDir, configFile(""), cfg.HTTP.Listen, nodeFile)
 	reg := (&selfupgrade.Env{Extend: func(r *hostjob.Registry) { oshost.Register(r, osEnv) }}).Registry()
-	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: haDeps(cfg, ctl, tlsStore), StandbyAuth: &standbyAuth{cfg: cfg},
+	pairDeps := haDeps(cfg, ctl, tlsStore)
+	pairDeps.PeerAddressNote = func() string { return peeraddr.Note(cfg.StateDir) }
+	apiSrv := api.NewServer(api.Deps{Config: cfg, Log: log, TLS: tlsStore, HA: pairDeps, StandbyAuth: &standbyAuth{cfg: cfg},
 		OS: oshost.NewService(osEnv, hostjob.OSFS{}, filepath.Join(cfg.StateDir, "hostjobs"), reg)})
+	// A re-addressed standby tells the active node too (no database is involved).
+	go peerAddressReconciler(cfg).Run(ctx)
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Listen,
 		Handler:           apiSrv.StandbyHandler(),

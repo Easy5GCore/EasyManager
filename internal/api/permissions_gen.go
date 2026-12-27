@@ -96,6 +96,7 @@ var operationAuth = map[string]opAuth{
 	"haJoinAccept":                  {Public: true},
 	"haJoinHello":                   {Public: true},
 	"haJoinProgress":                {Public: true},
+	"haPeerAddress":                 {Public: true},
 	"importClusterBackup":           {Permissions: []string{"backup.full"}},
 	"inspectClusterBackup":          {Permissions: []string{"backup.full"}},
 	"issueTLS":                      {Permissions: []string{"system.write"}},

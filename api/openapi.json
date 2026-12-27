@@ -815,6 +815,68 @@
         ],
         "type": "object"
       },
+      "Announcement": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/Announcement.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "management": {
+            "description": "The sender's new management address",
+            "format": "ipv4",
+            "type": "string"
+          },
+          "node": {
+            "description": "The sender's node id",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "management"
+        ],
+        "type": "object"
+      },
+      "AnnouncementResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AnnouncementResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "description": "The root job that updates the node file",
+            "type": "string"
+          },
+          "state": {
+            "description": "queued: the node file is being updated; current: it already held this address",
+            "enum": [
+              "queued",
+              "current"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "Args": {
         "additionalProperties": false,
         "properties": {
@@ -14729,6 +14791,49 @@
           "system"
         ],
         "x-permission": "system.write"
+      }
+    },
+    "/ha/peer-address": {
+      "post": {
+        "description": "Sent by a node after its management address changed. Accepted only from the other node's pair-link address, which only the pair's WireGuard key can use. A root job then rewrites peer.management in this node's node file.",
+        "operationId": "haPeerAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Announcement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementResult"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The other node of the pair tells this node its new management address (public: the pair link authenticates it)",
+        "tags": [
+          "system"
+        ],
+        "x-public": true
       }
     },
     "/ha/reseed": {

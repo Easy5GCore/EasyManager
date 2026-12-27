@@ -75,6 +75,7 @@ func (s *Server) StandbyHandler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, out.Body)
 	})
+	s.standbyPeerAddress(routeFunc{r}, writeJSON)
 	s.standbyLeave(routeFunc{r}, writeJSON)
 	s.standbyUpgrade(r)
 	standby := func(w http.ResponseWriter, _ *http.Request) {

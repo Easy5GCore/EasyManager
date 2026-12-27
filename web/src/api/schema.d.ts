@@ -1582,6 +1582,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ha/peer-address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The other node of the pair tells this node its new management address (public: the pair link authenticates it)
+         * @description Sent by a node after its management address changed. Accepted only from the other node's pair-link address, which only the pair's WireGuard key can use. A root job then rewrites peer.management in this node's node file.
+         */
+        post: operations["haPeerAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ha/reseed": {
         parameters: {
             query?: never;
@@ -3320,6 +3340,39 @@ export interface components {
             reason?: string;
             /** @description The rule's ID; empty: every rule */
             rule?: string;
+        };
+        Announcement: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/Announcement.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: ipv4
+             * @description The sender's new management address
+             */
+            management: string;
+            /**
+             * @description The sender's node id
+             * @enum {string}
+             */
+            node: "a" | "b";
+        };
+        AnnouncementResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AnnouncementResult.json
+             */
+            readonly $schema?: string;
+            /** @description The root job that updates the node file */
+            job?: string;
+            /**
+             * @description queued: the node file is being updated; current: it already held this address
+             * @enum {string}
+             */
+            state: "queued" | "current";
         };
         Args: {
             /**
@@ -10333,6 +10386,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Check"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    haPeerAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Announcement"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementResult"];
                 };
             };
             /** @description Error */

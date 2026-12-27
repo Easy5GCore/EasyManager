@@ -59,6 +59,9 @@ type HA struct {
 	// Peer is the other node's API base URL and the pin of its certificate ("" when not known): the release-push
 	// upgrade reaches the other node of the pair with it.
 	Peer func() (base, pin string)
+	// PeerAddressNote is the text that says the other node has not been told this node's new management address yet
+	// ("" when it has been).
+	PeerAddressNote func() string
 }
 
 // HADefaults are the form's suggestions, read from this node.
@@ -139,6 +142,16 @@ type HAStatusView struct {
 
 // view reads the page's data.
 func (h *HA) view() HAStatusView {
+	v := h.baseView()
+	if h.PeerAddressNote != nil && v.Paired {
+		if note := h.PeerAddressNote(); note != "" {
+			v.Alerts = append(v.Alerts, note)
+		}
+	}
+	return v
+}
+
+func (h *HA) baseView() HAStatusView {
 	v := HAStatusView{Role: "single", Nodes: []HANodeView{}, Foreign: []string{}, Alerts: []string{}, Version: version.Version}
 	if h.Offer != nil {
 		v.JoinCode = h.Offer.Info()
@@ -490,6 +503,7 @@ func (s *Server) registerHA() {
 			return nil, nil
 		})
 	s.registerHAJoin(tags)
+	s.registerHAPeerAddress(tags)
 
 	huma.Register(s.api, huma.Operation{OperationID: "switchHA", Method: http.MethodPost, Path: "/ha/switchover", Tags: tags,
 		Summary: "Planned switchover: the standby becomes the active node (Make Active)",

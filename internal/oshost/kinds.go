@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"path"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ const (
 	KindAccess      = "os.access"
 	KindFirewall    = "os.firewall"
 	KindMgmt        = "net.mgmt"
+	KindPeerAddr    = "ha.peer-address"
 	KindService     = "svc.action"
 	KindLogShip     = "os.logship"
 	KindSettings    = "cfg.settings"
@@ -255,6 +257,25 @@ func (a *MgmtArgs) Validate() error {
 	return err
 }
 
+// PeerAddrArgs is ha.peer_address: the other node of the pair was re-addressed and tells this node its new management
+// address (the API checked that it came over the pair link).
+type PeerAddrArgs struct {
+	Node       string `json:"node"`
+	Management string `json:"management"`
+}
+
+// Validate checks it.
+func (a *PeerAddrArgs) Validate() error {
+	if a.Node != "a" && a.Node != "b" {
+		return errors.New("node is a or b")
+	}
+	ip, err := netip.ParseAddr(a.Management)
+	if err != nil || !ip.Is4() {
+		return errors.New("management is an IPv4 address")
+	}
+	return nil
+}
+
 // SettingsArgs is cfg.settings: the easymanager.yaml keys an operator may change.
 type SettingsArgs struct {
 	OwnerWebURL         *string   `json:"owner_web_url,omitempty"`
@@ -293,6 +314,7 @@ func Register(r *hostjob.Registry, e *Env) {
 			panic(err)
 		}
 	}
+	reg(hostjob.Kind{Name: KindPeerAddr, Validate: hostjob.Typed[PeerAddrArgs, *PeerAddrArgs](), Run: e.runPeerAddr, Timeout: time.Minute, Lock: "ha.node"})
 	reg(hostjob.Kind{Name: KindMgmt, Validate: hostjob.Typed[MgmtArgs, *MgmtArgs](), Run: e.runMgmt, Revert: e.revertMgmt, Commit: e.commitMgmt, Confirm: cf, Timeout: 3 * time.Minute, Lock: "os.lockout"})
 }
 

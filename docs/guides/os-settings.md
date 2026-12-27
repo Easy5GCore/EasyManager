@@ -64,7 +64,13 @@ accepts EasyManager's owner token only from the addresses in its owner record:
    confirm in 120 s: everything is put back.
 
 A pair keeps working over its pair link, which does not change. The other node's own record of this node's management
-address is not rewritten (see the limits below).
+address (`peer.management` in its node file) is updated too: after the confirm the re-addressed node tells its peer over
+the pair link, `POST /api/v1/ha/peer-address` with its node id and new address. The pair link is a WireGuard tunnel that
+only the peer's key can use, so the request is accepted only from the other node's pair-link address, and the peer then
+rewrites its `peer.management` line with a root job (`ha.peer-address`). If the peer is down or busy, the announcement stays
+in `/var/lib/easymanager/ha/peer-address.json` and is retried every 10 seconds, also after a restart, until the peer has
+taken it; meanwhile System > High availability lists "The other node has not been told this node's new management address"
+as an alert.
 
 ## On a standby node
 
@@ -74,4 +80,7 @@ nodes are reached through `/api/v1/standby/{product}/{node}/...`, which is an al
 
 ## Limits
 
-- Re-addressing an EasyManager that is half of a pair does not rewrite the peer's `peer.management` line in its node file.
+- The HA controller (`easymanager-ha`) reads the node file when it starts, so the management path of its heartbeat uses
+  a re-addressed node's new address (on that node and on its peer) only after the controller's next restart. The pair
+  link carries the heartbeat and everything else meanwhile, so nothing stops; restart the controller one node at a time
+  with the pair in maintenance mode, at a quiet moment.

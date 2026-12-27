@@ -18,6 +18,8 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
 	"github.com/Easy5GCore/EasyCore-HA/oscfg"
+
+	"github.com/Easy5GCore/EasyManager/internal/peeraddr"
 )
 
 func (e *Env) runHost(ctx context.Context, c *hostjob.Call) (json.RawMessage, error) {
@@ -571,8 +573,14 @@ func (e *Env) commitMgmt(ctx context.Context, c *hostjob.Call) error {
 			return err
 		}
 		if e.NodeFile != "" {
-			if err := e.followNodeFile(ch); err != nil {
+			if paired, err := e.followNodeFile(ch); err != nil {
 				c.Logf("node file: %v", err)
+			} else if paired {
+				// The other node's copy of this address is stale now: the API tells it over the pair link and keeps
+				// trying until it has (peeraddr), which it can also do when the other node is down at this moment.
+				if err := e.announcePeer(ch); err != nil {
+					c.Logf("peer announcement: %v", err)
+				}
 			}
 		}
 	}
@@ -622,12 +630,8 @@ func replaceListen(src, val string) (string, int) {
 
 var nodeMgmtRe = regexp.MustCompile(`(?m)^management:\s*\S+`)
 
-// followNodeFile points the pair node file's own management address at the new one.
-func (e *Env) followNodeFile(ch oscfg.Change) error {
-	b, err := e.Sys.Read(e.NodeFile)
-	if err != nil {
-		return nil // a single node has none
-	}
+// newMgmtIP is the address the node file and the peer should hold after the change.
+func newMgmtIP(ch oscfg.Change) string {
 	var newIP string
 	for _, a := range ch.New.IPs() {
 		newIP = a.String()
@@ -636,10 +640,69 @@ func (e *Env) followNodeFile(ch oscfg.Change) error {
 	if len(ch.Added) > 0 {
 		newIP = ch.Added[0].String()
 	}
-	if !nodeMgmtRe.Match(b) || newIP == "" {
-		return errors.New("no management line in the node file")
+	return newIP
+}
+
+// followNodeFile points the pair node file's own management address at the new one. paired is false on a single
+// node (no node file).
+func (e *Env) followNodeFile(ch oscfg.Change) (paired bool, err error) {
+	b, err := e.Sys.Read(e.NodeFile)
+	if err != nil {
+		return false, nil // a single node has none
 	}
-	return e.Sys.Write(e.NodeFile, nodeMgmtRe.ReplaceAll(b, []byte("management: "+newIP)), 0o640)
+	newIP := newMgmtIP(ch)
+	if !nodeMgmtRe.Match(b) || newIP == "" {
+		return true, errors.New("no management line in the node file")
+	}
+	return true, e.Sys.Write(e.NodeFile, nodeMgmtRe.ReplaceAll(b, []byte("management: "+newIP)), 0o640)
+}
+
+func (e *Env) clock() time.Time {
+	if e.Now != nil {
+		return e.Now()
+	}
+	return time.Now()
+}
+
+// announcePeer leaves the announcement for the API (peeraddr.Reconciler), which tells the other node over the pair
+// link and retries until it answers.
+func (e *Env) announcePeer(ch oscfg.Change) error {
+	b, err := json.Marshal(peeraddr.Pending{Management: newMgmtIP(ch), Since: e.clock()})
+	if err != nil {
+		return err
+	}
+	return e.Sys.Write(peeraddr.Path(e.StateDir), append(b, '\n'), 0o644)
+}
+
+// runPeerAddr is ha.peer_address: the node file's peer.management follows the other node's new address. Nothing is
+// restarted: the API reads the node file at every call; the HA controller reads it at its next start, and the pair
+// link, which carries the heartbeat meanwhile, does not use the management address.
+func (e *Env) runPeerAddr(_ context.Context, c *hostjob.Call) (json.RawMessage, error) {
+	a, err := decode[PeerAddrArgs, *PeerAddrArgs](c)
+	if err != nil {
+		return nil, err
+	}
+	if e.NodeFile == "" {
+		return nil, errors.New("this node has no node file")
+	}
+	b, err := e.Sys.Read(e.NodeFile)
+	if err != nil {
+		return nil, fmt.Errorf("this node is not part of a pair: %w", err)
+	}
+	ip := netip.MustParseAddr(a.Management)
+	out, changed, err := peeraddr.SetPeerManagement(string(b), ip)
+	if err != nil {
+		return nil, err
+	}
+	if !changed {
+		c.Logf("peer.management is %s already", ip)
+		return nil, nil
+	}
+	if err := e.Sys.Write(e.NodeFile, []byte(out), 0o640); err != nil {
+		return nil, err
+	}
+	c.Logf("peer.management is %s now (node %s was re-addressed)", ip, a.Node)
+	return nil, nil
 }
 
 // ---- easymanager.yaml

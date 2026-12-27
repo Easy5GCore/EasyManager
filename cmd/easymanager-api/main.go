@@ -38,6 +38,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/logging"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
 	"github.com/Easy5GCore/EasyManager/internal/oshost"
+	"github.com/Easy5GCore/EasyManager/internal/peeraddr"
 	"github.com/Easy5GCore/EasyManager/internal/relstore"
 	"github.com/Easy5GCore/EasyManager/internal/secrets"
 	"github.com/Easy5GCore/EasyManager/internal/secretstore"
@@ -228,6 +229,7 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
 	}
+	deps.HA.PeerAddressNote = func() string { return peeraddr.Note(cfg.StateDir) }
 	// The cluster bundles are written by this API itself, so they live in a directory it owns:
 	// diag/ is root's (the root helper writes the node's own captures and bundles there).
 	clusterDiag, err := clusterdiag.New(clusterdiag.Deps{Dir: filepath.Join(cfg.StateDir, "cluster-bundles"), Jobs: runner, Version: version.Version,
@@ -260,6 +262,9 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	go func() { defer bg.Done(); backupSvc.Run(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); alertSvc.Run(ctx) }()
+	// A re-addressed node tells its peer the new management address over the pair link, until the peer has taken it.
+	bg.Add(1)
+	go func() { defer bg.Done(); peerAddressReconciler(cfg).Run(ctx) }()
 	go func() {
 		defer bg.Done()
 		t := time.NewTicker(10 * time.Minute)
