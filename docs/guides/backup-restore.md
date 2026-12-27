@@ -62,6 +62,19 @@ Before a part runs, the running product version must be the backup's or newer: a
 
 The restore signs everyone out of the restored product (its own behaviour); EasyManager keeps working with its owner token. Restoring a core onto a different host name than the one in the backup is refused by the product (it asks for the host name).
 
+## Mock restore
+
+**Mock Restore** on a stored backup (and after **Upload and Inspect**) shows what a restore would change, without restoring anything. Enter the passphrase; EasyManager sends each product's part, with its one-time passphrase from inside the file, to that product's active node (each ePDG node's part to that node) for a staged inspect, and the product lists its items: files, database records and secrets, each `changed`, `added` (in the backup, not on the host), `removed` (on the host, not in the backup, so a restore removes it), `kept` (the restore keeps the host's own) or `unchanged`.
+
+The view has a section per part with counts, a table (item, kind, status, summary) showing only the changes by default (**Show All** adds kept and unchanged, and there is a text filter), and a click on a row opens a read-only side-by-side diff: **Now** on the left, **Backup** on the right.
+
+- Secrets (keys, password hashes, tokens) are never shown. Each becomes `«secret 1a2b3c4d»` on both sides: the start of an HMAC-SHA256 under a key made for that preview and held in memory, so a changed secret differs and an equal one matches, and nothing about the value leaves the host.
+- EasyManager's own database part is read from its dump as text and compared with a fresh read-only dump of the live database; nothing is loaded into a database. It shows users and roles, service accounts, API tokens, alert rules and channels, other settings, the cluster and node records and the stored secrets. It is not restored onto the running EasyManager; the comparison is for information.
+- A part that fails (product unreachable, wrong part passphrase) shows its error and the others go on. A product too old to list items shows "Preview not supported by this version: upgrade it".
+- Closing the view deletes every product stage. A preview also expires after 30 minutes; a new preview replaces your earlier one. It does not run while a backup or restore runs (409).
+
+API: `POST /api/v1/backups/preview` `{id or upload, passphrase, parts?}` starts a job (`backup.preview`) and returns `{preview, job_id}`; `GET /api/v1/backups/preview/{preview}` returns the parts with counts and items; `GET .../preview/{preview}/parts/{part}/items/{id}` returns one diff (escape the id); `DELETE /api/v1/backups/preview/{preview}` discards it. All need `backup.full`; start and delete are audited.
+
 ## Deploy from a backup (P4)
 
 The Deploy phase will take a backup as its source: the plan comes from the manifest (`plan` in the manifest and in the inspect answer: pairs, nodes with names, letters, addresses and versions), the operator changes only the hypervisor side, and each product is installed and then restored from its part instead of being set up fresh. The Backups page shows this as **Coming with Deploy (P4)**.

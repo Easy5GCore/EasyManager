@@ -47,6 +47,10 @@ type fakeFull struct {
 	uploads                 map[string][]byte
 	polls                   int
 	deleted                 []string
+	items                   []Item
+	noItems                 bool
+	stagesDropped           []string
+	itemPaths               []string
 	srv                     *httptest.Server
 }
 
@@ -119,7 +123,25 @@ func newFakeFull(t *testing.T, kind, hostname, version string, rec *recorder) *f
 		}
 		jsonOut(w, 200, map[string]any{"stage": "stage-" + kind, "version": version, "manifest": map[string]any{"format_version": 3, "easyfake_version": version}})
 	})
-	mux.HandleFunc("DELETE /api/v1/backups/full/inspect/{stage}", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	mux.HandleFunc("DELETE /api/v1/backups/full/inspect/{stage}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.stagesDropped = append(f.stagesDropped, r.PathValue("stage"))
+		f.mu.Unlock()
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("GET /api/v1/backups/full/inspect/{stage}/items", func(w http.ResponseWriter, r *http.Request) {
+		if f.noItems {
+			http.NotFound(w, r)
+			return
+		}
+		jsonOut(w, 200, map[string]any{"stage": r.PathValue("stage"), "items": f.items})
+	})
+	mux.HandleFunc("GET /api/v1/backups/full/inspect/{stage}/items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.itemPaths = append(f.itemPaths, r.URL.EscapedPath())
+		f.mu.Unlock()
+		jsonOut(w, 200, ItemDiff{ID: r.PathValue("id"), Name: "n", Language: "yaml", Current: "a: 1\n", Backup: "a: 2\n"})
+	})
 	mux.HandleFunc("POST /api/v1/backups/full/upload", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
@@ -162,9 +184,13 @@ func newFakeFull(t *testing.T, kind, hostname, version string, rec *recorder) *f
 
 // fakeEpdg is one ePDG node's management API.
 type fakeEpdg struct {
-	node string
-	rec  *recorder
-	srv  *httptest.Server
+	node    string
+	rec     *recorder
+	srv     *httptest.Server
+	old     bool // an older kit: no inspect
+	pass    string
+	dropped []string
+	mu      sync.Mutex
 }
 
 func newFakeEpdg(t *testing.T, node string, rec *recorder) *fakeEpdg {
@@ -197,6 +223,35 @@ func newFakeEpdg(t *testing.T, node string, rec *recorder) *fakeEpdg {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(202)
 		_, _ = fmt.Fprint(w, `{"job_id":"j1"}`)
+	})
+	mux.HandleFunc("POST /api/v1/backups/inspect", func(w http.ResponseWriter, r *http.Request) {
+		if f.old {
+			http.NotFound(w, r)
+			return
+		}
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		f.mu.Lock()
+		f.pass = r.FormValue("passphrase")
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"stage":"estage-%s","expires":"2026-12-26T01:30:00Z"}`, node)
+	})
+	mux.HandleFunc("GET /api/v1/backups/inspect/{stage}/items", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"id":"f:/etc/epdg/site.env","group":"files","kind":"file","name":"/etc/epdg/site.env","status":"changed","diffable":true,"summary":"1 line differs"},{"id":"f:/etc/x","group":"files","kind":"file","name":"/etc/x","status":"unchanged","diffable":true,"summary":""}]}`)
+	})
+	mux.HandleFunc("GET /api/v1/backups/inspect/{stage}/items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"id":%q,"name":"site.env","language":"shell","current":"A=1\n","backup":"A=2\n","masked":false,"truncated":false}`, r.PathValue("id"))
+	})
+	mux.HandleFunc("DELETE /api/v1/backups/inspect/{stage}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.dropped = append(f.dropped, r.PathValue("stage"))
+		f.mu.Unlock()
+		w.WriteHeader(204)
 	})
 	mux.HandleFunc("GET /api/v1/jobs/j1", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -310,6 +310,101 @@ func (s *Server) registerBackups() {
 		})
 }
 
+// BackupPreviewRequest starts a mock restore.
+type BackupPreviewRequest struct {
+	ID         string   `json:"id,omitempty" required:"false" maxLength:"200" doc:"A stored backup's id"`
+	Upload     string   `json:"upload,omitempty" required:"false" maxLength:"64" doc:"Or an uploaded file's id (POST /backups/upload)"`
+	Passphrase string   `json:"passphrase" minLength:"1" maxLength:"4096" writeOnly:"true" doc:"The backup's passphrase, or the age private key text"`
+	Parts      []string `json:"parts,omitempty" required:"false" enum:"core,ims,dns,epdg-a,epdg-b,easymanager" doc:"The parts to compare; none: every part in the backup"`
+}
+
+type previewIDPath struct {
+	Preview string `path:"preview" minLength:"8" maxLength:"64" pattern:"^[0-9a-f]+$" doc:"The preview's id, from POST /backups/preview"`
+}
+
+func (s *Server) registerBackupPreview() {
+	tags := []string{"backups"}
+	huma.Register(s.api, huma.Operation{OperationID: "startClusterBackupPreview", Method: http.MethodPost, Path: "/backups/preview", Summary: "Mock restore: compare a backup with the cluster as it is now (a job)", Tags: tags, DefaultStatus: http.StatusAccepted,
+		Description: "Restores nothing. Opens a stored (id) or uploaded (upload) backup, sends each product part, with its one-time passphrase, to the owning product's active node (each ePDG node's part to that node) for a staged inspect, and lists the items a restore would change with their status (changed, added, removed, kept, unchanged). EasyManager's own database part is read from its dump as text, with secrets masked. The job (backup.preview) has one step per part; a part that fails records its error and the job goes on. Read the result with GET /backups/preview/{preview} and each diff with .../parts/{part}/items/{id}. Previews are dropped (and every product stage with them) by DELETE or after 30 minutes. A new preview replaces the user's earlier one. 409 while a backup or restore runs. Audited. Needs backup.full."},
+		func(ctx context.Context, in *struct{ Body BackupPreviewRequest }) (*struct{ Body clusterbackup.PreviewStarted }, error) {
+			p, err := require(ctx, auth.PermBackupFull)
+			if err != nil {
+				return nil, err
+			}
+			svc, err := s.backupsOrErr()
+			if err != nil {
+				return nil, err
+			}
+			st, err := svc.StartPreview(ctx, clusterbackup.PreviewRequest{ID: in.Body.ID, Upload: in.Body.Upload, Secret: in.Body.Passphrase, Parts: in.Body.Parts, CreatedBy: p.Username, UserID: p.UserID})
+			if err != nil {
+				return nil, s.backupErr(err)
+			}
+			return &struct{ Body clusterbackup.PreviewStarted }{Body: *st}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getClusterBackupPreview", Method: http.MethodGet, Path: "/backups/preview/{preview}", Summary: "A mock restore: its parts with their items and counts", Tags: tags,
+		Description: "The parts (status pending, running, ok, error or unsupported), each with its counts per status and its items (sorted: changed, added and removed first, then kept, then unchanged). While the job runs the parts fill in. Needs backup.full."},
+		func(ctx context.Context, in *previewIDPath) (*struct{ Body *clusterbackup.PreviewResult }, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			svc, err := s.backupsOrErr()
+			if err != nil {
+				return nil, err
+			}
+			res, err := svc.Preview(in.Preview)
+			if err != nil {
+				return nil, s.previewErr(err)
+			}
+			return &struct{ Body *clusterbackup.PreviewResult }{Body: res}, nil
+		})
+
+	type itemIn struct {
+		Preview string `path:"preview" minLength:"8" maxLength:"64" pattern:"^[0-9a-f]+$"`
+		Part    string `path:"part" enum:"core,ims,dns,epdg-a,epdg-b,easymanager" doc:"The part's kind"`
+		ID      string `path:"id" maxLength:"2048" doc:"The item's id, URL-escaped (it may hold slashes)"`
+	}
+	huma.Register(s.api, huma.Operation{OperationID: "getClusterBackupPreviewItem", Method: http.MethodGet, Path: "/backups/preview/{preview}/parts/{part}/items/{id}", Summary: "One item of a mock restore: the host's text now beside the backup's", Tags: tags,
+		Description: "Fetched from the product through EasyManager's owner client (EasyManager's own database items are rendered here). Secrets are replaced by a keyed fingerprint on both sides (masked); a side over 1 MiB is cut (truncated). Needs backup.full."},
+		func(ctx context.Context, in *itemIn) (*struct{ Body *clusterbackup.ItemDiff }, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			svc, err := s.backupsOrErr()
+			if err != nil {
+				return nil, err
+			}
+			d, err := svc.PreviewItem(ctx, in.Preview, in.Part, in.ID)
+			if err != nil {
+				return nil, s.previewErr(err)
+			}
+			return &struct{ Body *clusterbackup.ItemDiff }{Body: d}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "deleteClusterBackupPreview", Method: http.MethodDelete, Path: "/backups/preview/{preview}", Summary: "Discard a mock restore and every product stage behind it", Tags: tags, DefaultStatus: http.StatusNoContent,
+		Description: "Deletes each product's inspect stage. Audited (backup.preview.delete). Needs backup.full."},
+		func(ctx context.Context, in *previewIDPath) (*struct{}, error) {
+			if _, err := require(ctx, auth.PermBackupFull); err != nil {
+				return nil, err
+			}
+			svc, err := s.backupsOrErr()
+			if err != nil {
+				return nil, err
+			}
+			if err := svc.DropPreview(ctx, in.Preview); err != nil {
+				return nil, s.previewErr(err)
+			}
+			return nil, nil
+		})
+}
+
+func (s *Server) previewErr(err error) error {
+	if errors.Is(err, clusterbackup.ErrNotFound) {
+		return huma.Error404NotFound("no such preview (it was discarded or expired)")
+	}
+	return s.backupErr(err)
+}
+
 type backupUploaded struct {
 	Upload string `json:"upload" doc:"The uploaded file's id, for inspect and import"`
 	Size   int64  `json:"size" doc:"Its size in bytes"`

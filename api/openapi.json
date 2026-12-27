@@ -993,6 +993,56 @@
         ],
         "type": "object"
       },
+      "BackupPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/BackupPreviewRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "A stored backup's id",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "parts": {
+            "description": "The parts to compare; none: every part in the backup",
+            "items": {
+              "enum": [
+                "core",
+                "ims",
+                "dns",
+                "epdg-a",
+                "epdg-b",
+                "easymanager"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "passphrase": {
+            "description": "The backup's passphrase, or the age private key text",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string",
+            "writeOnly": true
+          },
+          "upload": {
+            "description": "Or an uploaded file's id (POST /backups/upload)",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "passphrase"
+        ],
+        "type": "object"
+      },
       "BackupUploaded": {
         "additionalProperties": false,
         "properties": {
@@ -1401,6 +1451,39 @@
         ],
         "type": "object"
       },
+      "ClusterBackupCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "changed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kept": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unchanged": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changed",
+          "added",
+          "removed",
+          "kept",
+          "unchanged"
+        ],
+        "type": "object"
+      },
       "ClusterBackupEntry": {
         "additionalProperties": false,
         "properties": {
@@ -1590,6 +1673,115 @@
           "manifest",
           "verified",
           "restore"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "diffable": {
+            "type": "boolean"
+          },
+          "group": {
+            "enum": [
+              "files",
+              "database",
+              "secrets"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Opaque; URL-escape it in a path",
+            "type": "string"
+          },
+          "kind": {
+            "examples": [
+              "file"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "description": "added: in the backup, not on the host; removed: on the host, not in the backup (a restore removes it); kept: the restore keeps the host's own",
+            "enum": [
+              "changed",
+              "added",
+              "removed",
+              "kept",
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "kind",
+          "name",
+          "status",
+          "diffable",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupItemDiff": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterBackupItemDiff.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backup": {
+            "description": "The item in the backup",
+            "type": "string"
+          },
+          "current": {
+            "description": "The item now, on the cluster",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "language": {
+            "description": "The Monaco language id: yaml, json, ini, shell, xml, sql or text",
+            "examples": [
+              "yaml"
+            ],
+            "type": "string"
+          },
+          "masked": {
+            "description": "A secret was replaced by a keyed fingerprint on both sides",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "truncated": {
+            "description": "A side was cut at 1 MiB",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "language",
+          "current",
+          "backup",
+          "masked",
+          "truncated"
         ],
         "type": "object"
       },
@@ -1856,6 +2048,175 @@
           "paired",
           "owned",
           "nodes"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPreviewPart": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ClusterBackupCounts"
+          },
+          "error": {
+            "type": "string"
+          },
+          "inspect_counts": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupItem"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "The part's key in the item URLs",
+            "enum": [
+              "core",
+              "ims",
+              "dns",
+              "epdg-a",
+              "epdg-b",
+              "easymanager"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The node the part is compared with",
+            "type": "string"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "part": {
+            "description": "The product",
+            "examples": [
+              "EasyOpen5GS"
+            ],
+            "type": "string"
+          },
+          "stage": {
+            "description": "The product's inspect stage",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "ok",
+              "error",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "examples": [
+              "EasyOpen5GS (Node A)"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "kind",
+          "title",
+          "status",
+          "counts",
+          "items"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPreviewResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterBackupPreviewResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "backup": {
+            "description": "The stored backup's id, or upload",
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterBackupPreviewPart"
+            },
+            "type": "array"
+          },
+          "preview": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview",
+          "job_id",
+          "state",
+          "cluster",
+          "backup",
+          "created_at",
+          "expires_at",
+          "parts"
+        ],
+        "type": "object"
+      },
+      "ClusterBackupPreviewStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/ClusterBackupPreviewStarted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job (kind backup.preview)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "preview": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview",
+          "job_id"
         ],
         "type": "object"
       },
@@ -12558,6 +12919,211 @@
           }
         },
         "summary": "Open a backup and check it, without restoring anything",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/preview": {
+      "post": {
+        "description": "Restores nothing. Opens a stored (id) or uploaded (upload) backup, sends each product part, with its one-time passphrase, to the owning product's active node (each ePDG node's part to that node) for a staged inspect, and lists the items a restore would change with their status (changed, added, removed, kept, unchanged). EasyManager's own database part is read from its dump as text, with secrets masked. The job (backup.preview) has one step per part; a part that fails records its error and the job goes on. Read the result with GET /backups/preview/{preview} and each diff with .../parts/{part}/items/{id}. Previews are dropped (and every product stage with them) by DELETE or after 30 minutes. A new preview replaces the user's earlier one. 409 while a backup or restore runs. Audited. Needs backup.full.",
+        "operationId": "startClusterBackupPreview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupPreviewStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mock restore: compare a backup with the cluster as it is now (a job)",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/preview/{preview}": {
+      "delete": {
+        "description": "Deletes each product's inspect stage. Audited (backup.preview.delete). Needs backup.full.",
+        "operationId": "deleteClusterBackupPreview",
+        "parameters": [
+          {
+            "description": "The preview's id, from POST /backups/preview",
+            "in": "path",
+            "name": "preview",
+            "required": true,
+            "schema": {
+              "description": "The preview's id, from POST /backups/preview",
+              "maxLength": 64,
+              "minLength": 8,
+              "pattern": "^[0-9a-f]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Discard a mock restore and every product stage behind it",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      },
+      "get": {
+        "description": "The parts (status pending, running, ok, error or unsupported), each with its counts per status and its items (sorted: changed, added and removed first, then kept, then unchanged). While the job runs the parts fill in. Needs backup.full.",
+        "operationId": "getClusterBackupPreview",
+        "parameters": [
+          {
+            "description": "The preview's id, from POST /backups/preview",
+            "in": "path",
+            "name": "preview",
+            "required": true,
+            "schema": {
+              "description": "The preview's id, from POST /backups/preview",
+              "maxLength": 64,
+              "minLength": 8,
+              "pattern": "^[0-9a-f]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupPreviewResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A mock restore: its parts with their items and counts",
+        "tags": [
+          "backups"
+        ],
+        "x-permission": "backup.full"
+      }
+    },
+    "/backups/preview/{preview}/parts/{part}/items/{id}": {
+      "get": {
+        "description": "Fetched from the product through EasyManager's owner client (EasyManager's own database items are rendered here). Secrets are replaced by a keyed fingerprint on both sides (masked); a side over 1 MiB is cut (truncated). Needs backup.full.",
+        "operationId": "getClusterBackupPreviewItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preview",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 8,
+              "pattern": "^[0-9a-f]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The part's kind",
+            "in": "path",
+            "name": "part",
+            "required": true,
+            "schema": {
+              "description": "The part's kind",
+              "enum": [
+                "core",
+                "ims",
+                "dns",
+                "epdg-a",
+                "epdg-b",
+                "easymanager"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The item's id, URL-escaped (it may hold slashes)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The item's id, URL-escaped (it may hold slashes)",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClusterBackupItemDiff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One item of a mock restore: the host's text now beside the backup's",
         "tags": [
           "backups"
         ],

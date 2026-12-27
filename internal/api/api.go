@@ -332,6 +332,7 @@ func (s *Server) handler() http.Handler {
 		s.registerCluster()
 		s.registerClusterOwn()
 		s.registerBackups()
+		s.registerBackupPreview()
 		s.registerAlerts()
 		s.registerReleases()
 		s.registerSystemUpgrade()

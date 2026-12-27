@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { DatabaseBackup, Download, FileSearch, History, Rocket, RotateCcw, Trash2, Upload } from "lucide-react";
+import { DatabaseBackup, Download, FileSearch, History, Rocket, RotateCcw, ScanSearch, Trash2, Upload } from "lucide-react";
 import { api, appHeaders, errorMessage, unwrap, ApiError, type Schemas } from "@/lib/api";
 import { socket } from "@/lib/ws";
 import { fmtRelative, fmtTime } from "@/lib/utils";
@@ -28,6 +28,7 @@ import {
 } from "@/lib/backups";
 import { Page } from "@/components/layout/AppShell";
 import { useJob } from "@/components/config/JobProgress";
+import { MockRestore, type MockTarget } from "@/components/backups/MockRestore";
 import {
   Badge,
   Button,
@@ -102,6 +103,7 @@ function BackupsTab() {
   const [job, setJob] = useState<number | undefined>();
   const [make, setMake] = useState(false);
   const [inspect, setInspect] = useState<{ id?: string; upload?: string; name: string } | undefined>();
+  const [mock, setMock] = useState<MockTarget | undefined>();
   const [restore, setRestore] = useState<Entry | undefined>();
   const [del, setDel] = useState<Entry | undefined>();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -202,6 +204,10 @@ function BackupsTab() {
                         <FileSearch className="size-3.5" />
                         Inspect
                       </Button>
+                      <Button size="sm" onClick={() => setMock({ id: e.id, name: e.file })}>
+                        <ScanSearch className="size-3.5" />
+                        Mock Restore
+                      </Button>
                       <Button size="sm" onClick={() => setRestore(e)}>
                         <RotateCcw className="size-3.5" />
                         Restore
@@ -232,7 +238,8 @@ function BackupsTab() {
           setJob(id);
         }}
       />
-      {inspect && <InspectDialog target={inspect} onClose={() => setInspect(undefined)} />}
+      {inspect && <InspectDialog target={inspect} onClose={() => setInspect(undefined)} onMock={(t) => { setInspect(undefined); setMock(t); }} />}
+      {mock && <MockRestore target={mock} onClose={() => setMock(undefined)} renderJob={(id) => <JobCard id={id} title="Comparing the Backup" />} />}
       {restore && <RestoreWizard entry={restore} onClose={() => setRestore(undefined)} />}
       <Confirm
         open={!!del}
@@ -354,7 +361,7 @@ function useInspect(target: { id?: string; upload?: string }) {
   });
 }
 
-function InspectDialog({ target, onClose }: { target: { id?: string; upload?: string; name: string }; onClose: () => void }) {
+function InspectDialog({ target, onClose, onMock }: { target: { id?: string; upload?: string; name: string }; onClose: () => void; onMock: (t: MockTarget) => void }) {
   const qc = useQueryClient();
   const [pass, setPass] = useState("");
   const insp = useInspect(target);
@@ -376,6 +383,12 @@ function InspectDialog({ target, onClose }: { target: { id?: string; upload?: st
       description="Opens the file, checks every part's checksum and shows what it holds. Nothing changes."
       footer={
         <>
+          {target.upload && insp.data && (
+            <Button onClick={() => onMock({ upload: target.upload, name: target.name })}>
+              <ScanSearch className="size-4" />
+              Mock Restore
+            </Button>
+          )}
           {target.upload && insp.data && (
             <Button variant="primary" loading={imp.isPending} onClick={() => imp.mutate()}>
               Add to Stored Backups

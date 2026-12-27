@@ -69,6 +69,7 @@ type Service struct {
 	d    Deps
 	mu   sync.Mutex
 	busy bool
+	pv   previewBook
 }
 
 // New returns the service and removes staging directories a crash left.

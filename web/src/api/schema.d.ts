@@ -592,6 +592,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mock restore: compare a backup with the cluster as it is now (a job)
+         * @description Restores nothing. Opens a stored (id) or uploaded (upload) backup, sends each product part, with its one-time passphrase, to the owning product's active node (each ePDG node's part to that node) for a staged inspect, and lists the items a restore would change with their status (changed, added, removed, kept, unchanged). EasyManager's own database part is read from its dump as text, with secrets masked. The job (backup.preview) has one step per part; a part that fails records its error and the job goes on. Read the result with GET /backups/preview/{preview} and each diff with .../parts/{part}/items/{id}. Previews are dropped (and every product stage with them) by DELETE or after 30 minutes. A new preview replaces the user's earlier one. 409 while a backup or restore runs. Audited. Needs backup.full.
+         */
+        post: operations["startClusterBackupPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/preview/{preview}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A mock restore: its parts with their items and counts
+         * @description The parts (status pending, running, ok, error or unsupported), each with its counts per status and its items (sorted: changed, added and removed first, then kept, then unchanged). While the job runs the parts fill in. Needs backup.full.
+         */
+        get: operations["getClusterBackupPreview"];
+        put?: never;
+        post?: never;
+        /**
+         * Discard a mock restore and every product stage behind it
+         * @description Deletes each product's inspect stage. Audited (backup.preview.delete). Needs backup.full.
+         */
+        delete: operations["deleteClusterBackupPreview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/preview/{preview}/parts/{part}/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One item of a mock restore: the host's text now beside the backup's
+         * @description Fetched from the product through EasyManager's owner client (EasyManager's own database items are rendered here). Secrets are replaced by a keyed fingerprint on both sides (masked); a side over 1 MiB is cut (truncated). Needs backup.full.
+         */
+        get: operations["getClusterBackupPreviewItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/schedule": {
         parameters: {
             query?: never;
@@ -3440,6 +3504,22 @@ export interface components {
              */
             job_id: number;
         };
+        BackupPreviewRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/BackupPreviewRequest.json
+             */
+            readonly $schema?: string;
+            /** @description A stored backup's id */
+            id?: string;
+            /** @description The parts to compare; none: every part in the backup */
+            parts?: ("core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager")[];
+            /** @description The backup's passphrase, or the age private key text */
+            passphrase: string;
+            /** @description Or an uploaded file's id (POST /backups/upload) */
+            upload?: string;
+        };
         BackupUploaded: {
             /**
              * Format: uri
@@ -3607,6 +3687,18 @@ export interface components {
              */
             up_since?: string;
         };
+        ClusterBackupCounts: {
+            /** Format: int64 */
+            added: number;
+            /** Format: int64 */
+            changed: number;
+            /** Format: int64 */
+            kept: number;
+            /** Format: int64 */
+            removed: number;
+            /** Format: int64 */
+            unchanged: number;
+        };
         ClusterBackupEntry: {
             /**
              * Format: uri
@@ -3689,6 +3781,46 @@ export interface components {
             restore: components["schemas"]["ClusterBackupHint"][];
             /** @description Every part was decrypted and matches its SHA-256 and size in the manifest */
             verified: boolean;
+        };
+        ClusterBackupItem: {
+            diffable: boolean;
+            /** @enum {string} */
+            group: "files" | "database" | "secrets";
+            /** @description Opaque; URL-escape it in a path */
+            id: string;
+            /** @example file */
+            kind: string;
+            name: string;
+            /**
+             * @description added: in the backup, not on the host; removed: on the host, not in the backup (a restore removes it); kept: the restore keeps the host's own
+             * @enum {string}
+             */
+            status: "changed" | "added" | "removed" | "kept" | "unchanged";
+            summary: string;
+        };
+        ClusterBackupItemDiff: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBackupItemDiff.json
+             */
+            readonly $schema?: string;
+            /** @description The item in the backup */
+            backup: string;
+            /** @description The item now, on the cluster */
+            current: string;
+            id: string;
+            /**
+             * @description The Monaco language id: yaml, json, ini, shell, xml, sql or text
+             * @example yaml
+             */
+            language: string;
+            /** @description A secret was replaced by a keyed fingerprint on both sides */
+            masked: boolean;
+            name: string;
+            note?: string;
+            /** @description A side was cut at 1 MiB */
+            truncated: boolean;
         };
         ClusterBackupManifest: {
             /** @description The cluster's name */
@@ -3790,6 +3922,69 @@ export interface components {
             owned: boolean;
             paired: boolean;
             product: string;
+        };
+        ClusterBackupPreviewPart: {
+            counts: components["schemas"]["ClusterBackupCounts"];
+            error?: string;
+            inspect_counts?: {
+                [key: string]: unknown;
+            };
+            items: components["schemas"]["ClusterBackupItem"][];
+            /**
+             * @description The part's key in the item URLs
+             * @enum {string}
+             */
+            kind: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager";
+            /** @description The node the part is compared with */
+            node?: string;
+            notice?: string;
+            /**
+             * @description The product
+             * @example EasyOpen5GS
+             */
+            part: string;
+            /** @description The product's inspect stage */
+            stage?: string;
+            /** @enum {string} */
+            status: "pending" | "running" | "ok" | "error" | "unsupported";
+            /** @example EasyOpen5GS (Node A) */
+            title: string;
+        };
+        ClusterBackupPreviewResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBackupPreviewResult.json
+             */
+            readonly $schema?: string;
+            /** @description The stored backup's id, or upload */
+            backup: string;
+            cluster: string;
+            /** Format: date-time */
+            created_at: string;
+            error?: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: int64 */
+            job_id: number;
+            parts: components["schemas"]["ClusterBackupPreviewPart"][];
+            preview: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+        };
+        ClusterBackupPreviewStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/ClusterBackupPreviewStarted.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job (kind backup.preview)
+             */
+            job_id: number;
+            preview: string;
         };
         ClusterBackupSchedule: {
             /**
@@ -8632,6 +8827,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterBackupInspection"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startClusterBackupPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupPreviewStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getClusterBackupPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The preview's id, from POST /backups/preview */
+                preview: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupPreviewResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteClusterBackupPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The preview's id, from POST /backups/preview */
+                preview: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getClusterBackupPreviewItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preview: string;
+                /** @description The part's kind */
+                part: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager";
+                /** @description The item's id, URL-escaped (it may hold slashes) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterBackupItemDiff"];
                 };
             };
             /** @description Error */
