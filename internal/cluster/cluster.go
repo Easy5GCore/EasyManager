@@ -121,6 +121,7 @@ type EpdgState struct {
 	ControlActive string                 `json:"control_active,omitempty" required:"false" enum:",a,b" doc:"The node that holds the control role (AAA address and epdg-aaa); it keeps the Active badge"`
 	Serving       map[string]EpdgServing `json:"serving,omitempty" required:"false" doc:"Per node (a, b): its serving state; dual-active only"`
 	Buckets       []EpdgBucket           `json:"buckets,omitempty" required:"false" doc:"Every SWu address bucket; dual-active only"`
+	Balance       *EpdgBalance           `json:"balance,omitempty" required:"false" doc:"Target against actual share of the sessions; dual-active only"`
 }
 
 // EpdgServing is one node's serving state.
@@ -130,6 +131,16 @@ type EpdgServing struct {
 	Calls    int  `json:"calls" doc:"Sessions with a voice bearer (QCI 1 or 2)"`
 	Held     int  `json:"held" doc:"Buckets the node holds"`
 	Draining bool `json:"draining" doc:"The node is drained: it holds none and takes none"`
+	Weight      int     `json:"weight" doc:"The node's load-balancing weight (0-100)"`
+	TargetShare float64 `json:"target_share" doc:"The share of the sessions the weights ask for, in percent"`
+	ActualShare float64 `json:"actual_share" doc:"The share of the sessions the node serves now, in percent"`
+}
+
+// EpdgBalance is how far the sessions are from the weights.
+type EpdgBalance struct {
+	Target       map[string]float64 `json:"target" doc:"Per node (a, b): the share of the sessions the weights ask for, in percent"`
+	Actual       map[string]float64 `json:"actual" doc:"Per node: the share the node serves now, in percent"`
+	DeviationPct float64            `json:"deviation_pct" doc:"The largest gap between target and actual over the nodes, in percentage points"`
 }
 
 // EpdgBucket is one SWu address bucket.

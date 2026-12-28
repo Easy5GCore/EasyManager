@@ -2778,6 +2778,38 @@
         ],
         "type": "object"
       },
+      "ClusterEpdgBalance": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "Per node: the share the node serves now, in percent",
+            "type": "object"
+          },
+          "deviation_pct": {
+            "description": "The largest gap between target and actual over the nodes, in percentage points",
+            "format": "double",
+            "type": "number"
+          },
+          "target": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "Per node (a, b): the share of the sessions the weights ask for, in percent",
+            "type": "object"
+          }
+        },
+        "required": [
+          "target",
+          "actual",
+          "deviation_pct"
+        ],
+        "type": "object"
+      },
       "ClusterEpdgBucket": {
         "additionalProperties": false,
         "properties": {
@@ -2855,6 +2887,11 @@
       "ClusterEpdgServing": {
         "additionalProperties": false,
         "properties": {
+          "actual_share": {
+            "description": "The share of the sessions the node serves now, in percent",
+            "format": "double",
+            "type": "number"
+          },
           "calls": {
             "description": "Sessions with a voice bearer (QCI 1 or 2)",
             "format": "int64",
@@ -2877,6 +2914,16 @@
             "description": "IKE sessions on the node",
             "format": "int64",
             "type": "integer"
+          },
+          "target_share": {
+            "description": "The share of the sessions the weights ask for, in percent",
+            "format": "double",
+            "type": "number"
+          },
+          "weight": {
+            "description": "The node's load-balancing weight (0-100)",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -2884,13 +2931,20 @@
           "sessions",
           "calls",
           "held",
-          "draining"
+          "draining",
+          "weight",
+          "target_share",
+          "actual_share"
         ],
         "type": "object"
       },
       "ClusterEpdgState": {
         "additionalProperties": false,
         "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/ClusterEpdgBalance",
+            "description": "Target against actual share of the sessions; dual-active only"
+          },
           "buckets": {
             "description": "Every SWu address bucket; dual-active only",
             "items": {
@@ -3987,12 +4041,20 @@
             "description": "The kit accepted the action",
             "type": "boolean"
           },
+          "kit_job": {
+            "description": "Restart only: the kit's job on that node (a drained restart takes minutes); follow it at /epdg/\u003cnode\u003e/jobs/\u003cid\u003e",
+            "type": "string"
+          },
           "moved": {
             "description": "The bucket addresses that moved",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "node": {
+            "description": "The node that took the command",
+            "type": "string"
           },
           "reason": {
             "description": "Why not, when it did not",
@@ -4536,6 +4598,136 @@
           "items",
           "adopted",
           "telegram"
+        ],
+        "type": "object"
+      },
+      "FleetBalanceSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetBalanceSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auto_handback": {
+            "description": "Off: buckets stay where they are after a failover until an operator hands them back",
+            "type": "boolean"
+          },
+          "call_quiet_sec": {
+            "description": "Seconds without media before a bucket counts as call-free",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "call_rtp_bps": {
+            "description": "Media bytes per second above which a tunnel counts as carrying a call",
+            "format": "int64",
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "hold_down_min": {
+            "description": "Minutes before a preferred node takes a bucket back (1 minute to 24 hours)",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_moves_per_10m": {
+            "description": "Bucket moves allowed per 10 minutes across the pair (hand-backs and operator moves, not Force)",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "preferred": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Per bucket address: a or b. Empty: the weights decide. Set for every bucket or for none",
+            "type": "object"
+          },
+          "preview_split": {
+            "description": "The preferred node per bucket, in bucket order, as the weights (or the overrides) give it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "weight_a": {
+            "description": "Node A's weight (0-100): the share of the SWu address buckets it prefers",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weight_b": {
+            "description": "Node B's weight (0-100); not both 0",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weight_a",
+          "weight_b",
+          "auto_handback",
+          "hold_down_min",
+          "max_moves_per_10m",
+          "call_quiet_sec",
+          "call_rtp_bps"
+        ],
+        "type": "object"
+      },
+      "FleetBalanceView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetBalanceView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "buckets": {
+            "description": "The pair's SWu bucket addresses, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "differs": {
+            "description": "The keys that differ between the nodes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "in_sync": {
+            "description": "Both nodes hold the same values",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/FleetBalanceSettings"
+          },
+          "supported": {
+            "description": "The pair runs dual-active on a kit with the load-balancing keys",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "supported",
+          "buckets",
+          "settings",
+          "in_sync"
         ],
         "type": "object"
       },
@@ -16200,6 +16392,80 @@
           "diagnostics"
         ],
         "x-permission": "diag.run"
+      }
+    },
+    "/epdg/balance": {
+      "get": {
+        "description": "Read from both nodes' site settings (weights, hand-back, hold-down, move limit, call detection, per-bucket preferred overrides). supported is false unless the pair runs dual-active. in_sync is false when the two nodes' values differ (differs names the keys). A call runs on the node that holds the phone's tunnel and the tunnel lands on the node that holds the SWu address the phone connected to: the weights act when phones attach, never on a call in progress.",
+        "operationId": "getEpdgBalance",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetBalanceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The ePDG pair's load-balancing settings",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      },
+      "put": {
+        "description": "Writes the kit site keys SWU_WEIGHT_A, SWU_WEIGHT_B, BUCKET_AUTO_HANDBACK, BUCKET_HOLD_DOWN, BUCKET_MAX_MOVES, CALL_QUIET_SEC, CALL_RTP_BPS and SWU_PREFERRED on node A and then node B, each applied with restart [] (no drain, no restart). Needs the pair in dual-active mode (409) and both nodes owned. Audited as epdg.balance.save.",
+        "operationId": "putEpdgBalance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetBalanceSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetBalanceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the ePDG pair's load-balancing settings on both nodes and apply them live",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/epdg/buckets": {

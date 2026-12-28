@@ -29,6 +29,8 @@ type kitNode struct {
 	swu        string
 	epdgIP     string
 	jobPolls   int
+	extra      map[string]string // other site keys (the load-balancing ones)
+	applied    []string          // the restart list of each apply
 }
 
 type kitBucket struct {
@@ -148,7 +150,26 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 	case "GET /api/v1/ha":
 		return put(map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": true}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}})
 	case "GET /api/v1/settings":
-		return put(map[string]any{"values": map[string]string{"SWU_BUCKETS": nd.swu, "EPDG_IP": nd.epdgIP}})
+		vals := map[string]string{"SWU_BUCKETS": nd.swu, "EPDG_IP": nd.epdgIP, "EPDG_MODE": nd.mode}
+		for kk, v := range nd.extra {
+			vals[kk] = v
+		}
+		return put(map[string]any{"values": vals, "hash": "h1"})
+	case "PUT /api/v1/settings":
+		if nd.extra == nil {
+			nd.extra = map[string]string{}
+		}
+		if vs, ok := body["values"].(map[string]any); ok {
+			for kk, v := range vs {
+				nd.extra[kk], _ = v.(string)
+			}
+		}
+		k.log("settings " + letter)
+		return nil
+	case "POST /api/v1/settings/apply":
+		nd.applied = append(nd.applied, fmt.Sprint(body["restart"]))
+		k.log("apply " + letter + " " + fmt.Sprint(body["restart"]))
+		return put(map[string]any{"job_id": "m-" + letter + "-apply"})
 	case "GET /api/v1/epdg/health":
 		return put(map[string]any{"status": "ok"})
 	case "GET /api/v1/epdg/status":

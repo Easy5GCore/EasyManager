@@ -45,6 +45,17 @@ type KitServing struct {
 	Calls    int    `json:"calls"`
 	Held     int    `json:"held"`
 	Draining bool   `json:"draining"`
+	// load balancing (contract section 10); the shares are percent or a fraction of 1 (see percent)
+	Weight      *int     `json:"weight,omitempty"`
+	TargetShare *float64 `json:"target_share,omitempty"`
+	ActualShare *float64 `json:"actual_share,omitempty"`
+}
+
+// KitBalance is the pair's balance as the kit reports it.
+type KitBalance struct {
+	Target       map[string]float64 `json:"target"`
+	Actual       map[string]float64 `json:"actual"`
+	DeviationPct *float64           `json:"deviation_pct"`
 }
 
 // KitBucket is one bucket as the kit reports it.
@@ -77,6 +88,7 @@ type KitBuckets struct {
 	Buckets       []KitBucket           `json:"buckets"`
 	HoldDownUntil map[string]string     `json:"hold_down_until,omitempty"`
 	Alerts        []string              `json:"alerts,omitempty"`
+	Balance       *KitBalance           `json:"balance,omitempty"`
 }
 
 // DualActive says the pair runs in dual-active mode.
@@ -138,8 +150,19 @@ func (k *KitBuckets) EpdgState(controlActive string) cluster.EpdgState {
 	}
 	st.Serving = map[string]cluster.EpdgServing{}
 	for n, sv := range k.Serving {
-		st.Serving[n] = cluster.EpdgServing{Ready: sv.Ready, Sessions: sv.Sessions, Calls: sv.Calls, Held: sv.Held, Draining: sv.Draining}
+		es := cluster.EpdgServing{Ready: sv.Ready, Sessions: sv.Sessions, Calls: sv.Calls, Held: sv.Held, Draining: sv.Draining}
+		if sv.Weight != nil {
+			es.Weight = *sv.Weight
+		}
+		if sv.TargetShare != nil {
+			es.TargetShare = *sv.TargetShare
+		}
+		if sv.ActualShare != nil {
+			es.ActualShare = *sv.ActualShare
+		}
+		st.Serving[n] = es
 	}
+	fillShares(&st, k)
 	st.Buckets = []cluster.EpdgBucket{}
 	for _, b := range k.Buckets {
 		eb := cluster.EpdgBucket{Index: b.Index, Address: b.Address, Preferred: b.Preferred, Holder: b.Holder, State: b.State, Sessions: b.Sessions, Calls: b.Calls}

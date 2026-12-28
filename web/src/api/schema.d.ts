@@ -1441,6 +1441,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/epdg/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ePDG pair's load-balancing settings
+         * @description Read from both nodes' site settings (weights, hand-back, hold-down, move limit, call detection, per-bucket preferred overrides). supported is false unless the pair runs dual-active. in_sync is false when the two nodes' values differ (differs names the keys). A call runs on the node that holds the phone's tunnel and the tunnel lands on the node that holds the SWu address the phone connected to: the weights act when phones attach, never on a call in progress.
+         */
+        get: operations["getEpdgBalance"];
+        /**
+         * Save the ePDG pair's load-balancing settings on both nodes and apply them live
+         * @description Writes the kit site keys SWU_WEIGHT_A, SWU_WEIGHT_B, BUCKET_AUTO_HANDBACK, BUCKET_HOLD_DOWN, BUCKET_MAX_MOVES, CALL_QUIET_SEC, CALL_RTP_BPS and SWU_PREFERRED on node A and then node B, each applied with restart [] (no drain, no restart). Needs the pair in dual-active mode (409) and both nodes owned. Audited as epdg.balance.save.
+         */
+        put: operations["putEpdgBalance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/epdg/buckets": {
         parameters: {
             query?: never;
@@ -4614,6 +4638,21 @@ export interface components {
              */
             job_id: number;
         };
+        ClusterEpdgBalance: {
+            /** @description Per node: the share the node serves now, in percent */
+            actual: {
+                [key: string]: number;
+            };
+            /**
+             * Format: double
+             * @description The largest gap between target and actual over the nodes, in percentage points
+             */
+            deviation_pct: number;
+            /** @description Per node (a, b): the share of the sessions the weights ask for, in percent */
+            target: {
+                [key: string]: number;
+            };
+        };
         ClusterEpdgBucket: {
             /** @example 192.0.2.30 */
             address: string;
@@ -4645,6 +4684,11 @@ export interface components {
         };
         ClusterEpdgServing: {
             /**
+             * Format: double
+             * @description The share of the sessions the node serves now, in percent
+             */
+            actual_share: number;
+            /**
              * Format: int64
              * @description Sessions with a voice bearer (QCI 1 or 2)
              */
@@ -4663,8 +4707,20 @@ export interface components {
              * @description IKE sessions on the node
              */
             sessions: number;
+            /**
+             * Format: double
+             * @description The share of the sessions the weights ask for, in percent
+             */
+            target_share: number;
+            /**
+             * Format: int64
+             * @description The node's load-balancing weight (0-100)
+             */
+            weight: number;
         };
         ClusterEpdgState: {
+            /** @description Target against actual share of the sessions; dual-active only */
+            balance?: components["schemas"]["ClusterEpdgBalance"];
             /** @description Every SWu address bucket; dual-active only */
             buckets?: components["schemas"]["ClusterEpdgBucket"][];
             /**
@@ -5155,8 +5211,12 @@ export interface components {
             readonly $schema?: string;
             /** @description The kit accepted the action */
             accepted: boolean;
+            /** @description Restart only: the kit's job on that node (a drained restart takes minutes); follow it at /epdg/<node>/jobs/<id> */
+            kit_job?: string;
             /** @description The bucket addresses that moved */
             moved: string[];
+            /** @description The node that took the command */
+            node?: string;
             /** @description Why not, when it did not */
             reason?: string;
             /** @description Bucket addresses left where they are because calls are active on them (use Force to move them) */
@@ -5397,6 +5457,69 @@ export interface components {
             polled_at?: string;
             /** @description Where notifications are set up: the Alerts page (the cluster alert engine) */
             telegram: string;
+        };
+        FleetBalanceSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetBalanceSettings.json
+             */
+            readonly $schema?: string;
+            /** @description Off: buckets stay where they are after a failover until an operator hands them back */
+            auto_handback: boolean;
+            /**
+             * Format: int64
+             * @description Seconds without media before a bucket counts as call-free
+             */
+            call_quiet_sec: number;
+            /**
+             * Format: int64
+             * @description Media bytes per second above which a tunnel counts as carrying a call
+             */
+            call_rtp_bps: number;
+            /**
+             * Format: int64
+             * @description Minutes before a preferred node takes a bucket back (1 minute to 24 hours)
+             */
+            hold_down_min: number;
+            /**
+             * Format: int64
+             * @description Bucket moves allowed per 10 minutes across the pair (hand-backs and operator moves, not Force)
+             */
+            max_moves_per_10m: number;
+            /** @description Per bucket address: a or b. Empty: the weights decide. Set for every bucket or for none */
+            preferred?: {
+                [key: string]: string;
+            };
+            /** @description The preferred node per bucket, in bucket order, as the weights (or the overrides) give it */
+            preview_split?: string[];
+            /**
+             * Format: int64
+             * @description Node A's weight (0-100): the share of the SWu address buckets it prefers
+             */
+            weight_a: number;
+            /**
+             * Format: int64
+             * @description Node B's weight (0-100); not both 0
+             */
+            weight_b: number;
+        };
+        FleetBalanceView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetBalanceView.json
+             */
+            readonly $schema?: string;
+            /** @description The pair's SWu bucket addresses, in order */
+            buckets: string[];
+            /** @description The keys that differ between the nodes */
+            differs?: string[];
+            /** @description Both nodes hold the same values */
+            in_sync: boolean;
+            settings: components["schemas"]["FleetBalanceSettings"];
+            /** @description The pair runs dual-active on a kit with the load-balancing keys */
+            supported: boolean;
         };
         FleetCertificate: {
             dns_names: string[];
@@ -11323,6 +11446,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getEpdgBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetBalanceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putEpdgBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetBalanceSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetBalanceView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
