@@ -23,6 +23,7 @@ import {
   Waypoints,
   DatabaseBackup,
   Stethoscope,
+  ScrollText,
 } from "lucide-react";
 import { CLUSTER_READ, CLUSTER_WRITE } from "@/lib/permissions";
 import { api, unwrap } from "@/lib/api";
@@ -128,7 +129,7 @@ const navSections: { key: string; title?: string; items: string[]; custom?: "sub
   {
     key: "cluster",
     title: "Cluster",
-    items: ["/", "/cluster", "/alerts", "/jobs", "/diagnostics"],
+    items: ["/", "/cluster", "/alerts", "/logs", "/jobs", "/diagnostics"],
   },
   // The single console (design section 10): one entry per subsystem; its
   // whole menu is beside the page.
@@ -342,6 +343,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Alerts",
       icon: <BellRing className="size-4" />,
       perm: CLUSTER_READ,
+    },
+    {
+      to: "/logs",
+      label: "Logs",
+      icon: <ScrollText className="size-4" />,
+      perm: "system.read",
     },
     {
       to: "/jobs",
