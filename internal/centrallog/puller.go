@@ -3,6 +3,7 @@ package centrallog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -208,6 +209,11 @@ func (p *puller) round(ctx context.Context, n Node, cursor, fn string) (more boo
 	}
 	if err := s.w.AppendWait(ctx, entries, state); err != nil {
 		s.reg.dropped(p.id, len(entries))
+		if errors.Is(err, ErrDiskFull) {
+			// the position moved on (the entries are dropped, not read again)
+			s.reg.failed(p.id, err.Error(), now)
+			return false, next, fn, nil
+		}
 		return false, cursor, fn, fmt.Errorf("storing the node's entries: %w", err)
 	}
 	s.reg.contact(p.id, now)

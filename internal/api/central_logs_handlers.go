@@ -21,6 +21,7 @@ import (
 //
 //	GET           /logs/central                  query (newest page; before/after cursors)
 //	GET           /logs/central/export           JSON lines or RFC 5424 text
+//	GET           /logs/central/facets           products, nodes, hosts, units, functions seen in 24 h
 //	GET           /logs/central/sources          every node's feed; POST /logs/central/sources/{id}/repair
 //	GET, PUT      /logs/central/settings         retention by size and age
 //	GET, POST     /logs/shipping                 the operator's syslog servers the merged log is shipped to
@@ -172,6 +173,19 @@ func (s *Server) registerCentralLogs() {
 				}
 				s.auditWrite(context.WithoutCancel(hc.Context()), e)
 			}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "getCentralLogFacets", Method: http.MethodGet, Path: "/logs/central/facets",
+		Summary: "The products, nodes, hosts, units and functions the central log saw in the last 24 hours (filter suggestions)", Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body centrallog.Facets }, error) {
+			if _, err := require(ctx, auth.PermSystemRead); err != nil {
+				return nil, err
+			}
+			svc, err := s.centralLogs()
+			if err != nil {
+				return nil, err
+			}
+			return &struct{ Body centrallog.Facets }{Body: svc.Facets()}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "listCentralLogSources", Method: http.MethodGet, Path: "/logs/central/sources",

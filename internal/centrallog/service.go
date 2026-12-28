@@ -73,6 +73,7 @@ type Service struct {
 	store *Store
 	w     *writer
 	feed  feed
+	facet facets
 	reg   *registry
 	recv  *receiver
 	now   func() time.Time
@@ -140,6 +141,7 @@ func (s *Service) Close() error { return s.store.Close() }
 
 // committed hands a written batch to the live streams and the shippers.
 func (s *Service) committed(batch []*Entry) {
+	s.facet.observe(batch)
 	s.feed.publish(batch)
 	s.shipMu.Lock()
 	for _, w := range s.shippers {
@@ -176,6 +178,9 @@ func (s *Service) Run(ctx context.Context) {
 	wg.Add(1)
 	go func() { defer wg.Done(); s.w.Run(wctx) }()
 
+	if err := s.store.seedFacets(ctx, &s.facet, s.now().Add(-facetWindow)); err != nil {
+		s.o.Log.Debug("central log: reading the recent units and functions", "err", err)
+	}
 	var bg sync.WaitGroup
 	if s.o.SyslogListen != "-" {
 		bg.Add(1)
@@ -668,6 +673,10 @@ func (s *Service) Export(ctx context.Context, f Filter, format string, limit int
 	})
 	return n, err
 }
+
+// Facets lists the products, nodes, hosts, units and functions seen in the
+// last 24 hours.
+func (s *Service) Facets() Facets { return s.facet.list(s.now()) }
 
 // ---- sources
 

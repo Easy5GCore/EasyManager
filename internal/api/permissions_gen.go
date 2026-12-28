@@ -57,6 +57,7 @@ var operationAuth = map[string]opAuth{
 	"forgetCluster":                 {Permissions: []string{"cluster.write"}},
 	"getActiveAlerts":               {Permissions: []string{"cluster.read"}},
 	"getAlertRules":                 {Permissions: []string{"cluster.read"}},
+	"getCentralLogFacets":           {Permissions: []string{"system.read"}},
 	"getCentralLogSettings":         {Permissions: []string{"system.read"}},
 	"getCluster":                    {Permissions: []string{"cluster.read"}},
 	"getClusterBackupPreview":       {Permissions: []string{"backup.full"}},

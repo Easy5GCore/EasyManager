@@ -61,7 +61,6 @@ type registry struct {
 	mu      sync.Mutex
 	sources map[string]*sourceState
 	now     func() time.Time
-	changed func()
 }
 
 func newRegistry(now func() time.Time) *registry {

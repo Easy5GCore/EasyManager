@@ -262,6 +262,7 @@ func (w *shipWorker) run(ctx context.Context, d storedDest) {
 		case <-idle.C:
 		}
 		wait := shipIdle
+		failed := false
 		for ctx.Err() == nil {
 			top, _ := s.store.MaxID(ctx)
 			if backlog := top - cursor; backlog > int64(d.MaxBacklog) {
@@ -302,7 +303,7 @@ func (w *shipWorker) run(ctx context.Context, d storedDest) {
 					}
 					st.State, st.LastError, st.Connected = StateError, msg, false
 				})
-				wait = backoff
+				wait, failed = backoff, true
 				backoff = min(backoff*2, shipBackMax)
 				break
 			}
@@ -319,6 +320,19 @@ func (w *shipWorker) run(ctx context.Context, d storedDest) {
 			if len(batch) < shipBatch {
 				break
 			}
+		}
+		if failed {
+			// the destination failed: new entries do not hurry the retry
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+			select {
+			case <-w.wake:
+			default:
+			}
+			wait = 0
 		}
 		idle.Reset(wait)
 	}

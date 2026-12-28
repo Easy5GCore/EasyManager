@@ -1339,6 +1339,63 @@
         ],
         "type": "object"
       },
+      "CentralLogFacets": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CentralLogFacets.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "functions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "products": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "products",
+          "nodes",
+          "hosts",
+          "units",
+          "functions",
+          "since"
+        ],
+        "type": "object"
+      },
       "CentralLogPage": {
         "additionalProperties": false,
         "properties": {
@@ -17247,6 +17304,38 @@
           }
         },
         "summary": "Download the central log's entries matching a filter as JSON lines or syslog text",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/logs/central/facets": {
+      "get": {
+        "operationId": "getCentralLogFacets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentralLogFacets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The products, nodes, hosts, units and functions the central log saw in the last 24 hours (filter suggestions)",
         "tags": [
           "logs"
         ],
