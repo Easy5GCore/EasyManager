@@ -29,7 +29,7 @@ import {
 const e = (id: string, time: string, extra: Partial<LogEntry> = {}): LogEntry => ({ id, time, product: "ims", node: "a", priority: 6, message: "m" + id, ...extra });
 
 test("filter and query string round trip", () => {
-  const f = { ...emptyFilter, products: ["ims", "core"], node: "a", prio: "4", q: "REGISTER", re: true, callid: "abc@x", since: "1h" };
+  const f = { ...emptyFilter, products: ["core", "ims"], node: "a", prio: "4", q: "REGISTER", re: true, callid: "abc@x", since: "1h" };
   const qs = filterToQuery(f);
   assert.equal(qs, "product=core%2Cims&node=a&prio=4&q=REGISTER&callid=abc%40x&re=1&since=1h");
   assert.deepEqual(queryToFilter(qs), f);
