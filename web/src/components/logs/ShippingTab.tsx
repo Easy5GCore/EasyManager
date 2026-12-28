@@ -40,7 +40,14 @@ export function ShippingTab() {
     queryFn: async () => listOf<ShipDest>(await logsFetch("/logs/shipping"), "destinations"),
     refetchInterval: 5000,
   });
-  useEffect(() => socket.subscribe("logs.shipping", () => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
+  useEffect(
+    () =>
+      socket.subscribe("logs.shipping", (ev) => {
+        if (Array.isArray(ev.data)) qc.setQueryData(KEY, ev.data as ShipDest[]);
+        else void qc.invalidateQueries({ queryKey: KEY });
+      }),
+    [qc],
+  );
   const test = useMutation({
     mutationFn: (d: ShipDest) => logsFetch<ShipTest>(`/logs/shipping/${d.id}/test`, { method: "POST" }),
     onSuccess: (r) => (r.ok ? toast.success(`Test message sent (${r.latency_ms} ms)`) : toast.error(r.error || "The test failed")),

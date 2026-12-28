@@ -31,7 +31,7 @@ export function SourcesTab() {
     else void qc.invalidateQueries({ queryKey: KEY });
   }), [qc]);
   const repair = useMutation({
-    mutationFn: (s: LogSource) => logsFetch("/logs/central/sources/repair", { method: "POST", body: { product: s.product, node: s.node ?? "" } }),
+    mutationFn: (s: LogSource) => logsFetch(`/logs/central/sources/${encodeURIComponent(s.id ?? `${s.product}${s.node ? "-" + s.node : ""}`)}/repair`, { method: "POST" }),
     onSuccess: () => {
       toast.success("Destination applied again");
       void qc.invalidateQueries({ queryKey: KEY });
