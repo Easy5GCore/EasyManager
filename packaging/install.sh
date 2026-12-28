@@ -304,12 +304,23 @@ export DEBIAN_FRONTEND=noninteractive
 APT=(apt-get -y -q -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --no-install-recommends)
 # nftables (the firewall), rsyslog (log shipping) and cloud-guest-utils (growpart) belong to the OS settings API; the
 # ping, traceroute, mtr, dig and tcpdump tools to the diagnostics API (/diag).
-HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils iputils-ping traceroute mtr-tiny dnsutils tcpdump)
+# pkg_present PKG: PKG is installed, or an installed package Provides that name
+# (on newer Ubuntu a name such as dnsutils is only a virtual/transitional name).
+pkg_present() {
+	dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -Eq '^(install|hold) ok installed$' && return 0
+	dpkg-query -W -f='${Status}\t${Provides}\n' 2>/dev/null | awk -F'\t' -v want="$1" '
+		$1 ~ /^(install|hold) ok installed$/ {
+			n = split($2, a, /, */)
+			for (i = 1; i <= n; i++) { sub(/[ \t]*\(.*$/, "", a[i]); if (a[i] == want) { found = 1; exit } }
+		}
+		END { exit found ? 0 : 1 }'
+}
+HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils iputils-ping traceroute mtr-tiny bind9-dnsutils tcpdump)
 
 if [ "$OFFLINE" -eq 1 ]; then
 	step "Checking the host services (offline: no package source is used)"
 	for pkg in "${HOST_PKGS[@]}"; do
-		dpkg -s "$pkg" >/dev/null 2>&1 || die "--offline needs $pkg installed already"
+		pkg_present "$pkg" || die "--offline needs $pkg installed already"
 	done
 else
 	step "Installing host services (MariaDB, chrony, FRR)"
