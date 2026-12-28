@@ -55,7 +55,7 @@ type Entry = Schemas["ClusterBackupEntry"];
 type Inspection = Schemas["ClusterBackupInspection"];
 type Schedule = Schemas["ClusterBackupSchedule"];
 type Parts = ("core" | "ims" | "dns" | "epdg-a" | "epdg-b")[];
-type Tab = "backups" | "schedule" | "deploy";
+type Tab = "backups" | "mock" | "schedule" | "deploy";
 
 const BACKUPS = ["backups"] as const;
 const SCHEDULE = ["backups", "schedule"] as const;
@@ -83,16 +83,30 @@ export function BackupsPage() {
           onChange={setTab}
           options={[
             { value: "backups", label: "Backups" },
+            { value: "mock", label: "Mock Restore" },
             { value: "schedule", label: "Schedule" },
             { value: "deploy", label: "Deploy From Backup" },
           ]}
         />
       </div>
       {tab === "backups" && <BackupsTab />}
+      {tab === "mock" && <MockTab />}
       {tab === "schedule" && <ScheduleTab />}
       {tab === "deploy" && <DeployTab />}
     </Page>
   );
+}
+
+/** uploadBackup sends a backup file to EasyManager's upload area and returns its upload id. */
+async function uploadBackup(f: File): Promise<string> {
+  const h = new Headers({ "Content-Type": "application/octet-stream" });
+  appHeaders("POST", h);
+  const r = await fetch("/api/v1/backups/upload", { method: "POST", headers: h, body: f, credentials: "same-origin" });
+  if (!r.ok) {
+    const p = await r.json().catch(() => ({}) as { detail?: string });
+    throw new ApiError(r.status, p.detail ?? `Upload failed (${r.status})`);
+  }
+  return ((await r.json()) as { upload: string }).upload;
 }
 
 /* ---------- the list ---------- */
@@ -122,15 +136,7 @@ function BackupsTab() {
   async function upload(f: File) {
     setUploading(true);
     try {
-      const h = new Headers({ "Content-Type": "application/octet-stream" });
-      appHeaders("POST", h);
-      const r = await fetch("/api/v1/backups/upload", { method: "POST", headers: h, body: f, credentials: "same-origin" });
-      if (!r.ok) {
-        const p = await r.json().catch(() => ({}) as { detail?: string });
-        throw new ApiError(r.status, p.detail ?? `Upload failed (${r.status})`);
-      }
-      const u = (await r.json()) as { upload: string };
-      setInspect({ upload: u.upload, name: f.name });
+      setInspect({ upload: await uploadBackup(f), name: f.name });
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -170,7 +176,7 @@ function BackupsTab() {
           <Spinner className="m-6" />
         ) : !rows.length ? (
           <Empty icon={<DatabaseBackup className="size-6" />} title="No Backups Yet">
-            Press Back Up Now to make the first one, or upload a file made elsewhere.
+            Press Back Up Now to make the first one, or upload a file made elsewhere. To compare a backup with the cluster without restoring it, open Mock Restore above.
           </Empty>
         ) : (
           <Table>
@@ -305,6 +311,101 @@ function JobCard({ id, title, onDone, onClose }: { id: number; title: string; on
       </div>
       {j?.error && <ErrorBox error={new Error(j.error)} className="m-3" />}
     </Card>
+  );
+}
+
+/* ---------- mock restore ---------- */
+
+type MockSource = "stored" | "upload";
+
+/** MockTab compares a stored or uploaded backup with the cluster as it is now; nothing is restored. */
+function MockTab() {
+  const list = useQuery({ queryKey: BACKUPS, queryFn: () => unwrap(api.GET("/backups")) });
+  const rows = useMemo(() => list.data ?? [], [list.data]);
+  const [source, setSource] = useState<MockSource>("stored");
+  const [picked, setPicked] = useState("");
+  const [file, setFile] = useState<{ upload: string; name: string } | undefined>();
+  const [uploading, setUploading] = useState(false);
+  const [mock, setMock] = useState<MockTarget | undefined>();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // With no stored backup the upload is the only source.
+  const src: MockSource = rows.length ? source : "upload";
+  const entry = rows.find((e) => e.id === picked) ?? rows[0];
+  const target: MockTarget | undefined = src === "stored" ? (entry ? { id: entry.id, name: entry.file } : undefined) : file;
+
+  async function pick(f: File) {
+    setUploading(true);
+    try {
+      setFile({ upload: await uploadBackup(f), name: f.name });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title="Mock Restore"
+          description="Compares a backup with the cluster as it is now. For each product it lists every configuration file, database table and secret the backup would put back, and opens a side-by-side diff of any of them: Now on the left, Backup on the right. Nothing is restored, and closing the comparison discards it."
+        />
+        <div className="space-y-4 p-4">
+          {list.isLoading ? (
+            <Spinner />
+          ) : (
+            <>
+              <ErrorBox error={list.error} />
+              <Field label="Backup">
+                <div>
+                  <Segmented<MockSource>
+                    value={src}
+                    onChange={setSource}
+                    options={[
+                      { value: "stored", label: `Stored Backup (${rows.length})`, disabled: !rows.length },
+                      { value: "upload", label: "Upload a File" },
+                    ]}
+                  />
+                </div>
+              </Field>
+              {src === "stored" && entry && (
+                <Field label="Stored Backup" hint={`Created: ${fmtTime(entry.created_at)}, Parts: ${partsSummary(entry.parts)}, Size: ${fmtBytes(entry.size)}`}>
+                  <Select value={entry.id} onChange={(e) => setPicked(e.target.value)}>
+                    {rows.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.file}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              {src === "upload" && (
+                <Field label="Backup File" hint={rows.length ? "An .easycore-backup file, from this EasyManager or another one." : "No backups are stored on this EasyManager: upload an .easycore-backup file."}>
+                  <div className="flex items-center gap-3">
+                    <input ref={fileRef} type="file" accept=".easycore-backup" hidden onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
+                    <Button onClick={() => fileRef.current?.click()} loading={uploading}>
+                      <Upload className="size-4" />
+                      {file ? "Choose Another File" : "Choose File"}
+                    </Button>
+                    <span className="mono truncate text-xs text-fg-muted">{file ? `Uploaded: ${file.name}` : "No File Chosen"}</span>
+                  </div>
+                </Field>
+              )}
+              <div className="flex justify-end">
+                <Button variant="primary" disabled={!target || uploading} onClick={() => target && setMock(target)}>
+                  <ScanSearch className="size-4" />
+                  Mock Restore
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Card>
+      {mock && <MockRestore target={mock} onClose={() => setMock(undefined)} renderJob={(id) => <JobCard id={id} title="Comparing the Backup" />} />}
+    </div>
   );
 }
 
