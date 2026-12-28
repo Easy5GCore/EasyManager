@@ -1908,6 +1908,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/logs/central": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The central log: entries of every node, filtered, newest page by default
+         * @description Entries of the core, EasyIMS, EasyDNS and ePDG nodes and of EasyManager, oldest first in the page. Follow them live over the WebSocket topic logs.central:?<the same query string> (no before, after, limit, since or until): each event has type "entries" and data {entries: [CentralLogEntry...], skipped: N}; skipped counts entries that matched but were left out to keep up (read them here).
+         */
+        get: operations["queryCentralLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/central/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the central log's entries matching a filter as JSON lines or syslog text */
+        get: operations["exportCentralLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/central/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The central log's retention, its size now and the disk's free space */
+        get: operations["getCentralLogSettings"];
+        /**
+         * Set the central log's retention
+         * @description A size that would leave less than the reserve (10% of the disk, at least 1 GiB) free is refused (422). The oldest entries go first.
+         */
+        put: operations["putCentralLogSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/central/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every node's log feed: receiving or silent, rate, drops, the last error
+         * @description Live over the WebSocket topic logs.sources (type "sources", data [CentralLogSource...], every 2 s).
+         */
+        get: operations["listCentralLogSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/central/sources/{id}/repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply EasyManager's side of a node's feed again now
+         * @description ePDG node: EasyManager's destination in the node's log shipping is checked and set again (address, TCP 5514; the node's other destinations are kept). Core, EasyIMS, EasyDNS node: the node's log is read again at once.
+         */
+        post: operations["repairCentralLogSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/logs/destinations": {
         parameters: {
             query?: never;
@@ -1923,6 +2021,63 @@ export interface paths {
          */
         put: operations["putLogDestinations"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/shipping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The syslog servers the merged central log is shipped to, with their status
+         * @description Live over the WebSocket topic logs.shipping (type "shipping", data [LogShippingDestination...], every 2 s). This ships every node's entries; /logs/destinations ships only EasyManager's own host (rsyslog).
+         */
+        get: operations["listLogShipping"];
+        put?: never;
+        /** Add a syslog server to ship the merged central log to */
+        post: operations["createLogShipping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/shipping/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One shipping destination */
+        get: operations["getLogShipping"];
+        /** Change a shipping destination (empty PEM fields keep what is stored) */
+        put: operations["updateLogShipping"];
+        post?: never;
+        /** Remove a shipping destination */
+        delete: operations["deleteLogShipping"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logs/shipping/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send one test message to a shipping destination now */
+        post: operations["testLogShipping"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3608,6 +3763,220 @@ export interface components {
             tools: string[];
             /** @description The units whose journal can be read. */
             units: string[];
+        };
+        CentralLogEntry: {
+            /** @description Extra fields the source gave: ident (program name), pid, facility, kernel */
+            fields?: {
+                [key: string]: string;
+            };
+            /** @description The function (component) the source files it under, for example pcscf, amf, routing or system (everything no other function names) */
+            function: string;
+            /** @description The node's host name */
+            host: string;
+            /** @description The entry's cursor (pass it as before or after): ids grow in the order entries arrive */
+            id: string;
+            message: string;
+            /**
+             * @description The node of the pair (a or b); empty for a node that is not part of a pair
+             * @enum {string}
+             */
+            node: "" | "a" | "b";
+            /**
+             * Format: int64
+             * @description Syslog severity: 0 emerg, 1 alert, 2 crit, 3 err, 4 warning, 5 notice, 6 info, 7 debug
+             */
+            priority: number;
+            /**
+             * @description core (EasyOpen5GS), ims (EasyIMS), dns (EasyDNS), epdg (the ePDG) or easymanager
+             * @enum {string}
+             */
+            product: "core" | "ims" | "dns" | "epdg" | "easymanager";
+            /**
+             * Format: date-time
+             * @description When EasyManager received it
+             */
+            received: string;
+            /**
+             * Format: date-time
+             * @description When the source logged it (its own timestamp)
+             */
+            time: string;
+            /** @description The systemd unit (without .service), or the program name when the source names no unit */
+            unit: string;
+        };
+        CentralLogPage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CentralLogPage.json
+             */
+            readonly $schema?: string;
+            entries: components["schemas"]["CentralLogEntry"][];
+            /** @description There may be more entries in the paging direction */
+            more: boolean;
+            /** @description Pass as after to read the entries newer than this page */
+            newer_cursor?: string;
+            /** @description Pass as before to read the entries older than this page */
+            older_cursor?: string;
+            /**
+             * Format: int64
+             * @description Entries examined
+             */
+            scanned: number;
+            /** @description The search stopped at its scan or time limit before the page was full: narrow the filter or the time range */
+            truncated?: boolean;
+        };
+        CentralLogSettings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CentralLogSettings.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Entries older than this many days are deleted (default 30)
+             */
+            max_age_days: number;
+            /**
+             * Format: int64
+             * @description The most disk space the central log takes, in MiB (default 2048, less on a small disk); the oldest entries go first
+             */
+            max_size_mb: number;
+        };
+        CentralLogSettingsView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CentralLogSettingsView.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Its free space now
+             */
+            disk_free_bytes: number;
+            /**
+             * Format: int64
+             * @description The size of the file system the log is on
+             */
+            disk_total_bytes: number;
+            /**
+             * Format: int64
+             * @description The size limit in force: max_size_mb, or less when the disk has less room than that
+             */
+            effective_max_size_mb: number;
+            /** Format: int64 */
+            entries: number;
+            /**
+             * Format: int64
+             * @description The database files' size (with free pages the next entries reuse)
+             */
+            file_bytes: number;
+            /**
+             * Format: int64
+             * @description Entries older than this many days are deleted (default 30)
+             */
+            max_age_days: number;
+            /**
+             * Format: int64
+             * @description The largest max_size_mb the disk allows now (its free space plus what the log uses, less the reserve kept free)
+             */
+            max_allowed_mb: number;
+            /**
+             * Format: int64
+             * @description The most disk space the central log takes, in MiB (default 2048, less on a small disk); the oldest entries go first
+             */
+            max_size_mb: number;
+            /** Format: date-time */
+            newest?: string;
+            note?: string;
+            /**
+             * Format: date-time
+             * @description The oldest entry kept
+             */
+            oldest?: string;
+            /**
+             * Format: int64
+             * @description Space always left free on that file system (10% of it, at least 1 GiB)
+             */
+            reserve_bytes: number;
+            /**
+             * Format: int64
+             * @description Disk space the entries and their search index take
+             */
+            used_bytes: number;
+            /** @description Entries are being stored; false when the disk is nearly full (new entries are dropped and counted until there is room) */
+            writing: boolean;
+        };
+        CentralLogSource: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CentralLogSource.json
+             */
+            readonly $schema?: string;
+            /** @description The node's management address */
+            address: string;
+            /** @description syslog: the node holds a connection to the receiver; api: the last read succeeded; journal: the follower runs */
+            connected: boolean;
+            /**
+             * Format: int64
+             * @description Entries lost on EasyManager's side (the store was behind or the disk nearly full)
+             */
+            dropped: number;
+            hostname: string;
+            /** @description core-a, ims-b, dns-a, epdg-b, easymanager... */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When EasyManager last heard from the node (a successful read, or data on the connection)
+             */
+            last_contact_at?: string;
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+            /**
+             * Format: date-time
+             * @description When the newest entry from this node arrived
+             */
+            last_message_at?: string;
+            /**
+             * @description api: EasyManager reads the node's central log over its API every second (core, EasyIMS, EasyDNS); syslog: the node's rsyslog sends to EasyManager's receiver on TCP 5514 (ePDG); journal: EasyManager's own journal
+             * @enum {string}
+             */
+            method: "api" | "syslog" | "journal";
+            /**
+             * @description The node of the pair; empty for EasyManager when it is a single node
+             * @enum {string}
+             */
+            node: "" | "a" | "b";
+            /** @description What EasyManager did or noticed, for example that it recreated its destination on the node */
+            note?: string;
+            /** @enum {string} */
+            product: "core" | "ims" | "dns" | "epdg" | "easymanager";
+            /**
+             * Format: int64
+             * @description Entries received in the last minute
+             */
+            rate_per_minute: number;
+            /**
+             * Format: int64
+             * @description Entries received since EasyManager started
+             */
+            received: number;
+            /**
+             * Format: int64
+             * @description Messages refused (syslog: unreadable or over the size limit)
+             */
+            rejected: number;
+            /** @description The node's role as the cluster view last showed it: active, standby, single... */
+            role: string;
+            /**
+             * @description receiving: entries arrive (api: the last read succeeded within 15 s; syslog: a connection is open or an entry came in the last 5 minutes); silent: nothing heard; error: the last attempt failed (see last_error); pending: not tried yet
+             * @enum {string}
+             */
+            state: "receiving" | "silent" | "error" | "pending";
         };
         CertInfo: {
             /** Format: int64 */
@@ -5854,6 +6223,190 @@ export interface components {
             priority: number;
             time: string;
             unit: string;
+        };
+        LogShippingDestination: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogShippingDestination.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            created_at: string;
+            enabled?: boolean;
+            /**
+             * Format: int64
+             * @description Syslog facility number written into every message (16 is local0); -1 keeps each entry's own
+             * @default -1
+             */
+            facility: number;
+            /**
+             * @description rfc5424: syslog with each entry's own host name and program, and its product, node and function as structured data; rfc3164: BSD syslog; json: one JSON object per message
+             * @default rfc5424
+             * @enum {string}
+             */
+            format: "rfc5424" | "rfc3164" | "json";
+            /** @description A CA bundle is stored */
+            has_ca: boolean;
+            /** @description A client certificate and key are stored */
+            has_client_cert: boolean;
+            /** @description The syslog server: a host name or IP address */
+            host: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description Entries kept waiting while the server is unreachable; when more are waiting the oldest are skipped (and counted as dropped)
+             * @default 200000
+             */
+            max_backlog: number;
+            /**
+             * Format: int64
+             * @description Send entries with priority <= this (0 emerg ... 7 debug); 7 sends everything
+             * @default 7
+             */
+            max_priority: number;
+            name: string;
+            /** @description Nodes to send (a, b); empty sends both */
+            nodes?: string[];
+            /**
+             * Format: int64
+             * @default 514
+             */
+            port: number;
+            /** @description Products to send (core, ims, dns, epdg, easymanager); empty sends every product */
+            products?: string[];
+            status: components["schemas"]["LogShippingStatus"];
+            /** @description Name the server's certificate must carry; empty uses the host */
+            tls_server_name?: string;
+            /**
+             * @description Verify the server's certificate and name (turn off only for testing)
+             * @default true
+             */
+            tls_verify: boolean;
+            /**
+             * @description udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)
+             * @default tcp
+             * @enum {string}
+             */
+            transport: "udp" | "tcp" | "tls";
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LogShippingInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogShippingInput.json
+             */
+            readonly $schema?: string;
+            /** @description CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one */
+            ca_pem?: string;
+            /** @description Remove the stored CA bundle (the system roots are used) */
+            clear_ca?: boolean;
+            /** @description Remove the stored client certificate and key */
+            clear_client_cert?: boolean;
+            /** @description Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem */
+            client_cert_pem?: string;
+            /** @description Client private key (PEM); write-only, never shown again */
+            client_key_pem?: string;
+            enabled?: boolean;
+            /**
+             * Format: int64
+             * @description Syslog facility number written into every message (16 is local0); -1 keeps each entry's own
+             * @default -1
+             */
+            facility: number;
+            /**
+             * @description rfc5424: syslog with each entry's own host name and program, and its product, node and function as structured data; rfc3164: BSD syslog; json: one JSON object per message
+             * @default rfc5424
+             * @enum {string}
+             */
+            format: "rfc5424" | "rfc3164" | "json";
+            /** @description The syslog server: a host name or IP address */
+            host: string;
+            /**
+             * Format: int64
+             * @description Entries kept waiting while the server is unreachable; when more are waiting the oldest are skipped (and counted as dropped)
+             * @default 200000
+             */
+            max_backlog: number;
+            /**
+             * Format: int64
+             * @description Send entries with priority <= this (0 emerg ... 7 debug); 7 sends everything
+             * @default 7
+             */
+            max_priority: number;
+            name: string;
+            /** @description Nodes to send (a, b); empty sends both */
+            nodes?: string[];
+            /**
+             * Format: int64
+             * @default 514
+             */
+            port: number;
+            /** @description Products to send (core, ims, dns, epdg, easymanager); empty sends every product */
+            products?: string[];
+            /** @description Name the server's certificate must carry; empty uses the host */
+            tls_server_name?: string;
+            /**
+             * @description Verify the server's certificate and name (turn off only for testing)
+             * @default true
+             */
+            tls_verify: boolean;
+            /**
+             * @description udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)
+             * @default tcp
+             * @enum {string}
+             */
+            transport: "udp" | "tcp" | "tls";
+        };
+        LogShippingStatus: {
+            /**
+             * Format: int64
+             * @description Entries waiting to be sent (an upper bound: the destination's filters may skip some)
+             */
+            backlog: number;
+            /** @description A connection to the server is open (tcp, tls) or the last datagram went out (udp) */
+            connected: boolean;
+            /**
+             * Format: int64
+             * @description Entries skipped because more than max_backlog were waiting
+             */
+            dropped: number;
+            last_error?: string;
+            /** Format: date-time */
+            last_error_at?: string;
+            /** Format: date-time */
+            last_success_at?: string;
+            /**
+             * Format: int64
+             * @description Messages delivered since EasyManager started
+             */
+            sent: number;
+            /**
+             * Format: date-time
+             * @description The time of the newest entry delivered
+             */
+            sent_through?: string;
+            /**
+             * @description disabled; pending: nothing sent yet; ok: the last delivery succeeded; error: the last one failed (see last_error)
+             * @enum {string}
+             */
+            state: "disabled" | "pending" | "ok" | "error";
+        };
+        LogShippingTestResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/LogShippingTestResult.json
+             */
+            readonly $schema?: string;
+            error?: string;
+            /** Format: int64 */
+            latency_ms: number;
+            /** @description The test message that was sent */
+            message: string;
+            ok: boolean;
         };
         LoginBody: {
             /**
@@ -11193,6 +11746,248 @@ export interface operations {
             };
         };
     };
+    queryCentralLogs: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated products: core, ims, dns, epdg, easymanager; empty means all */
+                product?: string;
+                /** @description Comma-separated nodes: a, b; empty means both */
+                node?: string;
+                /** @description Comma-separated host names */
+                host?: string;
+                /** @description Comma-separated units (as the entries show them, without .service) */
+                unit?: string;
+                /** @description Comma-separated functions (pcscf, amf, routing, system...) */
+                fn?: string;
+                /** @description Highest priority to include (0 emerg ... 7 debug): 3 shows errors and worse */
+                prio?: number;
+                /** @description Start: RFC 3339, or a time back from now (15m, 1h, 7d) */
+                since?: string;
+                /** @description End (exclusive): RFC 3339, or a time back from now */
+                until?: string;
+                /** @description Text to find (case-insensitive), or an RE2 expression with re=1 */
+                q?: string;
+                /** @description Treat q as a regular expression */
+                re?: boolean;
+                /** @description Quick filter: SIP Call-ID */
+                callid?: string;
+                /** @description Quick filter: IMSI, MSISDN or IMPU */
+                sub?: string;
+                /** @description Quick filter: IP address */
+                ip?: string;
+                /** @description Return entries older than this cursor (scroll back) */
+                before?: string;
+                /** @description Return entries newer than this cursor (catch up) */
+                after?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralLogPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    exportCentralLogs: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated products: core, ims, dns, epdg, easymanager; empty means all */
+                product?: string;
+                /** @description Comma-separated nodes: a, b; empty means both */
+                node?: string;
+                /** @description Comma-separated host names */
+                host?: string;
+                /** @description Comma-separated units (as the entries show them, without .service) */
+                unit?: string;
+                /** @description Comma-separated functions (pcscf, amf, routing, system...) */
+                fn?: string;
+                /** @description Highest priority to include (0 emerg ... 7 debug): 3 shows errors and worse */
+                prio?: number;
+                /** @description Start: RFC 3339, or a time back from now (15m, 1h, 7d) */
+                since?: string;
+                /** @description End (exclusive): RFC 3339, or a time back from now */
+                until?: string;
+                /** @description Text to find (case-insensitive), or an RE2 expression with re=1 */
+                q?: string;
+                /** @description Treat q as a regular expression */
+                re?: boolean;
+                /** @description Quick filter: SIP Call-ID */
+                callid?: string;
+                /** @description Quick filter: IMSI, MSISDN or IMPU */
+                sub?: string;
+                /** @description Quick filter: IP address */
+                ip?: string;
+                /** @description jsonl: one JSON object per line; syslog: RFC 5424 lines with each entry's own host */
+                format?: "jsonl" | "syslog";
+                /** @description Most entries; without since, the newest ones */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getCentralLogSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralLogSettingsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putCentralLogSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CentralLogSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralLogSettingsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listCentralLogSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralLogSource"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    repairCentralLogSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description core-a, ims-b, epdg-a, easymanager... */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralLogSource"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     getLogDestinations: {
         parameters: {
             query?: never;
@@ -11242,6 +12037,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HostJobRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listLogShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogShippingDestination"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createLogShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogShippingInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogShippingDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getLogShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogShippingDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    updateLogShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogShippingInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogShippingDestination"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteLogShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    testLogShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogShippingTestResult"];
                 };
             };
             /** @description Error */

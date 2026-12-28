@@ -222,9 +222,19 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	// Diagnostics: the root helper (easymanager-upgrade.path) runs the tools; the API reads the job files.
 	diagMgr := &diag.Manager{Cfg: diagenv.New(cfg.StateDir, -1), Registry: selfEnv.Registry()}
 	alertSvc := newAlertService(database, store, fleetSvc, tlsStore, hub, log)
+	centralLog, err := newCentralLog(cfg, database, store, fleetSvc, osSvc, managerView(manager, cfg, netStore, pairView(cfg, ctl)),
+		withPair(managerIdentity(cfg, manager, tlsStore, netStore), cfg, ctl), log)
+	if err != nil {
+		// the rest of EasyManager runs without it (the Logs page answers 503)
+		log.Error("central log: cannot open its store", "err", err)
+	} else {
+		defer centralLog.Close()
+		centralLog.RegisterTopics(hub)
+	}
 	deps := api.Deps{
-		Alerts:   alertSvc,
-		Releases: relStore, SelfUpgrade: selfSvc, OS: osSvc, Diag: diagMgr,
+		Alerts:      alertSvc,
+		CentralLogs: centralLog,
+		Releases:    relStore, SelfUpgrade: selfSvc, OS: osSvc, Diag: diagMgr,
 		Config: cfg, DB: database, Auth: authSvc, Audit: auditLog, Jobs: runner, Hub: hub, TLS: tlsStore,
 		Secrets: store, Network: netStore, Fleet: fleetSvc, Backups: backupSvc, Console: consoleProxy, Log: log, SetupToken: setup.get, SetupDone: setup.done,
 		HA: haDeps(cfg, ctl, tlsStore),
@@ -262,6 +272,10 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	go func() { defer bg.Done(); backupSvc.Run(ctx) }()
 	bg.Add(1)
 	go func() { defer bg.Done(); alertSvc.Run(ctx) }()
+	if centralLog != nil {
+		bg.Add(1)
+		go func() { defer bg.Done(); centralLog.Run(ctx) }()
+	}
 	// A re-addressed node tells its peer the new management address over the pair link, until the peer has taken it.
 	bg.Add(1)
 	go func() { defer bg.Done(); peerAddressReconciler(cfg).Run(ctx) }()

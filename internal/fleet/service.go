@@ -81,6 +81,8 @@ type Service struct {
 	clients map[string]*Core
 	// owners are the products EasyManager has claimed (core, ims, epdg-a, epdg-b).
 	owners map[string]*ownState
+	// beforeRelease run before an owner token is released (OnRelease).
+	beforeRelease []func(ctx context.Context, product string)
 	// learned are node addresses and pins a product vouched for (console).
 	learned map[string]learnedNode
 	// peerTry is when each product's claimed node was last asked for its pair (peerRefresh).

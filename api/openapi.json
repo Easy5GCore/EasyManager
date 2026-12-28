@@ -1258,6 +1258,390 @@
         ],
         "type": "object"
       },
+      "CentralLogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Extra fields the source gave: ident (program name), pid, facility, kernel",
+            "type": "object"
+          },
+          "function": {
+            "description": "The function (component) the source files it under, for example pcscf, amf, routing or system (everything no other function names)",
+            "type": "string"
+          },
+          "host": {
+            "description": "The node's host name",
+            "type": "string"
+          },
+          "id": {
+            "description": "The entry's cursor (pass it as before or after): ids grow in the order entries arrive",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "node": {
+            "description": "The node of the pair (a or b); empty for a node that is not part of a pair",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "description": "Syslog severity: 0 emerg, 1 alert, 2 crit, 3 err, 4 warning, 5 notice, 6 info, 7 debug",
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "product": {
+            "description": "core (EasyOpen5GS), ims (EasyIMS), dns (EasyDNS), epdg (the ePDG) or easymanager",
+            "enum": [
+              "core",
+              "ims",
+              "dns",
+              "epdg",
+              "easymanager"
+            ],
+            "type": "string"
+          },
+          "received": {
+            "description": "When EasyManager received it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "time": {
+            "description": "When the source logged it (its own timestamp)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The systemd unit (without .service), or the program name when the source names no unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "time",
+          "received",
+          "product",
+          "node",
+          "host",
+          "function",
+          "unit",
+          "priority",
+          "message"
+        ],
+        "type": "object"
+      },
+      "CentralLogPage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CentralLogPage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CentralLogEntry"
+            },
+            "type": "array"
+          },
+          "more": {
+            "description": "There may be more entries in the paging direction",
+            "type": "boolean"
+          },
+          "newer_cursor": {
+            "description": "Pass as after to read the entries newer than this page",
+            "type": "string"
+          },
+          "older_cursor": {
+            "description": "Pass as before to read the entries older than this page",
+            "type": "string"
+          },
+          "scanned": {
+            "description": "Entries examined",
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "The search stopped at its scan or time limit before the page was full: narrow the filter or the time range",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "more",
+          "scanned"
+        ],
+        "type": "object"
+      },
+      "CentralLogSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CentralLogSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "max_age_days": {
+            "description": "Entries older than this many days are deleted (default 30)",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_size_mb": {
+            "description": "The most disk space the central log takes, in MiB (default 2048, less on a small disk); the oldest entries go first",
+            "format": "int64",
+            "minimum": 64,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_size_mb",
+          "max_age_days"
+        ],
+        "type": "object"
+      },
+      "CentralLogSettingsView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CentralLogSettingsView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "disk_free_bytes": {
+            "description": "Its free space now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disk_total_bytes": {
+            "description": "The size of the file system the log is on",
+            "format": "int64",
+            "type": "integer"
+          },
+          "effective_max_size_mb": {
+            "description": "The size limit in force: max_size_mb, or less when the disk has less room than that",
+            "format": "int64",
+            "type": "integer"
+          },
+          "entries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file_bytes": {
+            "description": "The database files' size (with free pages the next entries reuse)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_age_days": {
+            "description": "Entries older than this many days are deleted (default 30)",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_allowed_mb": {
+            "description": "The largest max_size_mb the disk allows now (its free space plus what the log uses, less the reserve kept free)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "max_size_mb": {
+            "description": "The most disk space the central log takes, in MiB (default 2048, less on a small disk); the oldest entries go first",
+            "format": "int64",
+            "minimum": 64,
+            "type": "integer"
+          },
+          "newest": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "oldest": {
+            "description": "The oldest entry kept",
+            "format": "date-time",
+            "type": "string"
+          },
+          "reserve_bytes": {
+            "description": "Space always left free on that file system (10% of it, at least 1 GiB)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used_bytes": {
+            "description": "Disk space the entries and their search index take",
+            "format": "int64",
+            "type": "integer"
+          },
+          "writing": {
+            "description": "Entries are being stored; false when the disk is nearly full (new entries are dropped and counted until there is room)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "effective_max_size_mb",
+          "max_allowed_mb",
+          "used_bytes",
+          "file_bytes",
+          "entries",
+          "disk_total_bytes",
+          "disk_free_bytes",
+          "reserve_bytes",
+          "writing",
+          "max_size_mb",
+          "max_age_days"
+        ],
+        "type": "object"
+      },
+      "CentralLogSource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/CentralLogSource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "The node's management address",
+            "type": "string"
+          },
+          "connected": {
+            "description": "syslog: the node holds a connection to the receiver; api: the last read succeeded; journal: the follower runs",
+            "type": "boolean"
+          },
+          "dropped": {
+            "description": "Entries lost on EasyManager's side (the store was behind or the disk nearly full)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "description": "core-a, ims-b, dns-a, epdg-b, easymanager...",
+            "type": "string"
+          },
+          "last_contact_at": {
+            "description": "When EasyManager last heard from the node (a successful read, or data on the connection)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_message_at": {
+            "description": "When the newest entry from this node arrived",
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "description": "api: EasyManager reads the node's central log over its API every second (core, EasyIMS, EasyDNS); syslog: the node's rsyslog sends to EasyManager's receiver on TCP 5514 (ePDG); journal: EasyManager's own journal",
+            "enum": [
+              "api",
+              "syslog",
+              "journal"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "description": "The node of the pair; empty for EasyManager when it is a single node",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "description": "What EasyManager did or noticed, for example that it recreated its destination on the node",
+            "type": "string"
+          },
+          "product": {
+            "enum": [
+              "core",
+              "ims",
+              "dns",
+              "epdg",
+              "easymanager"
+            ],
+            "type": "string"
+          },
+          "rate_per_minute": {
+            "description": "Entries received in the last minute",
+            "format": "int64",
+            "type": "integer"
+          },
+          "received": {
+            "description": "Entries received since EasyManager started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rejected": {
+            "description": "Messages refused (syslog: unreadable or over the size limit)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "description": "The node's role as the cluster view last showed it: active, standby, single...",
+            "type": "string"
+          },
+          "state": {
+            "description": "receiving: entries arrive (api: the last read succeeded within 15 s; syslog: a connection is open or an entry came in the last 5 minutes); silent: nothing heard; error: the last attempt failed (see last_error); pending: not tried yet",
+            "enum": [
+              "receiving",
+              "silent",
+              "error",
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "node",
+          "hostname",
+          "address",
+          "role",
+          "method",
+          "state",
+          "connected",
+          "rate_per_minute",
+          "received",
+          "dropped",
+          "rejected"
+        ],
+        "type": "object"
+      },
       "CertInfo": {
         "additionalProperties": false,
         "properties": {
@@ -6778,6 +7162,369 @@
           "time",
           "unit",
           "priority",
+          "message"
+        ],
+        "type": "object"
+      },
+      "LogShippingDestination": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogShippingDestination.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "facility": {
+            "default": -1,
+            "description": "Syslog facility number written into every message (16 is local0); -1 keeps each entry's own",
+            "format": "int64",
+            "maximum": 23,
+            "minimum": -1,
+            "type": "integer"
+          },
+          "format": {
+            "default": "rfc5424",
+            "description": "rfc5424: syslog with each entry's own host name and program, and its product, node and function as structured data; rfc3164: BSD syslog; json: one JSON object per message",
+            "enum": [
+              "rfc5424",
+              "rfc3164",
+              "json"
+            ],
+            "type": "string"
+          },
+          "has_ca": {
+            "description": "A CA bundle is stored",
+            "type": "boolean"
+          },
+          "has_client_cert": {
+            "description": "A client certificate and key are stored",
+            "type": "boolean"
+          },
+          "host": {
+            "description": "The syslog server: a host name or IP address",
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "max_backlog": {
+            "default": 200000,
+            "description": "Entries kept waiting while the server is unreachable; when more are waiting the oldest are skipped (and counted as dropped)",
+            "format": "int64",
+            "maximum": 5000000,
+            "minimum": 1000,
+            "type": "integer"
+          },
+          "max_priority": {
+            "default": 7,
+            "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug); 7 sends everything",
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "Nodes to send (a, b); empty sends both",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          },
+          "port": {
+            "default": 514,
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "products": {
+            "description": "Products to send (core, ims, dns, epdg, easymanager); empty sends every product",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LogShippingStatus"
+          },
+          "tls_server_name": {
+            "description": "Name the server's certificate must carry; empty uses the host",
+            "maxLength": 253,
+            "type": "string"
+          },
+          "tls_verify": {
+            "default": true,
+            "description": "Verify the server's certificate and name (turn off only for testing)",
+            "type": "boolean"
+          },
+          "transport": {
+            "default": "tcp",
+            "description": "udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)",
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "has_ca",
+          "has_client_cert",
+          "status",
+          "created_at",
+          "updated_at",
+          "name",
+          "host"
+        ],
+        "type": "object"
+      },
+      "LogShippingInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogShippingInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ca_pem": {
+            "description": "CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "clear_ca": {
+            "description": "Remove the stored CA bundle (the system roots are used)",
+            "type": "boolean"
+          },
+          "clear_client_cert": {
+            "description": "Remove the stored client certificate and key",
+            "type": "boolean"
+          },
+          "client_cert_pem": {
+            "description": "Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "client_key_pem": {
+            "description": "Client private key (PEM); write-only, never shown again",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "facility": {
+            "default": -1,
+            "description": "Syslog facility number written into every message (16 is local0); -1 keeps each entry's own",
+            "format": "int64",
+            "maximum": 23,
+            "minimum": -1,
+            "type": "integer"
+          },
+          "format": {
+            "default": "rfc5424",
+            "description": "rfc5424: syslog with each entry's own host name and program, and its product, node and function as structured data; rfc3164: BSD syslog; json: one JSON object per message",
+            "enum": [
+              "rfc5424",
+              "rfc3164",
+              "json"
+            ],
+            "type": "string"
+          },
+          "host": {
+            "description": "The syslog server: a host name or IP address",
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "max_backlog": {
+            "default": 200000,
+            "description": "Entries kept waiting while the server is unreachable; when more are waiting the oldest are skipped (and counted as dropped)",
+            "format": "int64",
+            "maximum": 5000000,
+            "minimum": 1000,
+            "type": "integer"
+          },
+          "max_priority": {
+            "default": 7,
+            "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug); 7 sends everything",
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "Nodes to send (a, b); empty sends both",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "type": "array"
+          },
+          "port": {
+            "default": 514,
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "products": {
+            "description": "Products to send (core, ims, dns, epdg, easymanager); empty sends every product",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "tls_server_name": {
+            "description": "Name the server's certificate must carry; empty uses the host",
+            "maxLength": 253,
+            "type": "string"
+          },
+          "tls_verify": {
+            "default": true,
+            "description": "Verify the server's certificate and name (turn off only for testing)",
+            "type": "boolean"
+          },
+          "transport": {
+            "default": "tcp",
+            "description": "udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)",
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "host"
+        ],
+        "type": "object"
+      },
+      "LogShippingStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "backlog": {
+            "description": "Entries waiting to be sent (an upper bound: the destination's filters may skip some)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "connected": {
+            "description": "A connection to the server is open (tcp, tls) or the last datagram went out (udp)",
+            "type": "boolean"
+          },
+          "dropped": {
+            "description": "Entries skipped because more than max_backlog were waiting",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_error_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sent": {
+            "description": "Messages delivered since EasyManager started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sent_through": {
+            "description": "The time of the newest entry delivered",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "disabled; pending: nothing sent yet; ok: the last delivery succeeded; error: the last one failed (see last_error)",
+            "enum": [
+              "disabled",
+              "pending",
+              "ok",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "connected",
+          "sent",
+          "dropped",
+          "backlog"
+        ],
+        "type": "object"
+      },
+      "LogShippingTestResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/LogShippingTestResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "description": "The test message that was sent",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "latency_ms",
           "message"
         ],
         "type": "object"
@@ -16091,6 +16838,577 @@
         "x-permission": "system.read"
       }
     },
+    "/logs/central": {
+      "get": {
+        "description": "Entries of the core, EasyIMS, EasyDNS and ePDG nodes and of EasyManager, oldest first in the page. Follow them live over the WebSocket topic logs.central:?\u003cthe same query string\u003e (no before, after, limit, since or until): each event has type \"entries\" and data {entries: [CentralLogEntry...], skipped: N}; skipped counts entries that matched but were left out to keep up (read them here).",
+        "operationId": "queryCentralLogs",
+        "parameters": [
+          {
+            "description": "Comma-separated products: core, ims, dns, epdg, easymanager; empty means all",
+            "explode": false,
+            "in": "query",
+            "name": "product",
+            "schema": {
+              "description": "Comma-separated products: core, ims, dns, epdg, easymanager; empty means all",
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated nodes: a, b; empty means both",
+            "explode": false,
+            "in": "query",
+            "name": "node",
+            "schema": {
+              "description": "Comma-separated nodes: a, b; empty means both",
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated host names",
+            "explode": false,
+            "in": "query",
+            "name": "host",
+            "schema": {
+              "description": "Comma-separated host names",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated units (as the entries show them, without .service)",
+            "explode": false,
+            "in": "query",
+            "name": "unit",
+            "schema": {
+              "description": "Comma-separated units (as the entries show them, without .service)",
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated functions (pcscf, amf, routing, system...)",
+            "explode": false,
+            "in": "query",
+            "name": "fn",
+            "schema": {
+              "description": "Comma-separated functions (pcscf, amf, routing, system...)",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Highest priority to include (0 emerg ... 7 debug): 3 shows errors and worse",
+            "explode": false,
+            "in": "query",
+            "name": "prio",
+            "schema": {
+              "default": 7,
+              "description": "Highest priority to include (0 emerg ... 7 debug): 3 shows errors and worse",
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start: RFC 3339, or a time back from now (15m, 1h, 7d)",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Start: RFC 3339, or a time back from now (15m, 1h, 7d)",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "End (exclusive): RFC 3339, or a time back from now",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "End (exclusive): RFC 3339, or a time back from now",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Treat q as a regular expression",
+            "explode": false,
+            "in": "query",
+            "name": "re",
+            "schema": {
+              "description": "Treat q as a regular expression",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Quick filter: SIP Call-ID",
+            "explode": false,
+            "in": "query",
+            "name": "callid",
+            "schema": {
+              "description": "Quick filter: SIP Call-ID",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IMSI, MSISDN or IMPU",
+            "explode": false,
+            "in": "query",
+            "name": "sub",
+            "schema": {
+              "description": "Quick filter: IMSI, MSISDN or IMPU",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IP address",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "Quick filter: IP address",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return entries older than this cursor (scroll back)",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Return entries older than this cursor (scroll back)",
+              "maxLength": 24,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return entries newer than this cursor (catch up)",
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "description": "Return entries newer than this cursor (catch up)",
+              "maxLength": 24,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 500,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentralLogPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The central log: entries of every node, filtered, newest page by default",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/logs/central/export": {
+      "get": {
+        "operationId": "exportCentralLogs",
+        "parameters": [
+          {
+            "description": "Comma-separated products: core, ims, dns, epdg, easymanager; empty means all",
+            "explode": false,
+            "in": "query",
+            "name": "product",
+            "schema": {
+              "description": "Comma-separated products: core, ims, dns, epdg, easymanager; empty means all",
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated nodes: a, b; empty means both",
+            "explode": false,
+            "in": "query",
+            "name": "node",
+            "schema": {
+              "description": "Comma-separated nodes: a, b; empty means both",
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated host names",
+            "explode": false,
+            "in": "query",
+            "name": "host",
+            "schema": {
+              "description": "Comma-separated host names",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated units (as the entries show them, without .service)",
+            "explode": false,
+            "in": "query",
+            "name": "unit",
+            "schema": {
+              "description": "Comma-separated units (as the entries show them, without .service)",
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated functions (pcscf, amf, routing, system...)",
+            "explode": false,
+            "in": "query",
+            "name": "fn",
+            "schema": {
+              "description": "Comma-separated functions (pcscf, amf, routing, system...)",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Highest priority to include (0 emerg ... 7 debug): 3 shows errors and worse",
+            "explode": false,
+            "in": "query",
+            "name": "prio",
+            "schema": {
+              "default": 7,
+              "description": "Highest priority to include (0 emerg ... 7 debug): 3 shows errors and worse",
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start: RFC 3339, or a time back from now (15m, 1h, 7d)",
+            "explode": false,
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "description": "Start: RFC 3339, or a time back from now (15m, 1h, 7d)",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "End (exclusive): RFC 3339, or a time back from now",
+            "explode": false,
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "description": "End (exclusive): RFC 3339, or a time back from now",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text to find (case-insensitive), or an RE2 expression with re=1",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Treat q as a regular expression",
+            "explode": false,
+            "in": "query",
+            "name": "re",
+            "schema": {
+              "description": "Treat q as a regular expression",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Quick filter: SIP Call-ID",
+            "explode": false,
+            "in": "query",
+            "name": "callid",
+            "schema": {
+              "description": "Quick filter: SIP Call-ID",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IMSI, MSISDN or IMPU",
+            "explode": false,
+            "in": "query",
+            "name": "sub",
+            "schema": {
+              "description": "Quick filter: IMSI, MSISDN or IMPU",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Quick filter: IP address",
+            "explode": false,
+            "in": "query",
+            "name": "ip",
+            "schema": {
+              "description": "Quick filter: IP address",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "jsonl: one JSON object per line; syslog: RFC 5424 lines with each entry's own host",
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "jsonl",
+              "description": "jsonl: one JSON object per line; syslog: RFC 5424 lines with each entry's own host",
+              "enum": [
+                "jsonl",
+                "syslog"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Most entries; without since, the newest ones",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100000,
+              "description": "Most entries; without since, the newest ones",
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Download the central log's entries matching a filter as JSON lines or syslog text",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/logs/central/settings": {
+      "get": {
+        "operationId": "getCentralLogSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentralLogSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The central log's retention, its size now and the disk's free space",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "description": "A size that would leave less than the reserve (10% of the disk, at least 1 GiB) free is refused (422). The oldest entries go first.",
+        "operationId": "putCentralLogSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CentralLogSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentralLogSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set the central log's retention",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/logs/central/sources": {
+      "get": {
+        "description": "Live over the WebSocket topic logs.sources (type \"sources\", data [CentralLogSource...], every 2 s).",
+        "operationId": "listCentralLogSources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CentralLogSource"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Every node's log feed: receiving or silent, rate, drops, the last error",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      }
+    },
+    "/logs/central/sources/{id}/repair": {
+      "post": {
+        "description": "ePDG node: EasyManager's destination in the node's log shipping is checked and set again (address, TCP 5514; the node's other destinations are kept). Core, EasyIMS, EasyDNS node: the node's log is read again at once.",
+        "operationId": "repairCentralLogSource",
+        "parameters": [
+          {
+            "description": "core-a, ims-b, epdg-a, easymanager...",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "core-a, ims-b, epdg-a, easymanager...",
+              "maxLength": 32,
+              "pattern": "^[a-z]+(-[ab])?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentralLogSource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Apply EasyManager's side of a node's feed again now",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.write"
+      }
+    },
     "/logs/destinations": {
       "get": {
         "operationId": "getLogDestinations",
@@ -16160,6 +17478,257 @@
         "summary": "Ship the logs to syslog servers",
         "tags": [
           "system"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/logs/shipping": {
+      "get": {
+        "description": "Live over the WebSocket topic logs.shipping (type \"shipping\", data [LogShippingDestination...], every 2 s). This ships every node's entries; /logs/destinations ships only EasyManager's own host (rsyslog).",
+        "operationId": "listLogShipping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LogShippingDestination"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The syslog servers the merged central log is shipped to, with their status",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      },
+      "post": {
+        "operationId": "createLogShipping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogShippingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogShippingDestination"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add a syslog server to ship the merged central log to",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/logs/shipping/{id}": {
+      "delete": {
+        "operationId": "deleteLogShipping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{1,32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove a shipping destination",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.write"
+      },
+      "get": {
+        "operationId": "getLogShipping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{1,32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogShippingDestination"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One shipping destination",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.read"
+      },
+      "put": {
+        "operationId": "updateLogShipping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{1,32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogShippingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogShippingDestination"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change a shipping destination (empty PEM fields keep what is stored)",
+        "tags": [
+          "logs"
+        ],
+        "x-permission": "system.write"
+      }
+    },
+    "/logs/shipping/{id}/test": {
+      "post": {
+        "operationId": "testLogShipping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "pattern": "^[0-9a-f]{1,32}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogShippingTestResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send one test message to a shipping destination now",
+        "tags": [
+          "logs"
         ],
         "x-permission": "system.write"
       }

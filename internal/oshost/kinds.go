@@ -318,6 +318,7 @@ func Register(r *hostjob.Registry, e *Env) {
 		}
 	}
 	reg(hostjob.Kind{Name: KindPeerAddr, Validate: hostjob.Typed[PeerAddrArgs, *PeerAddrArgs](), Run: e.runPeerAddr, Timeout: time.Minute, Lock: "ha.node"})
+	registerLogSources(r, e)
 	reg(hostjob.Kind{Name: KindMgmt, Validate: hostjob.Typed[MgmtArgs, *MgmtArgs](), Run: e.runMgmt, Revert: e.revertMgmt, Commit: e.commitMgmt, Confirm: cf, Timeout: 3 * time.Minute, Lock: "os.lockout"})
 }
 

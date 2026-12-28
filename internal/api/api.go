@@ -30,6 +30,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/centrallog"
 	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
 	"github.com/Easy5GCore/EasyManager/internal/clusterdiag"
 	"github.com/Easy5GCore/EasyManager/internal/console"
@@ -102,6 +103,8 @@ type Deps struct {
 	Backups *clusterbackup.Service
 	// Alerts is the cluster alert engine (nil: the /alerts operations answer 503).
 	Alerts *alerts.Service
+	// CentralLogs is the central log of every node (nil: the /logs/central and /logs/shipping operations answer 503).
+	CentralLogs *centrallog.Service
 	// Network is the exchange directory with the root network helper (nil: the
 	// /system/network operations answer 503); NetExec reads the live state
 	// (nil: the real ip and vtysh); Now is the clock (nil: the wall clock).
@@ -306,6 +309,15 @@ func (s *Server) handler() http.Handler {
 			if strings.HasSuffix(t.PkgPath(), "/internal/hostinfo") && !strings.HasPrefix(name, "Host") {
 				return "Host" + name
 			}
+			// The central log: CentralLogEntry, CentralLogPage, CentralLogSource...; its shipping: LogShippingDestination, LogShippingInput...
+			if strings.HasSuffix(t.PkgPath(), "/internal/centrallog") {
+				if rest, ok := strings.CutPrefix(name, "Ship"); ok {
+					return "LogShipping" + rest
+				}
+				if !strings.HasPrefix(name, "CentralLog") {
+					return "CentralLog" + name
+				}
+			}
 			// The OS settings: Os... (User, Host, Time, Rule... would collide with other types).
 			if strings.HasSuffix(t.PkgPath(), "/EasyCore-HA/oscfg") && !strings.HasPrefix(name, "Os") {
 				return "Os" + name
@@ -334,6 +346,7 @@ func (s *Server) handler() http.Handler {
 		s.registerBackups()
 		s.registerBackupPreview()
 		s.registerAlerts()
+		s.registerCentralLogs()
 		s.registerReleases()
 		s.registerSystemUpgrade()
 		s.registerEpdgUpgrade()

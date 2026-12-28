@@ -145,6 +145,8 @@ func topicAllowed(p *auth.Principal, topic string) bool {
 		return p.Can(auth.PermClusterRead)
 	case "backups":
 		return p.Can(auth.PermBackupFull)
+	case "logs.central", "logs.sources", "logs.shipping":
+		return p.Can(auth.PermSystemRead)
 	}
 	return false
 }

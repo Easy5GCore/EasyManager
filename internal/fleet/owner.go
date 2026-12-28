@@ -914,6 +914,7 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 	}
 	name := productName(product)
 	res := &ReleaseResult{Product: product}
+	s.runBeforeRelease(ctx, product)
 	cl, err := s.ownerClient(ctx, st, s.o.Timeout)
 	if err == nil {
 		cctx, cancel := context.WithTimeout(ctx, s.o.Timeout)

@@ -257,7 +257,7 @@ func (s *Server) registerOS() {
 			return oshost.AccessArgs{Access: in}, map[string]any{"users": len(in.Users), "password_auth": in.SSH.PasswordAuth}
 		})
 	opGet(s, "getSystemFirewall", "/system/firewall", "The firewall", auth.PermSystemRead, func(_ context.Context, svc *oshost.Service) (FirewallView, error) {
-		return FirewallView{Firewall: svc.Firewall(), Base: svc.Env.FirewallBase}, nil
+		return FirewallView{Firewall: svc.Firewall(), Base: svc.Env.EffectiveFirewallBase()}, nil
 	})
 	opSet(s, "putSystemFirewall", http.MethodPut, "/system/firewall", "Set the firewall: off, appliance (this node's own ports) or scoped (management ports only from the given networks)",
 		"One nftables table (easycore_fw); nothing else on the host is touched."+confirmDoc,

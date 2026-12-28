@@ -336,7 +336,7 @@ func (e *Env) runFirewall(ctx context.Context, c *hostjob.Call) (json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	files, err := a.Firewall.Render(e.FirewallBase)
+	files, err := a.Firewall.Render(e.EffectiveFirewallBase())
 	if err != nil {
 		return nil, err
 	}
