@@ -202,3 +202,39 @@ func TestBucketHelpers(t *testing.T) {
 		t.Fatal("a free bucket")
 	}
 }
+
+func TestBucketRefusalIsAnAnswerWithTheControllersJSON(t *testing.T) {
+	k := dualKit()
+	k.refuseBuckets = "calls active"
+	res, err := RunBucketAction(context.Background(), &EpdgReader{C: k}, BucketAction{Kind: BucketDrain, Node: "a"})
+	if err != nil {
+		t.Fatalf("a 409 buckets.refused is an answer, not an error: %v", err)
+	}
+	if res.Accepted || res.Reason != "calls active" || len(res.SkippedCalls) != 1 || res.SkippedCalls[0] != "192.0.2.31" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestRestartIsAKitJob(t *testing.T) {
+	k := dualKit()
+	res, err := RunBucketAction(context.Background(), &EpdgReader{C: k}, BucketAction{Kind: BucketRestart, Node: "both"})
+	if err != nil || !res.Accepted || res.JobID != "r-1" || res.Mode != "dual-active" || res.Node == "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestModeOnTheControlActiveNodeDefersTheControllerRestart(t *testing.T) {
+	k := newKit()
+	m := k.modeSwitch("dual-active")
+	var d []string
+	if err := m.setMode(context.Background(), func(s string) { d = append(d, s) }, "a", "dual-active"); err != nil { // a is the control active
+		t.Fatal(err)
+	}
+	if !m.pending["a"] {
+		t.Fatal("the restart is pending")
+	}
+	k.n["a"].role, k.n["b"].role = "standby", "active"
+	if err := m.restartPending(context.Background(), func(string) {}); err != nil || m.pending["a"] {
+		t.Fatalf("%v %v", err, m.pending)
+	}
+}

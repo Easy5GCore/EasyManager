@@ -36,6 +36,8 @@ type EpdgBucketAnswer struct {
 	Reason       string   `json:"reason,omitempty" required:"false" doc:"Why not, when it did not"`
 	Moved        []string `json:"moved" doc:"The bucket addresses that moved"`
 	SkippedCalls []string `json:"skipped_calls" doc:"Bucket addresses left where they are because calls are active on them (use Force to move them)"`
+	Node         string   `json:"node,omitempty" required:"false" doc:"The node that took the command"`
+	KitJob       string   `json:"kit_job,omitempty" required:"false" doc:"Restart only: the kit's job on that node (a drained restart takes minutes); follow it at /epdg/<node>/jobs/<id>"`
 }
 
 // EpdgModeBody asks for a mode switch.
@@ -235,5 +237,5 @@ func (s *Server) runBucketAction(ctx context.Context, p *auth.Principal, kind st
 		result = audit.ResultFailure
 	}
 	s.auditWrite(ctx, audit.Entry{Action: "epdg.bucket." + kind, TargetType: "epdg-pair", TargetID: "epdg", Result: result, Details: details})
-	return &struct{ Body EpdgBucketAnswer }{Body: EpdgBucketAnswer{Accepted: res.Accepted, Reason: res.Reason, Moved: res.Moved, SkippedCalls: res.SkippedCalls}}, nil
+	return &struct{ Body EpdgBucketAnswer }{Body: EpdgBucketAnswer{Accepted: res.Accepted, Reason: res.Reason, Moved: res.Moved, SkippedCalls: res.SkippedCalls, Node: res.Node, KitJob: res.JobID}}, nil
 }

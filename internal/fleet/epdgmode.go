@@ -81,6 +81,7 @@ type EpdgModeSwitch struct {
 	epdgIP  string
 	prevSWU any // ims.epdg_swu before the job (nil: none); prevKnown says it was read
 	prevSet bool
+	pending map[string]bool // nodes whose controller restart waits until they are control standby
 }
 
 // NewEpdgModeSwitch has the production timings.
@@ -123,23 +124,18 @@ func (m *EpdgModeSwitch) Steps() []jobs.Step {
 		return s
 	}
 	if m.toDual() {
+		// The rollback of a render is forced: the kit refuses active-standby while the node holds buckets, and a rollback
+		// must not stop there (the tunnels of a failed switch reconnect anyway).
 		steps := []jobs.Step{
 			st("Check both nodes and the bucket addresses", m.preflight, nil),
 			st("Render dual-active on the control standby", func(ctx context.Context, d func(string)) error {
 				return m.setMode(ctx, d, m.other, cluster.EpdgDualActive)
-			},
-				func(ctx context.Context, d func(string)) error {
-					return m.setMode(ctx, d, m.other, cluster.EpdgActiveStandby)
-				}),
-			st("Make Active: the control role moves to the new serving node", func(ctx context.Context, d func(string)) error { return m.moveControl(ctx, d, m.other) },
-				func(ctx context.Context, d func(string)) error { return m.moveControl(ctx, d, m.control) }),
+			}, set2(m, "other", cluster.EpdgActiveStandby)),
+			st("Make Active: the control role moves to the new serving node", ctl2(m, "other"), ctl2(m, "control")),
 			st("Wait for the buckets to be held", m.waitAllHeld, nil),
 			st("Render dual-active on the old control node", func(ctx context.Context, d func(string)) error {
 				return m.setMode(ctx, d, m.control, cluster.EpdgDualActive)
-			},
-				func(ctx context.Context, d func(string)) error {
-					return m.setMode(ctx, d, m.control, cluster.EpdgActiveStandby)
-				}),
+			}, set2(m, "control", cluster.EpdgActiveStandby)),
 			st("Hand back each bucket to its preferred node", m.handBack, nil),
 		}
 		if !m.Req.NoCore {
@@ -155,20 +151,36 @@ func (m *EpdgModeSwitch) Steps() []jobs.Step {
 		st("Drain the node that is not the control node", m.drainOther, m.undrainOther),
 		st("Render active-standby on the drained node", func(ctx context.Context, d func(string)) error {
 			return m.setMode(ctx, d, m.other, cluster.EpdgActiveStandby)
-		},
-			func(ctx context.Context, d func(string)) error {
-				return m.setMode(ctx, d, m.other, cluster.EpdgDualActive)
-			}),
-		st("Make Active: the control role moves to the drained node", func(ctx context.Context, d func(string)) error { return m.moveControl(ctx, d, m.other) },
-			func(ctx context.Context, d func(string)) error { return m.moveControl(ctx, d, m.control) }),
+		}, set2(m, "other", cluster.EpdgDualActive)),
+		st("Make Active: the control role moves to the drained node", ctl2(m, "other"), ctl2(m, "control")),
+		// forced: the old control node still holds every bucket (the control move does not take them), and its tunnels were
+		// dropped by that move already
 		st("Render active-standby on the old control node", func(ctx context.Context, d func(string)) error {
-			return m.setMode(ctx, d, m.control, cluster.EpdgActiveStandby)
-		},
-			func(ctx context.Context, d func(string)) error {
-				return m.setMode(ctx, d, m.control, cluster.EpdgDualActive)
-			}),
+			return m.setModeForce(ctx, d, m.control, cluster.EpdgActiveStandby, true)
+		}, set2(m, "control", cluster.EpdgDualActive)),
 		st("Final checks on both nodes", m.finalAS, nil),
 	)
+}
+
+// set2 and ctl2 name a node by role when the step runs (the roles are known only after the check).
+func set2(m *EpdgModeSwitch, who, mode string) func(context.Context, func(string)) error {
+	return func(ctx context.Context, d func(string)) error {
+		node := m.control
+		if who == "other" {
+			node = m.other
+		}
+		return m.setModeForce(ctx, d, node, mode, mode == cluster.EpdgActiveStandby)
+	}
+}
+
+func ctl2(m *EpdgModeSwitch, who string) func(context.Context, func(string)) error {
+	return func(ctx context.Context, d func(string)) error {
+		node := m.control
+		if who == "other" {
+			node = m.other
+		}
+		return m.moveControl(ctx, d, node)
+	}
 }
 
 // ---- reads
@@ -406,13 +418,30 @@ func dig(m map[string]any, keys ...string) any {
 
 // setMode asks a node's kit to render the mode and restart its controller, and waits until the node runs in it.
 func (m *EpdgModeSwitch) setMode(ctx context.Context, detail func(string), node, mode string) error {
+	return m.setModeForce(ctx, detail, node, mode, false)
+}
+
+// setModeForce is setMode with the kit's force flag: the way back to active-standby is refused while the node holds
+// buckets unless forced.
+func (m *EpdgModeSwitch) setModeForce(ctx context.Context, detail func(string), node, mode string, force bool) error {
 	var r struct {
 		JobID string `json:"job_id"`
 	}
-	if err := m.API.EpdgCall(ctx, node, http.MethodPost, PathHAMode, map[string]any{"mode": mode, "confirm": true}, &r); err != nil {
+	u := m.helper()
+	// The kit restarts the node's controller as part of the mode change, which it does only on a control standby: on the
+	// control active it renders and sets controller_restart_pending, and the controller is restarted once the node is a
+	// standby (restartPending, after a control move).
+	restart := true
+	if st, err := u.status(ctx, node); err == nil && st.Role == "active" {
+		restart = false
+		if m.pending == nil {
+			m.pending = map[string]bool{}
+		}
+		m.pending[node] = true
+	}
+	if err := m.API.EpdgCall(ctx, node, http.MethodPost, PathHAMode, map[string]any{"mode": mode, "confirm": true, "restart_controller": restart, "force": force}, &r); err != nil {
 		return fmt.Errorf("node %s refused to switch to %s: %w", up(node), mode, err)
 	}
-	u := m.helper()
 	if r.JobID != "" {
 		err := u.until(ctx, m.JobTimeout, func() error {
 			var j struct {
@@ -501,6 +530,48 @@ func (m *EpdgModeSwitch) moveControl(ctx context.Context, detail func(string), t
 		return err
 	}
 	detail(fmt.Sprintf("Node %s holds the control role", up(to)))
+	return m.restartPending(ctx, detail)
+}
+
+// restartPending restarts the controller of a node whose mode change left it pending and that is a standby now.
+func (m *EpdgModeSwitch) restartPending(ctx context.Context, detail func(string)) error {
+	u := m.helper()
+	for _, n := range []string{"a", "b"} {
+		if !m.pending[n] {
+			continue
+		}
+		if st, err := u.status(ctx, n); err != nil || st.Role != "standby" {
+			continue
+		}
+		var r struct {
+			JobID string `json:"job_id"`
+		}
+		if err := m.API.EpdgCall(ctx, n, http.MethodPost, "/api/v1/ha/restart-controller", map[string]any{}, &r); err != nil {
+			return fmt.Errorf("node %s did not restart its controller for the new mode: %w", up(n), err)
+		}
+		if r.JobID != "" {
+			if err := u.until(ctx, m.JobTimeout, func() error {
+				var j struct {
+					State string `json:"state"`
+					Error string `json:"error"`
+				}
+				if err := u.get(ctx, n, "/api/v1/jobs/"+r.JobID, &j); err != nil {
+					return err
+				}
+				switch j.State {
+				case "done":
+					return nil
+				case "failed":
+					return &stopError{fmt.Errorf("node %s: the controller restart failed: %s", up(n), j.Error)}
+				}
+				return errors.New("the restart job is " + j.State)
+			}); err != nil {
+				return err
+			}
+		}
+		delete(m.pending, n)
+		detail(fmt.Sprintf("Node %s restarted its controller for the new mode", up(n)))
+	}
 	return nil
 }
 

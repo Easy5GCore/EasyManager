@@ -52,6 +52,8 @@ type fakeKit struct {
 	coreNoRead bool
 	deployed   []map[string]any
 	coreJobs   int
+	// the bucket commands are refused (409 buckets.refused)
+	refuseBuckets string
 }
 
 func newKit() *fakeKit {
@@ -137,6 +139,9 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		_ = json.Unmarshal(b, &body)
 	}
 	other := k.n[peerOf(letter)]
+	if method == "POST" && strings.HasPrefix(path, "/api/v1/buckets/") && k.refuseBuckets != "" {
+		return &EpdgError{Status: 409, Code: "buckets.refused", Detail: k.refuseBuckets, Result: json.RawMessage(`{"accepted":false,"reason":"` + k.refuseBuckets + `","moved":[],"skipped_calls":["192.0.2.31"]}`)}
+	}
 	switch method + " " + path {
 	case "GET /api/v1/status":
 		return put(map[string]any{"role": nd.role, "kit": map[string]any{"commit": nd.commit}, "units": []map[string]any{{"name": "epdg-aaa.service", "active": "active"}}})
@@ -159,6 +164,9 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 	case "POST /api/v1/ha/mode":
 		mode, _ := body["mode"].(string)
 		k.log(fmt.Sprintf("mode %s %s", letter, mode))
+		if mode != "dual-active" && !k.holdsNone(letter) && body["force"] != true {
+			return &EpdgError{Status: 409, Code: "ha.mode_refused", Detail: "the node holds buckets"}
+		}
 		if nd.refuseMode {
 			return &EpdgError{Status: 409, Code: "ha.mode_needs_manager", Detail: "refused"}
 		}
@@ -182,7 +190,7 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 			}
 		}
 		k.modeJobs++
-		return put(map[string]any{"job_id": fmt.Sprintf("m-%d", k.modeJobs)})
+		return put(map[string]any{"job_id": fmt.Sprintf("m-%d", k.modeJobs), "mode": mode, "from": "x"})
 	case "POST /api/v1/ha/switchover":
 		k.log("switchover " + letter)
 		if k.refuseSw {
@@ -219,6 +227,9 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		k.log("undrain " + n)
 		k.n[n].draining = false
 		return put(map[string]any{"accepted": true})
+	case "POST /api/v1/ha/restart-controller":
+		k.log("restart-controller " + letter)
+		return put(map[string]any{"job_id": "m-rc"})
 	case "POST /api/v1/buckets/rebalance":
 		k.log("rebalance")
 		return put(map[string]any{"accepted": true})
@@ -248,7 +259,7 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		return put(map[string]any{"accepted": true, "moved": []string{fmt.Sprint(body["address"])}})
 	case "POST /api/v1/epdg/restart":
 		k.log(fmt.Sprintf("restart %v", body["node"]))
-		return put(map[string]any{"accepted": true})
+		return put(map[string]any{"job_id": "r-1", "mode": "dual-active"})
 	case "POST /api/v1/upgrade":
 		k.log("upgrade " + letter)
 		nd.jobPolls = 0
@@ -370,4 +381,13 @@ func bgCtx() context.Context { return context.Background() }
 
 func testStepCtx() *jobs.StepContext {
 	return &jobs.StepContext{Context: context.Background(), Detail: func(string) {}}
+}
+
+func (k *fakeKit) holdsNone(n string) bool {
+	for _, b := range k.b {
+		if b.holder == n {
+			return false
+		}
+	}
+	return true
 }

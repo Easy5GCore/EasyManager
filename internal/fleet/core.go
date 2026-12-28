@@ -29,6 +29,9 @@ type CoreError struct {
 	Code string
 	// Need is the permission the call needs, for the 403 message.
 	Need string
+	// Result is the problem document's "result" member, when it has one (the ePDG kit's bucket commands put the
+	// controller's own JSON there on a refusal).
+	Result json.RawMessage
 }
 
 func (e *CoreError) Error() string {
@@ -107,11 +110,12 @@ func (c *Core) do(ctx context.Context, method, path string, in, out any, max int
 	}
 	if resp.StatusCode/100 != 2 {
 		var p struct {
-			Detail string `json:"detail"`
-			Code   string `json:"code"`
+			Detail string          `json:"detail"`
+			Code   string          `json:"code"`
+			Result json.RawMessage `json:"result"`
 		}
 		_ = json.Unmarshal(raw, &p)
-		return &CoreError{Status: resp.StatusCode, Detail: truncate(p.Detail, 200), Code: p.Code, Need: need}
+		return &CoreError{Status: resp.StatusCode, Detail: truncate(p.Detail, 200), Code: p.Code, Need: need, Result: p.Result}
 	}
 	if int64(len(raw)) > max {
 		return fmt.Errorf("the core's answer is larger than %d MiB", max>>20)

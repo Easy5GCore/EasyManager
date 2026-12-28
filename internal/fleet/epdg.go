@@ -142,7 +142,7 @@ func (s *Service) EpdgCall(ctx context.Context, letter, method, path string, in,
 func epdgError(err error) error {
 	var ce *CoreError
 	if errors.As(err, &ce) {
-		return &EpdgError{Status: ce.Status, Code: ce.Code, Detail: ce.Detail}
+		return &EpdgError{Status: ce.Status, Code: ce.Code, Detail: ce.Detail, Result: ce.Result}
 	}
 	if errors.Is(err, ErrFingerprint) {
 		return &ReachError{errors.New("the ePDG node presented another TLS certificate than the one in its owner code: its API certificate was renewed? Release it on the node and claim it again with a new code")}
@@ -155,6 +155,8 @@ type EpdgError struct {
 	Status int
 	Code   string
 	Detail string
+	// Result is the node's "result" member of the problem document (a refused bucket command's controller JSON).
+	Result json.RawMessage
 }
 
 func (e *EpdgError) Error() string {

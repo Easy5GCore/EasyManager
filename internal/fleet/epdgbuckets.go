@@ -13,6 +13,7 @@ package fleet
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -308,7 +309,15 @@ type BucketResult struct {
 	Reason       string   `json:"reason,omitempty"`
 	Moved        []string `json:"moved"`
 	SkippedCalls []string `json:"skipped_calls"`
+	// JobID and Mode: the restart is a kit job (202 {job_id, mode}); Node is the node that took it.
+	JobID string `json:"job_id,omitempty"`
+	Mode  string `json:"mode,omitempty"`
+	Node  string `json:"-"`
 }
+
+// CodeBucketsRefused is the kit's problem code for a bucket command the controller refused (409; the controller's own
+// JSON is the problem's result member, a 200 is an accepted command).
+const CodeBucketsRefused = "buckets.refused"
 
 // Validate checks an action before it is sent.
 func (a BucketAction) Validate() error {
@@ -382,8 +391,24 @@ func RunBucketAction(ctx context.Context, rd *EpdgReader, a BucketAction) (*Buck
 	path, body := a.call()
 	var res BucketResult
 	if err := rd.C.EpdgCall(ctx, node, http.MethodPost, path, body, &res); err != nil {
+		var ee *EpdgError
+		if errors.As(err, &ee) && ee.Code == CodeBucketsRefused {
+			// a refusal is an answer: the controller's JSON is in result, its reason in detail
+			ref := BucketResult{Moved: []string{}, SkippedCalls: []string{}}
+			if len(ee.Result) > 0 {
+				_ = json.Unmarshal(ee.Result, &ref)
+			}
+			ref.Accepted = false
+			if ref.Reason == "" {
+				ref.Reason = ee.Detail
+			}
+			ref.Node = node
+			return &ref, nil
+		}
 		return nil, err
 	}
+	res.Node = node
+	res.Accepted = true // 200 (or 202 for the restart job) is an accepted command
 	if res.Moved == nil {
 		res.Moved = []string{}
 	}
