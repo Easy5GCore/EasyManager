@@ -1585,6 +1585,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/epdg/history/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which node served each call, with who called whom and how it ended, newest first
+         * @description One row per voice or video bearer (QCI 1 or 2), from the daemon's call_start and call_end events. Each call is matched with EasyIMS's call records by the subscriber's number and the overlap in time; From, To and Result come from that record (correlated says whether one fits).
+         */
+        get: operations["listEpdgHistoryCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/history/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bucket events (adopt, release, move, conflict, pinned, weight change) and gaps, newest first
+         * @description From the controllers' bucket events of both nodes. A gap row says a node's ring overwrote events before EasyManager read them.
+         */
+        get: operations["listEpdgHistoryMoves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/history/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which node and SWu address held each phone's tunnel, newest first
+         * @description One row per tunnel, built from the daemon's tunnel_up and tunnel_down events of both nodes. A tunnel whose end was not seen (a node that failed or restarted) is closed by EasyManager and marked inferred.
+         */
+        get: operations["listEpdgHistorySessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/history/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how long and how much of the history is kept
+         * @description Rows older than days go, and the oldest rows go while the history file is larger than max_mb. Applied at once. Audited as epdg.history.settings.
+         */
+        put: operations["putEpdgHistorySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/history/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The history's retention, size, row counts and the state of each node's feeds
+         * @description A feed in the state standby is normal: a control standby in active-standby mode runs no daemon.
+         */
+        get: operations["getEpdgHistoryStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/history/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One subscriber's timeline: which node and address served the phone when, and its calls */
+        get: operations["getEpdgHistoryTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/history/{kind}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the sessions, calls or moves matching a filter as CSV */
+        get: operations["exportEpdgHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/epdg/mode": {
         parameters: {
             query?: never;
@@ -3937,6 +4071,17 @@ export interface components {
             /** @description EasyManager's version */
             version: string;
         };
+        CallOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/CallOutBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["HistoryCall"][];
+            /** Format: int64 */
+            total: number;
+        };
         CaptureArgs: {
             /**
              * Format: uri
@@ -5001,6 +5146,14 @@ export interface components {
             status: "confirm" | "pinned";
             /** @description The node's API URL */
             url: string;
+        };
+        Counts: {
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            moves: number;
+            /** Format: int64 */
+            sessions: number;
         };
         CreateInputBody: {
             /**
@@ -6381,6 +6534,44 @@ export interface components {
             /** @description The joining node's pair-link public key */
             wireguard_public_key: string;
         };
+        HistoryCall: {
+            address: string;
+            cause: string;
+            /**
+             * @description pending: not looked up yet; matched: an IMS call record fits; none: no record fits
+             * @enum {string}
+             */
+            correlated: "pending" | "matched" | "none";
+            /** Format: int64 */
+            duration_s?: number;
+            /** Format: int64 */
+            ebi: number;
+            /** Format: date-time */
+            end_at?: string;
+            /** @description The calling number, from the IMS call record */
+            from: string;
+            /** Format: int64 */
+            id: number;
+            /** @description The SIP HistoryCall-ID of the matching IMS call record */
+            ims_call_id: string;
+            imsi: string;
+            inferred: boolean;
+            /** @enum {string} */
+            kind: "voice" | "video";
+            msisdn?: string;
+            node: string;
+            /**
+             * Format: int64
+             * @description 1 voice, 2 video
+             */
+            qci: number;
+            /** @description The IMS call record's result: answered, busy, no_answer... */
+            result: string;
+            /** Format: date-time */
+            start_at: string;
+            /** @description The called number */
+            to: string;
+        };
         HistoryCheck: {
             command: string;
             ok: boolean;
@@ -6399,6 +6590,27 @@ export interface components {
             previous: string;
             value: string;
             version: components["schemas"]["HistoryVersion"];
+        };
+        HistoryFeedStatus: {
+            boot_id?: string;
+            error?: string;
+            /**
+             * Format: int64
+             * @description Events read since EasyManager started
+             */
+            events: number;
+            /** @enum {string} */
+            feed: "tunnel" | "bucket";
+            /** Format: date-time */
+            last_ok?: string;
+            /** Format: int64 */
+            next: number;
+            node: string;
+            /**
+             * @description standby: the node has no daemon (a control standby in active-standby mode), which is normal
+             * @enum {string}
+             */
+            state: "unknown" | "ok" | "standby" | "down" | "unreachable" | "unsupported" | "unowned" | "error";
         };
         HistoryFile: {
             after: string;
@@ -6421,6 +6633,31 @@ export interface components {
             kind: string;
             title: string;
             versions: components["schemas"]["HistoryVersion"][];
+        };
+        HistoryMove: {
+            address: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The event's other fields, as JSON */
+            detail?: string;
+            /** Format: int64 */
+            duration_ms: number;
+            from: string;
+            /** Format: int64 */
+            id: number;
+            /** @description The node whose controller reported it */
+            node: string;
+            reason: string;
+            /**
+             * Format: int64
+             * @description Tunnels released by the move
+             */
+            released: number;
+            /** Format: int64 */
+            skipped_calls: number;
+            to: string;
+            /** @description bucket_adopt, bucket_release, bucket_move, conflict, pinned, weight_change, or gap (events lost) */
+            type: string;
         };
         HistoryPreview: {
             /**
@@ -6451,6 +6688,24 @@ export interface components {
             unchanged: boolean;
             version: components["schemas"]["HistoryVersion"];
             warnings: string[];
+        };
+        HistoryRetention: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryRetention.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Rows older than this many days are dropped
+             */
+            days: number;
+            /**
+             * Format: int64
+             * @description Largest size of the history file, in MB; the oldest rows go first
+             */
+            max_mb: number;
         };
         HistoryRollbackRequest: {
             /**
@@ -6490,6 +6745,47 @@ export interface components {
             status: "done" | "pending";
             /** Format: int64 */
             version_id?: number;
+        };
+        HistorySession: {
+            /** @description The SWu address the phone connected to */
+            address: string;
+            apn: string;
+            /** @description Why it went down: ue, dpd, epdg, release, move, failover, restart, or node failure (inferred) */
+            cause: string;
+            /**
+             * Format: date-time
+             * @description Absent while the tunnel is up
+             */
+            down_at?: string;
+            /** Format: int64 */
+            duration_s?: number;
+            /** Format: int64 */
+            id: number;
+            imsi: string;
+            /** @description The end was not seen: the node failed or restarted and EasyManager closed the row */
+            inferred: boolean;
+            inner_ip: string;
+            /** @description The subscriber's number, from the core's subscribers */
+            msisdn?: string;
+            /** @description The node that held the tunnel (a or b) */
+            node: string;
+            /** Format: date-time */
+            up_at: string;
+        };
+        HistoryStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/HistoryStatus.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            bytes: number;
+            counts: components["schemas"]["Counts"];
+            feeds: components["schemas"]["HistoryFeedStatus"][];
+            /** Format: date-time */
+            oldest?: string;
+            retention: components["schemas"]["HistoryRetention"];
         };
         HistoryVersion: {
             actor_name: string;
@@ -7030,6 +7326,17 @@ export interface components {
             /** @description A change waiting for its confirm */
             pending?: components["schemas"]["HostJobView"];
             resolvers: string[];
+        };
+        MoveOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MoveOutBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["HistoryMove"][];
+            /** Format: int64 */
+            total: number;
         };
         Neighbor: {
             /** @example 198.51.100.1 */
@@ -8073,6 +8380,17 @@ export interface components {
              */
             permissions?: string[];
         };
+        SessOutBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SessOutBody.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["HistorySession"][];
+            /** Format: int64 */
+            total: number;
+        };
         SetPwInputBody: {
             /**
              * Format: uri
@@ -8346,6 +8664,22 @@ export interface components {
             readonly $schema?: string;
             disks: components["schemas"]["StorageDisk"][];
             grow?: components["schemas"]["OsGrow"];
+        };
+        SubscriberTimeline: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/SubscriberTimeline.json
+             */
+            readonly $schema?: string;
+            calls: components["schemas"]["HistoryCall"][];
+            /** Format: date-time */
+            from: string;
+            imsi: string;
+            msisdn?: string;
+            sessions: components["schemas"]["HistorySession"][];
+            /** Format: date-time */
+            to: string;
         };
         SwapView: {
             /**
@@ -11693,6 +12027,280 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EpdgBucketAnswer"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listEpdgHistoryCalls: {
+        parameters: {
+            query?: {
+                /** @description Part of the IMSI */
+                imsi?: string;
+                /** @description Part of the subscriber's number (resolved through the core's subscribers) */
+                msisdn?: string;
+                /** @description The node that held the tunnel (moves: that reported, lost or took the bucket) */
+                node?: "" | "a" | "b";
+                /** @description Part of the SWu address */
+                address?: string;
+                /** @description Overlapping or after this time (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Starting before this time */
+                to?: string;
+                /** @description Only calls in progress */
+                open?: boolean;
+                /** @description The IMS call record's result (answered, busy, no_answer, cancelled, declined, unreachable, failed) */
+                result?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listEpdgHistoryMoves: {
+        parameters: {
+            query?: {
+                node?: "" | "a" | "b";
+                address?: string;
+                from?: string;
+                to?: string;
+                /** @description bucket_adopt, bucket_release, bucket_move, conflict, pinned, weight_change or gap */
+                type?: string;
+                /** @description handback, operator, drain, failover, restart or rebalance */
+                reason?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listEpdgHistorySessions: {
+        parameters: {
+            query?: {
+                /** @description Part of the IMSI */
+                imsi?: string;
+                /** @description Part of the subscriber's number (resolved through the core's subscribers) */
+                msisdn?: string;
+                /** @description The node that held the tunnel (moves: that reported, lost or took the bucket) */
+                node?: "" | "a" | "b";
+                /** @description Part of the SWu address */
+                address?: string;
+                /** @description Overlapping or after this time (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Starting before this time */
+                to?: string;
+                /** @description Only tunnels that are up now */
+                open?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessOutBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putEpdgHistorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryRetention"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEpdgHistoryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEpdgHistoryTimeline: {
+        parameters: {
+            query?: {
+                imsi?: string;
+                /** @description An MSISDN that names one subscriber (use the IMSI when it names more) */
+                msisdn?: string;
+                /** @description Default: 24 hours ago */
+                from?: string;
+                /** @description Default: now */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriberTimeline"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    exportEpdgHistory: {
+        parameters: {
+            query?: {
+                /** @description Part of the IMSI */
+                imsi?: string;
+                /** @description Part of the subscriber's number (resolved through the core's subscribers) */
+                msisdn?: string;
+                /** @description The node that held the tunnel (moves: that reported, lost or took the bucket) */
+                node?: "" | "a" | "b";
+                /** @description Part of the SWu address */
+                address?: string;
+                /** @description Overlapping or after this time (RFC 3339, or YYYY-MM-DD for midnight UTC) */
+                from?: string;
+                /** @description Starting before this time */
+                to?: string;
+                open?: boolean;
+                result?: string;
+                type?: string;
+                reason?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kind: "sessions" | "calls" | "moves";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

@@ -970,3 +970,9 @@ func (s *Service) StartEpdgModeSwitch(ctx context.Context, in EpdgModeRequest) (
 	s.upgradeMu.Unlock()
 	return id, nil
 }
+
+// ImsCall calls EasyIMS's API (its active node) with EasyManager's owner token and decodes a JSON answer.
+func (s *Service) ImsCall(ctx context.Context, method, path string, in, out any) error {
+	p := &productNodes{s: s, kind: "ims"}
+	return p.doSeg(ctx, "ims", method, path, in, out)
+}

@@ -1,8 +1,8 @@
 ---
 title: ePDG dual-active mode and buckets
-summary: Running both ePDG nodes at once, the SWu address buckets and which node holds each, the Buckets page, Move, Drain, Hand Back Now, Rebalance Now, Restart, Switch Mode and its rollback, and how the dual-active pair is upgraded.
-order: 6
-routes: [/c/epdg/buckets]
+summary: Running both ePDG nodes at once, the SWu address buckets and which node holds each, the Buckets page, Switch Mode and its rollback, the Load Balancing settings (weights, hand-back, limits, overrides), the History of sessions, calls and moves, and how the dual-active pair is upgraded.
+order: 7
+routes: [/c/epdg/$]
 tags: [ePDG, dual-active, active-active, buckets, SWu, drain, undrain, hand back, rebalance, switch mode, Wi-Fi Calling, serving, control role, AAA]
 ---
 
@@ -41,3 +41,29 @@ Back to active-standby: the core plan loses `ims.epdg_swu`, the job waits for DN
 ## Upgrading a dual-active pair
 
 The [Upgrade](/c/epdg/upgrade) page upgrades a dual-active pair node by node: the node without the control role first (drain, upgrade, wait until it serves, undrain, hand back), then the control role moves to it and the other node follows. Kits with and without buckets never mix in dual-active: the preflight refuses a node whose kit has none. Switching mode and upgrading never run at the same time.
+
+## Load Balancing
+
+Open [ePDG > Load Balancing](/c/epdg/load-balancing). It is the weighting of the two nodes and needs the pair in dual-active mode.
+
+**How it works:** a call runs on the node that holds the phone's tunnel, and the tunnel lands on the node that holds the SWu address the phone connected to. So the weights act **when a phone attaches**: they decide how many buckets each node prefers, and so how many addresses each node holds. They never move a call in progress. A later release adds DNS steering and rebalancing toward the weights.
+
+- **Weight Node A and Weight Node B** (0 to 100, a slider and a number). Node A prefers round(buckets x A / (A + B)) buckets, at least one per node with a weight above 0, none for a weight of 0. The page shows how many buckets each node will prefer before you save. The weights must not both be 0.
+- **Auto Hand-Back**: off keeps the buckets where they are after a failover until you press Hand Back Now.
+- **Hold-Down** (1 minute to 24 hours): how long a preferred node waits before it takes a bucket back.
+- **Max Moves Per 10 Min** (1 to 100): bucket moves allowed across the pair, hand-backs and operator moves (not Force).
+- **Call Quiet Window** (1 to 3600 seconds) and **Call Media Threshold** (bytes per second): how a bucket is found call-free.
+- **Preferred Node Per Bucket**: choose a node for every bucket to replace the weights' split, or leave all on By Weight.
+
+**Review & Deploy** shows what changes, writes the values on Node A and then Node B and applies them live: no restart, no dropped tunnel. The Buckets page shows each node's Weight, Target Share against Actual Share and the pair's Session Balance (target against actual, and how many points apart).
+
+## History
+
+Open [ePDG > History](/c/epdg/history). EasyManager reads both nodes' event feeds every second and keeps them in its own database, so the history survives a node restart (the nodes keep only a short in-memory ring).
+
+- **Sessions**: one row per tunnel with the node and the SWu address it landed on, start, end, length and why it ended.
+- **Calls**: one row per voice or video bearer, with the node, and **From**, **To** and **Result** taken from the matching EasyIMS call record (matched by the subscriber's number and the time overlap; Looking Up means EasyIMS has not reported it yet).
+- **Moves**: every bucket event, with a gap row when a node's ring overwrote events before they were read.
+- **Timeline**: pick a subscriber (or click one in a list) to see which node held the phone when, and its calls.
+
+Filter by IMSI, MSISDN (looked up in the core's subscribers), node, address and time, and download any list as CSV. A tunnel whose end was never seen because its node failed or restarted is closed by EasyManager and marked Inferred. The **History Storage** card sets how many days and how many MB are kept (the oldest rows go first) and shows the state of each node's feeds; a node without a daemon (a control standby in active-standby mode) is shown as standby, which is normal.

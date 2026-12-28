@@ -17,6 +17,15 @@ export interface BucketServing {
   calls: number;
   held: number;
   draining: boolean;
+  /** Load balancing: the node's weight and its target and actual share of the sessions, in percent. */
+  weight: number;
+  target_share: number;
+  actual_share: number;
+}
+export interface PairBalance {
+  target: Partial<Record<Letter, number>>;
+  actual: Partial<Record<Letter, number>>;
+  deviation_pct: number;
 }
 export interface BucketMove {
   at?: string;
@@ -39,6 +48,7 @@ export interface EpdgState {
   control_active: string;
   serving: Partial<Record<Letter, BucketServing>>;
   buckets: Bucket[];
+  balance?: PairBalance;
 }
 export interface BucketsLive {
   node: string;
@@ -56,7 +66,7 @@ const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 
 function normServing(x: unknown): BucketServing {
   const o = rec(x);
-  return { ready: o.ready === true, sessions: num(o.sessions), calls: num(o.calls), held: num(o.held), draining: o.draining === true };
+  return { ready: o.ready === true, sessions: num(o.sessions), calls: num(o.calls), held: num(o.held), draining: o.draining === true, weight: num(o.weight), target_share: num(o.target_share), actual_share: num(o.actual_share) };
 }
 
 /** normEpdgState reads the model's pair.epdg (or the live view's epdg): any piece may be missing. */
@@ -73,7 +83,13 @@ export function normEpdgState(x: unknown): EpdgState {
     return bk;
   });
   buckets.sort((p, q) => p.index - q.index);
-  return { mode: str(o.mode) || MODE_AS, control_active: str(o.control_active), serving, buckets };
+  const out: EpdgState = { mode: str(o.mode) || MODE_AS, control_active: str(o.control_active), serving, buckets };
+  const bo = rec(o.balance);
+  if (Object.keys(bo).length > 0) {
+    const side = (x: unknown): Partial<Record<Letter, number>> => ({ a: num(rec(x).a), b: num(rec(x).b) });
+    out.balance = { target: side(bo.target), actual: side(bo.actual), deviation_pct: num(bo.deviation_pct) };
+  }
+  return out;
 }
 
 export function normBucketsLive(x: unknown): BucketsLive {

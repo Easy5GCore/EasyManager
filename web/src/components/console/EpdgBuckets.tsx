@@ -15,6 +15,7 @@ import {
   FORCE_WORD, answerWords, balance, forceReady, isDual, lastMoveWords, modeOffer, modeOutcome, modeSteps, modeWord, nodeActionOffer, nodeWord, normModeView, otherNode,
   pairActionOffer, rollbackText, rowMoveOffer, serveWord, stateView, type Bucket, type BucketsLive, type Letter, type ModeView,
 } from "@/lib/epdgbuckets";
+import { deviationView, shareWords } from "@/lib/epdgbalance";
 import { useEpdgBuckets } from "@/lib/epdgbucketslive";
 import { useNow } from "@/components/cluster/useCluster";
 import { Badge, Button, Callout, Card, CardHeader, Dialog, Empty, ErrorBox, Field, Input, PageActionBar, Spinner, Table, Td, Th, Tip } from "@/components/ui";
@@ -106,6 +107,7 @@ export function BucketsPage() {
                 <CardHeader title={<span className="flex items-center gap-2">Balance <Badge tone={bal.tone}>{bal.word}</Badge></span>} description="Each bucket sits on its preferred node when the pair is balanced; a bucket with a call stays where it is until the call ends." />
                 <BalanceBar bal={bal} />
               </Card>
+              {s.balance && <PairBalance s={s} />}
               <Card>
                 <CardHeader title="Buckets" description="One SWu address each. The holder announces the address into OSPF; a phone reaches the ePDG through whichever address DNS gave it." />
                 <BucketsTable s={s} now={now} can={can} busy={busy} onMove={(b) => setAsk({ kind: "move", address: b.address, to: otherNode(b.holder) })} />
@@ -188,12 +190,38 @@ function NodeCard({ l, d }: { l: Letter; d: BucketsLive }) {
       />
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 px-4 py-3 text-[13px]">
         <Stat k="Ready" v={sv?.ready ? "Yes" : "No"} tone={sv?.ready ? "ok" : "err"} />
+        <Stat k="Weight" v={String(sv?.weight ?? 0)} />
+        <Stat k="Target Share" v={`${Math.round(sv?.target_share ?? 0)}%`} />
+        <Stat k="Actual Share" v={`${Math.round(sv?.actual_share ?? 0)}%`} tone={Math.abs((sv?.target_share ?? 0) - (sv?.actual_share ?? 0)) >= 25 ? "warn" : undefined} />
         <Stat k="Sessions" v={String(sv?.sessions ?? 0)} />
         <Stat k="Calls" v={String(sv?.calls ?? 0)} />
         <Stat k="Held" v={`${sv?.held ?? 0} ${sv?.held === 1 ? "Bucket" : "Buckets"}`} />
         <Stat k="Draining" v={sv?.draining ? "Yes" : "No"} tone={sv?.draining ? "warn" : undefined} />
         {hd && <Stat k="Hold-Down Until" v={ageWords(hd, Date.now()) || hd} />}
       </dl>
+    </Card>
+  );
+}
+
+function PairBalance({ s }: { s: NonNullable<BucketsLive["epdg"]> }) {
+  const b = s.balance!;
+  const dv = deviationView(b.deviation_pct);
+  const row = (label: string, t: number, a: number, color: string) => (
+    <div className="space-y-1">
+      <div className="flex justify-between text-[13px]"><span>{label}</span><span className="mono text-fg-muted">{shareWords(t, a)}</span></div>
+      <div className="relative h-2.5 w-full rounded-full bg-surface-3" role="img" aria-label={`${label}: ${shareWords(t, a)}`}>
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, a)}%` }} />
+        <div className="absolute inset-y-[-3px] w-0.5 bg-fg" style={{ left: `${Math.min(100, t)}%` }} title="Target" />
+      </div>
+    </div>
+  );
+  return (
+    <Card data-testid="pair-balance">
+      <CardHeader title={<span className="flex items-center gap-2">Session Balance <Badge tone={dv.tone}>{dv.word}</Badge></span>} description="The share of the sessions each node serves against the share its weight asks for (the mark). Weights act when phones attach; change them on the Load Balancing page." />
+      <div className="space-y-3 px-4 py-3">
+        {row("Node A", b.target.a ?? 0, b.actual.a ?? 0, "bg-accent")}
+        {row("Node B", b.target.b ?? 0, b.actual.b ?? 0, "bg-info")}
+      </div>
     </Card>
   );
 }

@@ -34,6 +34,7 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
 	"github.com/Easy5GCore/EasyManager/internal/clusterdiag"
 	"github.com/Easy5GCore/EasyManager/internal/console"
+	"github.com/Easy5GCore/EasyManager/internal/epdghistory"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/netcfg"
@@ -105,6 +106,8 @@ type Deps struct {
 	Alerts *alerts.Service
 	// CentralLogs is the central log of every node (nil: the /logs/central and /logs/shipping operations answer 503).
 	CentralLogs *centrallog.Service
+	// EpdgHistory is the ePDG pair's history (nil: the /epdg/history operations answer 503).
+	EpdgHistory *epdghistory.Service
 	// Network is the exchange directory with the root network helper (nil: the
 	// /system/network operations answer 503); NetExec reads the live state
 	// (nil: the real ip and vtysh); Now is the clock (nil: the wall clock).
@@ -353,6 +356,7 @@ func (s *Server) handler() http.Handler {
 		s.registerEpdgBootstrap()
 		s.registerEpdgBuckets()
 		s.registerEpdgBalance()
+		s.registerEpdgHistory()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

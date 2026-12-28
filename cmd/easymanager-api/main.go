@@ -29,10 +29,12 @@ import (
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
 	"github.com/Easy5GCore/EasyManager/internal/auth"
+	"github.com/Easy5GCore/EasyManager/internal/centrallog"
 	"github.com/Easy5GCore/EasyManager/internal/clusterbackup"
 	"github.com/Easy5GCore/EasyManager/internal/clusterdiag"
 	"github.com/Easy5GCore/EasyManager/internal/db"
 	"github.com/Easy5GCore/EasyManager/internal/diagenv"
+	"github.com/Easy5GCore/EasyManager/internal/epdghistory"
 	"github.com/Easy5GCore/EasyManager/internal/fleet"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 	"github.com/Easy5GCore/EasyManager/internal/logging"
@@ -231,7 +233,20 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 		defer centralLog.Close()
 		centralLog.RegisterTopics(hub)
 	}
+	epdgHistory, err := epdghistory.New(epdghistory.Options{
+		Dir: filepath.Join(cfg.StateDir, "epdg-history"), Caller: fleetSvc, Product: fleetSvc, Settings: centrallog.DBSettings{DB: database}, Log: log,
+		Publish: func(topic, typ string, data any) { hub.Publish(ws.Event{Topic: topic, Type: typ, Data: data}) },
+	})
+	if err != nil {
+		// the rest of EasyManager runs without it (the History page answers 503)
+		log.Error("epdg history: cannot open its store", "err", err)
+		epdgHistory = nil
+	} else {
+		defer epdgHistory.Close()
+		go epdgHistory.Run(ctx)
+	}
 	deps := api.Deps{
+		EpdgHistory: epdgHistory,
 		Alerts:      alertSvc,
 		CentralLogs: centralLog,
 		Releases:    relStore, SelfUpgrade: selfSvc, OS: osSvc, Diag: diagMgr,

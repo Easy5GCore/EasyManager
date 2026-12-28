@@ -126,11 +126,11 @@ type EpdgState struct {
 
 // EpdgServing is one node's serving state.
 type EpdgServing struct {
-	Ready    bool `json:"ready" doc:"The node's ePDG daemon is up and bound on every bucket address"`
-	Sessions int  `json:"sessions" doc:"IKE sessions on the node"`
-	Calls    int  `json:"calls" doc:"Sessions with a voice bearer (QCI 1 or 2)"`
-	Held     int  `json:"held" doc:"Buckets the node holds"`
-	Draining bool `json:"draining" doc:"The node is drained: it holds none and takes none"`
+	Ready       bool    `json:"ready" doc:"The node's ePDG daemon is up and bound on every bucket address"`
+	Sessions    int     `json:"sessions" doc:"IKE sessions on the node"`
+	Calls       int     `json:"calls" doc:"Sessions with a voice bearer (QCI 1 or 2)"`
+	Held        int     `json:"held" doc:"Buckets the node holds"`
+	Draining    bool    `json:"draining" doc:"The node is drained: it holds none and takes none"`
 	Weight      int     `json:"weight" doc:"The node's load-balancing weight (0-100)"`
 	TargetShare float64 `json:"target_share" doc:"The share of the sessions the weights ask for, in percent"`
 	ActualShare float64 `json:"actual_share" doc:"The share of the sessions the node serves now, in percent"`

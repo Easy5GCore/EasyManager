@@ -275,3 +275,7 @@ func (s *Service) epdgSwitchover(ctx context.Context, node string) (out *SwitchO
 	s.PollSoon()
 	return &SwitchOutcome{Accepted: true, Reason: r.Reason, Via: "ePDG node " + active}, true, nil
 }
+
+// HTTPStatus and ProblemCode let the history service read the node's answer without importing this package.
+func (e *EpdgError) HTTPStatus() int     { return e.Status }
+func (e *EpdgError) ProblemCode() string { return e.Code }
