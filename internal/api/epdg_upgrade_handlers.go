@@ -91,6 +91,9 @@ func (s *Server) registerEpdgUpgrade() {
 				if errors.Is(err, fleet.ErrUpgradeRunning) {
 					return nil, problem(http.StatusConflict, "cluster.epdg_upgrade_running", err.Error())
 				}
+				if errors.Is(err, fleet.ErrModeRunning) {
+					return nil, problem(http.StatusConflict, "cluster.epdg_mode_running", err.Error())
+				}
 				return nil, s.clusterErr(err)
 			}
 			details["job_id"] = id

@@ -109,7 +109,7 @@ func (s *Server) epdgLive(w http.ResponseWriter, r *http.Request) {
 	}
 	what := chi.URLParam(r, "what")
 	if s.d.Fleet == nil || !fleet.EpdgLiveWhat(what) {
-		writeProblem(w, problem(http.StatusNotFound, "cluster.epdg_live", "not an ePDG live view (clients, sessions, stats, health)"))
+		writeProblem(w, problem(http.StatusNotFound, "cluster.epdg_live", "not an ePDG live view (clients, sessions, stats, health, buckets)"))
 		return
 	}
 	v, err := s.epdgReader().Produce(r.Context(), what)
@@ -129,7 +129,7 @@ func (s *Server) epdgLive(w http.ResponseWriter, r *http.Request) {
 
 // epdgReader is the one reader (it remembers which node answered last) shared by the REST view and the sockets.
 func (s *Server) epdgReader() *fleet.EpdgReader {
-	s.epdgOnce.Do(func() { s.epdgRd = &fleet.EpdgReader{C: s.d.Fleet} })
+	s.epdgOnce.Do(func() { s.epdgRd = &fleet.EpdgReader{C: s.d.Fleet, Control: s.d.Fleet.ControlActive} })
 	return s.epdgRd
 }
 

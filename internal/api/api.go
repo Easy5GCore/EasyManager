@@ -351,6 +351,7 @@ func (s *Server) handler() http.Handler {
 		s.registerSystemUpgrade()
 		s.registerEpdgUpgrade()
 		s.registerEpdgBootstrap()
+		s.registerEpdgBuckets()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

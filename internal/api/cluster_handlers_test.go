@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Easy5GCore/EasyManager/internal/auth"
@@ -44,6 +46,15 @@ func TestClusterOperations(t *testing.T) {
 		{"/epdg/upgrade", "post", "upgradeEpdgPair", "cluster.control"},
 		{"/cluster/pairs/epdg/bootstrap", "get", "getEpdgBootstrap", "cluster.read"},
 		{"/cluster/pairs/epdg/bootstrap", "post", "bootstrapEpdgPair", "cluster.control"},
+		{"/epdg/buckets", "get", "getEpdgBuckets", "cluster.read"},
+		{"/epdg/buckets/move", "post", "moveEpdgBucket", "cluster.control"},
+		{"/epdg/buckets/drain", "post", "drainEpdgNode", "cluster.control"},
+		{"/epdg/buckets/undrain", "post", "undrainEpdgNode", "cluster.control"},
+		{"/epdg/buckets/handback", "post", "handbackEpdgBuckets", "cluster.control"},
+		{"/epdg/buckets/rebalance", "post", "rebalanceEpdgBuckets", "cluster.control"},
+		{"/epdg/restart", "post", "restartEpdg", "cluster.control"},
+		{"/epdg/mode", "get", "getEpdgMode", "cluster.read"},
+		{"/epdg/mode", "post", "switchEpdgMode", "cluster.control"},
 	} {
 		op, ok := spec.Paths[want.path][want.method]
 		if !ok || op.OperationID != want.id {
@@ -174,5 +185,43 @@ func TestOwnErrors(t *testing.T) {
 		if !errors.As(s.ownErr(err), &pd) || pd.Status != want.status || pd.Code != want.code {
 			t.Errorf("%v: %+v", err, pd)
 		}
+	}
+}
+
+// The bucket actions' refusals are answers with their own codes.
+func TestEpdgBucketErrors(t *testing.T) {
+	s := &Server{}
+	for err, want := range map[error]struct {
+		status int
+		code   string
+	}{
+		fleet.ErrNotDualActive:                        {http.StatusConflict, "cluster.epdg_not_dual_active"},
+		fleet.ErrModeRunning:                          {http.StatusConflict, "cluster.epdg_mode_running"},
+		fleet.ErrUpgradeRunning:                       {http.StatusConflict, "cluster.epdg_upgrade_running"},
+		&fleet.EpdgError{Status: 409, Detail: "no"}:   {http.StatusConflict, "cluster.epdg_node_refused"},
+		&fleet.EpdgError{Status: 500, Detail: "boom"}: {http.StatusBadGateway, "cluster.epdg"},
+		fleet.ErrEpdgNodeNotOwned:                     {http.StatusConflict, "cluster.epdg_not_owned"},
+		&fleet.InputError{Msg: "bad"}:                 {http.StatusUnprocessableEntity, "cluster.invalid"},
+	} {
+		var pd *ProblemDetails
+		if !errors.As(s.epdgBucketErr(err), &pd) || pd.Status != want.status || pd.Code != want.code {
+			t.Errorf("%v: %+v", err, pd)
+		}
+	}
+}
+
+// Force needs the typed word before anything is sent; a bucket action without the cluster service is a 503.
+func TestEpdgBucketForceNeedsTheTypedWord(t *testing.T) {
+	s := &Server{}
+	p := &auth.Principal{}
+	for _, word := range []string{"", "force", "yes"} {
+		_, err := s.runBucketAction(context.Background(), p, fleet.BucketMove, EpdgBucketBody{Address: "192.0.2.30", To: "b", Force: true, ConfirmText: word})
+		var pd *ProblemDetails
+		if !errors.As(err, &pd) || pd.Code != "cluster.epdg_force_confirm" {
+			t.Errorf("%q: %v", word, err)
+		}
+	}
+	if _, err := s.runBucketAction(context.Background(), p, fleet.BucketMove, EpdgBucketBody{Address: "192.0.2.30", To: "b", Force: true, ConfirmText: ForceWord}); err == nil || !strings.Contains(err.Error(), "cluster service is not running") {
+		t.Errorf("FORCE passes the check and reaches the missing service: %v", err)
 	}
 }

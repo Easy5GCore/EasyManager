@@ -2778,6 +2778,156 @@
         ],
         "type": "object"
       },
+      "ClusterEpdgBucket": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.30"
+            ],
+            "type": "string"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "holder": {
+            "description": "The node that holds it now; empty when none does",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "index": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_move": {
+            "$ref": "#/components/schemas/ClusterEpdgBucketMove"
+          },
+          "preferred": {
+            "description": "The node that should hold it",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "sessions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "held, adopting, releasing, moving, free, conflict or pinned",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "address",
+          "preferred",
+          "state",
+          "sessions",
+          "calls"
+        ],
+        "type": "object"
+      },
+      "ClusterEpdgBucketMove": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ClusterEpdgServing": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "description": "Sessions with a voice bearer (QCI 1 or 2)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "draining": {
+            "description": "The node is drained: it holds none and takes none",
+            "type": "boolean"
+          },
+          "held": {
+            "description": "Buckets the node holds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "The node's ePDG daemon is up and bound on every bucket address",
+            "type": "boolean"
+          },
+          "sessions": {
+            "description": "IKE sessions on the node",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ready",
+          "sessions",
+          "calls",
+          "held",
+          "draining"
+        ],
+        "type": "object"
+      },
+      "ClusterEpdgState": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "description": "Every SWu address bucket; dual-active only",
+            "items": {
+              "$ref": "#/components/schemas/ClusterEpdgBucket"
+            },
+            "type": "array"
+          },
+          "control_active": {
+            "description": "The node that holds the control role (AAA address and epdg-aaa); it keeps the Active badge",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "active-standby: one node serves (today's behaviour); dual-active: both nodes serve, each holding some SWu address buckets",
+            "enum": [
+              "active-standby",
+              "dual-active"
+            ],
+            "type": "string"
+          },
+          "serving": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClusterEpdgServing"
+            },
+            "description": "Per node (a, b): its serving state; dual-active only",
+            "type": "object"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
       "ClusterHealth": {
         "additionalProperties": false,
         "properties": {
@@ -3054,6 +3204,10 @@
           "degraded": {
             "description": "The pair reports itself degraded (the standby does not serve the version in force, a node is lost...)",
             "type": "boolean"
+          },
+          "epdg": {
+            "$ref": "#/components/schemas/ClusterEpdgState",
+            "description": "The ePDG pair only, additive: its mode and, in dual-active mode, which node holds the control role and every SWu address bucket. Absent when the ePDG is not owned by EasyManager or its kit predates buckets"
           },
           "floating": {
             "description": "The floating service addresses the active node announces",
@@ -3817,6 +3971,170 @@
         ],
         "type": "object"
       },
+      "EpdgBucketAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EpdgBucketAnswer.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted": {
+            "description": "The kit accepted the action",
+            "type": "boolean"
+          },
+          "moved": {
+            "description": "The bucket addresses that moved",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Why not, when it did not",
+            "type": "string"
+          },
+          "skipped_calls": {
+            "description": "Bucket addresses left where they are because calls are active on them (use Force to move them)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "accepted",
+          "moved",
+          "skipped_calls"
+        ],
+        "type": "object"
+      },
+      "EpdgBucketBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EpdgBucketBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "Move: the bucket's SWu address",
+            "examples": [
+              "192.0.2.40"
+            ],
+            "type": "string"
+          },
+          "confirm_text": {
+            "description": "Must be FORCE when force is true",
+            "examples": [
+              "FORCE"
+            ],
+            "type": "string"
+          },
+          "force": {
+            "description": "Move or drain although calls are active: they are dropped. Needs confirm_text",
+            "type": "boolean"
+          },
+          "node": {
+            "description": "Drain and Undrain: the node (a or b); Restart: a, b or both",
+            "enum": [
+              "",
+              "a",
+              "b",
+              "both"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "description": "Move: the node that takes the bucket",
+            "enum": [
+              "",
+              "a",
+              "b"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EpdgModeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EpdgModeBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge_core_risks": {
+            "description": "Accept the network risks the core lists for the plan change (normally none)",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Must be true: the control switchover drops the Wi-Fi Calling tunnels once, which reconnect",
+            "type": "boolean"
+          },
+          "dns_wait_seconds": {
+            "description": "Back to active-standby: how long to wait for DNS caches after DNS stops answering the extra addresses (default 300)",
+            "format": "int64",
+            "maximum": 3600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "The mode to switch the pair to",
+            "enum": [
+              "dual-active",
+              "active-standby"
+            ],
+            "type": "string"
+          },
+          "no_core": {
+            "description": "Leave the packet core's plan (ims.epdg_swu) alone: DNS is changed by hand",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "EpdgModeStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/EpdgModeStarted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job to follow: GET /jobs/{id}, or the websocket topic job:\u003cid\u003e",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
       "EpdgUpgradeBody": {
         "additionalProperties": false,
         "properties": {
@@ -4540,6 +4858,110 @@
         ],
         "type": "object"
       },
+      "FleetEpdgBucketsLive": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetEpdgBucketsLive.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "alerts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "epdg": {
+            "$ref": "#/components/schemas/ClusterEpdgState"
+          },
+          "hold_down_until": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "node": {
+            "description": "The node that answered",
+            "type": "string"
+          },
+          "supported": {
+            "description": "The nodes' kit has buckets (false: a plain active/standby kit)",
+            "type": "boolean"
+          },
+          "term": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node",
+          "supported",
+          "epdg",
+          "alerts"
+        ],
+        "type": "object"
+      },
+      "FleetEpdgModeView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetEpdgModeView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "buckets": {
+            "description": "SWU_BUCKETS of the site files (empty: not set)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "can_active_standby": {
+            "type": "boolean"
+          },
+          "can_dual_active": {
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "The pair's mode: active-standby, dual-active, or mixed (the nodes differ: finish or undo a switch)",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetModeNode"
+            },
+            "type": "array"
+          },
+          "running_job": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "why_active_standby": {
+            "type": "string"
+          },
+          "why_dual_active": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "nodes",
+          "buckets",
+          "can_dual_active",
+          "can_active_standby"
+        ],
+        "type": "object"
+      },
       "FleetEpdgNodeVersion": {
         "additionalProperties": false,
         "properties": {
@@ -4806,6 +5228,58 @@
           "name",
           "role",
           "health"
+        ],
+        "type": "object"
+      },
+      "FleetModeNode": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "epdg_ip": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "healthy": {
+            "type": "boolean"
+          },
+          "held": {
+            "description": "Buckets it holds now (dual-active)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "The mode the node runs in: active-standby or dual-active",
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "role": {
+            "description": "Its control role: active or standby",
+            "type": "string"
+          },
+          "supported": {
+            "description": "Its kit has buckets (GET /api/v1/buckets answers)",
+            "type": "boolean"
+          },
+          "swu_buckets": {
+            "description": "Its site file's SWU_BUCKETS",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "supported",
+          "mode",
+          "healthy",
+          "held"
         ],
         "type": "object"
       },
@@ -15721,6 +16195,371 @@
           "diagnostics"
         ],
         "x-permission": "diag.run"
+      }
+    },
+    "/epdg/buckets": {
+      "get": {
+        "description": "Read from the nodes' kit (either node answers). supported is false for a kit without buckets; epdg.mode is then active-standby and nothing else is set. In dual-active mode epdg carries both nodes' serving state and every bucket (address, preferred node, holder, state, sessions, calls, last move). The same JSON is pushed on the websocket topic status:epdg-buckets (2 s while subscribed).",
+        "operationId": "getEpdgBuckets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetEpdgBucketsLive"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The ePDG pair's mode and SWu address buckets",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      }
+    },
+    "/epdg/buckets/drain": {
+      "post": {
+        "description": "The node stays serving but takes no bucket until it is undrained. Call-free unless force (with confirm_text FORCE). Audited as epdg.bucket.drain.",
+        "operationId": "drainEpdgNode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgBucketBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgBucketAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Drain a node: every bucket moves to the other node",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/buckets/handback": {
+      "post": {
+        "description": "Call-free, ignoring the hold-down time. Audited as epdg.bucket.handback.",
+        "operationId": "handbackEpdgBuckets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgBucketBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgBucketAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Hand back now: every bucket goes to its preferred node",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/buckets/move": {
+      "post": {
+        "description": "Call-free by default: a bucket with an active call (or one that shares a subscriber with a call) stays where it is and is listed in skipped_calls. force moves it anyway and drops the calls: confirm_text must be FORCE. Needs dual-active mode (409 otherwise). Audited as epdg.bucket.move.",
+        "operationId": "moveEpdgBucket",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgBucketBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgBucketAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move one SWu address bucket to the other node",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/buckets/rebalance": {
+      "post": {
+        "description": "Until the kit has load-aware balancing this is Hand Back Now. Audited as epdg.bucket.rebalance.",
+        "operationId": "rebalanceEpdgBuckets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgBucketBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgBucketAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Rebalance now",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/buckets/undrain": {
+      "post": {
+        "description": "The pair hands its preferred buckets back after the hold-down time (or at once with Hand Back Now). Audited as epdg.bucket.undrain.",
+        "operationId": "undrainEpdgNode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgBucketBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgBucketAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Undrain a node: it may take buckets again",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/mode": {
+      "get": {
+        "description": "Each node as the preflight reads it (a kit with buckets, its mode and control role, SWU_BUCKETS and EPDG_IP of its site settings, health) and, for each direction, whether the switch can run now and why not.",
+        "operationId": "getEpdgMode",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetEpdgModeView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The ePDG pair's mode and whether it can be switched now",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      },
+      "post": {
+        "description": "Needs both nodes owned, both on a kit with buckets, SWU_BUCKETS set the same on both, and a healthy pair. To dual-active: the control standby renders dual-active; Make Active moves the control role to it (the tunnels reconnect once); the old control node renders dual-active; Hand Back Now; the core plan gets ims.epdg_swu (through the core's preview and deploy with expect); final checks. Back to active-standby: the core plan loses ims.epdg_swu, the job waits for DNS caches, drains the node that is not the control node, renders active-standby on it, makes it active and renders active-standby on the other node. A failed step stops the job and the steps done are rolled back in reverse. One switch, upgrade or pairing runs at a time (409). confirm must be true. Audited as epdg.mode.",
+        "operationId": "switchEpdgMode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgModeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgModeStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Switch the ePDG pair between active-standby and dual-active mode, as one job",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/epdg/restart": {
+      "post": {
+        "description": "In dual-active mode each node's buckets move to the other node first (call-free), the ePDG restarts, and the buckets come back; node is a, b or both (one after the other). In active-standby mode the kit restarts it as it always did. Audited as epdg.bucket.restart.",
+        "operationId": "restartEpdg",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpdgBucketBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpdgBucketAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Restart the ePDG (drained in dual-active mode)",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/epdg/upgrade": {

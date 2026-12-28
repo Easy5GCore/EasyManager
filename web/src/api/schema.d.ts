@@ -1441,6 +1441,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/epdg/buckets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ePDG pair's mode and SWu address buckets
+         * @description Read from the nodes' kit (either node answers). supported is false for a kit without buckets; epdg.mode is then active-standby and nothing else is set. In dual-active mode epdg carries both nodes' serving state and every bucket (address, preferred node, holder, state, sessions, calls, last move). The same JSON is pushed on the websocket topic status:epdg-buckets (2 s while subscribed).
+         */
+        get: operations["getEpdgBuckets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/buckets/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drain a node: every bucket moves to the other node
+         * @description The node stays serving but takes no bucket until it is undrained. Call-free unless force (with confirm_text FORCE). Audited as epdg.bucket.drain.
+         */
+        post: operations["drainEpdgNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/buckets/handback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand back now: every bucket goes to its preferred node
+         * @description Call-free, ignoring the hold-down time. Audited as epdg.bucket.handback.
+         */
+        post: operations["handbackEpdgBuckets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/buckets/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move one SWu address bucket to the other node
+         * @description Call-free by default: a bucket with an active call (or one that shares a subscriber with a call) stays where it is and is listed in skipped_calls. force moves it anyway and drops the calls: confirm_text must be FORCE. Needs dual-active mode (409 otherwise). Audited as epdg.bucket.move.
+         */
+        post: operations["moveEpdgBucket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/buckets/rebalance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebalance now
+         * @description Until the kit has load-aware balancing this is Hand Back Now. Audited as epdg.bucket.rebalance.
+         */
+        post: operations["rebalanceEpdgBuckets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/buckets/undrain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undrain a node: it may take buckets again
+         * @description The pair hands its preferred buckets back after the hold-down time (or at once with Hand Back Now). Audited as epdg.bucket.undrain.
+         */
+        post: operations["undrainEpdgNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ePDG pair's mode and whether it can be switched now
+         * @description Each node as the preflight reads it (a kit with buckets, its mode and control role, SWU_BUCKETS and EPDG_IP of its site settings, health) and, for each direction, whether the switch can run now and why not.
+         */
+        get: operations["getEpdgMode"];
+        put?: never;
+        /**
+         * Switch the ePDG pair between active-standby and dual-active mode, as one job
+         * @description Needs both nodes owned, both on a kit with buckets, SWU_BUCKETS set the same on both, and a healthy pair. To dual-active: the control standby renders dual-active; Make Active moves the control role to it (the tunnels reconnect once); the old control node renders dual-active; Hand Back Now; the core plan gets ims.epdg_swu (through the core's preview and deploy with expect); final checks. Back to active-standby: the core plan loses ims.epdg_swu, the job waits for DNS caches, drains the node that is not the control node, renders active-standby on it, makes it active and renders active-standby on the other node. A failed step stops the job and the steps done are rolled back in reverse. One switch, upgrade or pairing runs at a time (409). confirm must be true. Audited as epdg.mode.
+         */
+        post: operations["switchEpdgMode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/epdg/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart the ePDG (drained in dual-active mode)
+         * @description In dual-active mode each node's buckets move to the other node first (call-free), the ePDG restarts, and the buckets come back; node is a, b or both (one after the other). In active-standby mode the kit restarts it as it always did. Audited as epdg.bucket.restart.
+         */
+        post: operations["restartEpdg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/epdg/upgrade": {
         parameters: {
             query?: never;
@@ -4450,6 +4614,74 @@ export interface components {
              */
             job_id: number;
         };
+        ClusterEpdgBucket: {
+            /** @example 192.0.2.30 */
+            address: string;
+            /** Format: int64 */
+            calls: number;
+            /**
+             * @description The node that holds it now; empty when none does
+             * @enum {string}
+             */
+            holder?: "" | "a" | "b";
+            /** Format: int64 */
+            index: number;
+            last_move?: components["schemas"]["ClusterEpdgBucketMove"];
+            /**
+             * @description The node that should hold it
+             * @enum {string}
+             */
+            preferred: "a" | "b";
+            /** Format: int64 */
+            sessions: number;
+            /** @description held, adopting, releasing, moving, free, conflict or pinned */
+            state: string;
+        };
+        ClusterEpdgBucketMove: {
+            at?: string;
+            from?: string;
+            reason?: string;
+            to?: string;
+        };
+        ClusterEpdgServing: {
+            /**
+             * Format: int64
+             * @description Sessions with a voice bearer (QCI 1 or 2)
+             */
+            calls: number;
+            /** @description The node is drained: it holds none and takes none */
+            draining: boolean;
+            /**
+             * Format: int64
+             * @description Buckets the node holds
+             */
+            held: number;
+            /** @description The node's ePDG daemon is up and bound on every bucket address */
+            ready: boolean;
+            /**
+             * Format: int64
+             * @description IKE sessions on the node
+             */
+            sessions: number;
+        };
+        ClusterEpdgState: {
+            /** @description Every SWu address bucket; dual-active only */
+            buckets?: components["schemas"]["ClusterEpdgBucket"][];
+            /**
+             * @description The node that holds the control role (AAA address and epdg-aaa); it keeps the Active badge
+             * @enum {string}
+             */
+            control_active?: "" | "a" | "b";
+            /**
+             * @description active-standby: one node serves (today's behaviour); dual-active: both nodes serve, each holding some SWu address buckets
+             * @enum {string}
+             */
+            mode: "active-standby" | "dual-active";
+            /** @description Per node (a, b): its serving state; dual-active only */
+            serving?: {
+                [key: string]: components["schemas"]["ClusterEpdgServing"];
+            };
+        };
         ClusterHealth: {
             /** @description The nodes hear each other */
             heartbeat_up?: boolean;
@@ -4586,6 +4818,8 @@ export interface components {
             at?: string;
             /** @description The pair reports itself degraded (the standby does not serve the version in force, a node is lost...) */
             degraded: boolean;
+            /** @description The ePDG pair only, additive: its mode and, in dual-active mode, which node holds the control role and every SWu address bucket. Absent when the ePDG is not owned by EasyManager or its kit predates buckets */
+            epdg?: components["schemas"]["ClusterEpdgState"];
             /** @description The floating service addresses the active node announces */
             floating: components["schemas"]["ClusterAddress"][];
             /** @description The pair's own links as it reports them; absent when it does not */
@@ -4912,6 +5146,89 @@ export interface components {
              */
             job_id: number;
         };
+        EpdgBucketAnswer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgBucketAnswer.json
+             */
+            readonly $schema?: string;
+            /** @description The kit accepted the action */
+            accepted: boolean;
+            /** @description The bucket addresses that moved */
+            moved: string[];
+            /** @description Why not, when it did not */
+            reason?: string;
+            /** @description Bucket addresses left where they are because calls are active on them (use Force to move them) */
+            skipped_calls: string[];
+        };
+        EpdgBucketBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgBucketBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description Move: the bucket's SWu address
+             * @example 192.0.2.40
+             */
+            address?: string;
+            /**
+             * @description Must be FORCE when force is true
+             * @example FORCE
+             */
+            confirm_text?: string;
+            /** @description Move or drain although calls are active: they are dropped. Needs confirm_text */
+            force?: boolean;
+            /**
+             * @description Drain and Undrain: the node (a or b); Restart: a, b or both
+             * @enum {string}
+             */
+            node?: "" | "a" | "b" | "both";
+            /**
+             * @description Move: the node that takes the bucket
+             * @enum {string}
+             */
+            to?: "" | "a" | "b";
+        };
+        EpdgModeBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgModeBody.json
+             */
+            readonly $schema?: string;
+            /** @description Accept the network risks the core lists for the plan change (normally none) */
+            acknowledge_core_risks?: boolean;
+            /** @description Must be true: the control switchover drops the Wi-Fi Calling tunnels once, which reconnect */
+            confirm: boolean;
+            /**
+             * Format: int64
+             * @description Back to active-standby: how long to wait for DNS caches after DNS stops answering the extra addresses (default 300)
+             */
+            dns_wait_seconds?: number;
+            /**
+             * @description The mode to switch the pair to
+             * @enum {string}
+             */
+            mode: "dual-active" | "active-standby";
+            /** @description Leave the packet core's plan (ims.epdg_swu) alone: DNS is changed by hand */
+            no_core?: boolean;
+        };
+        EpdgModeStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/EpdgModeStarted.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job to follow: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
         EpdgUpgradeBody: {
             /**
              * Format: uri
@@ -5214,6 +5531,44 @@ export interface components {
             running_job?: number;
             why?: string;
         };
+        FleetEpdgBucketsLive: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetEpdgBucketsLive.json
+             */
+            readonly $schema?: string;
+            alerts: string[];
+            epdg: components["schemas"]["ClusterEpdgState"];
+            hold_down_until?: {
+                [key: string]: string;
+            };
+            /** @description The node that answered */
+            node: string;
+            /** @description The nodes' kit has buckets (false: a plain active/standby kit) */
+            supported: boolean;
+            /** Format: int64 */
+            term?: number;
+        };
+        FleetEpdgModeView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetEpdgModeView.json
+             */
+            readonly $schema?: string;
+            /** @description SWU_BUCKETS of the site files (empty: not set) */
+            buckets: string[];
+            can_active_standby: boolean;
+            can_dual_active: boolean;
+            /** @description The pair's mode: active-standby, dual-active, or mixed (the nodes differ: finish or undo a switch) */
+            mode: string;
+            nodes: components["schemas"]["FleetModeNode"][];
+            /** Format: int64 */
+            running_job?: number;
+            why_active_standby?: string;
+            why_dual_active?: string;
+        };
         FleetEpdgNodeVersion: {
             commit?: string;
             dirty?: boolean;
@@ -5337,6 +5692,27 @@ export interface components {
             transit?: string;
             /** @description The node's web UI and API */
             url?: string;
+        };
+        FleetModeNode: {
+            commit?: string;
+            epdg_ip?: string;
+            error?: string;
+            healthy: boolean;
+            /**
+             * Format: int64
+             * @description Buckets it holds now (dual-active)
+             */
+            held: number;
+            maintenance?: boolean;
+            /** @description The mode the node runs in: active-standby or dual-active */
+            mode: string;
+            node: string;
+            /** @description Its control role: active or standby */
+            role?: string;
+            /** @description Its kit has buckets (GET /api/v1/buckets answers) */
+            supported: boolean;
+            /** @description Its site file's SWU_BUCKETS */
+            swu_buckets?: string;
         };
         FleetNode: {
             /**
@@ -10945,6 +11321,295 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getEpdgBuckets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetEpdgBucketsLive"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    drainEpdgNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBucketBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBucketAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    handbackEpdgBuckets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBucketBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBucketAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    moveEpdgBucket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBucketBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBucketAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rebalanceEpdgBuckets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBucketBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBucketAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undrainEpdgNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBucketBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBucketAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getEpdgMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetEpdgModeView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    switchEpdgMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgModeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgModeStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restartEpdg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpdgBucketBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpdgBucketAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
