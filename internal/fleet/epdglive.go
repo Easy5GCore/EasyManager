@@ -30,11 +30,13 @@ const (
 	TopicEpdgSessions = "status:epdg-sessions"
 	TopicEpdgStats    = "status:epdg-stats"
 	TopicEpdgHealth   = "status:epdg-health"
+	// TopicEpdgBuckets is declared in epdgbuckets.go.
 )
 
 // EpdgLiveTopics are the topics and what each reads.
 var EpdgLiveTopics = map[string]string{
 	TopicEpdgClients: "clients", TopicEpdgSessions: "sessions", TopicEpdgStats: "stats", TopicEpdgHealth: "health",
+	TopicEpdgBuckets: "buckets",
 }
 
 // EpdgLivePeriod is how often a subscribed topic is read.
@@ -66,6 +68,8 @@ type EpdgReader struct {
 	mu   sync.Mutex
 	last string // the node that answered last: tried first
 	Now  func() time.Time
+	// Control says which node holds the ePDG's control role (the buckets view carries it); nil: not known.
+	Control func() string
 }
 
 // order is the nodes to try: the last good one first.
@@ -125,6 +129,8 @@ func (r *EpdgReader) Produce(ctx context.Context, what string) (any, error) {
 	var node string
 	var err error
 	switch what {
+	case "buckets":
+		return r.producesBuckets(ctx)
 	case "clients":
 		var v json.RawMessage
 		if node, err = r.Get(ctx, "clients", &v); err != nil {

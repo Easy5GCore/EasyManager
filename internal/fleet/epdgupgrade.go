@@ -83,6 +83,13 @@ type EpdgUpgrade struct {
 	// Single: one node, upgraded in place (no standby, no switchover).
 	Single bool
 
+	// Dual: the pair runs in dual-active mode: each node is drained, upgraded and undrained in turn (epdgupgrade_dual.go).
+	Dual           bool
+	DrainTimeout   time.Duration // a node's buckets move to the other node
+	ReadyTimeout   time.Duration // an upgraded node serves again
+	BalanceTimeout time.Duration // the buckets return to their preferred nodes
+	ctl, sby       string        // the node that holds the control role, and the other
+
 	// Bundle: an offline release bundle from the release store (the kit as a git bundle, the images as docker save
 	// tarballs, the API and controller binaries) instead of a ref the node fetches from GitHub. Commit is then the
 	// bundle's own commit and Ref its version. Push uploads it to a node (POST /releases): nil without a bundle.
@@ -100,13 +107,17 @@ type EpdgUpgrade struct {
 func NewEpdgUpgrade(api EpdgCaller, ref, commit string) *EpdgUpgrade {
 	return &EpdgUpgrade{API: api, Clock: realClock{}, Ref: ref, Commit: commit, Single: len(api.EpdgOwnedNodes()) == 1,
 		Poll: 3 * time.Second, JobTimeout: 30 * time.Minute, RestartSettle: 10 * time.Second, SyncTimeout: 15 * time.Minute, SyncSettle: DefaultSyncSettle,
-		SwitchTimeout: 3 * time.Minute, ReconnectTimeout: 5 * time.Minute, CheckTimeout: 2 * time.Minute}
+		SwitchTimeout: 3 * time.Minute, ReconnectTimeout: 5 * time.Minute, CheckTimeout: 2 * time.Minute,
+		DrainTimeout: 10 * time.Minute, ReadyTimeout: 5 * time.Minute, BalanceTimeout: 5 * time.Minute}
 }
 
 // Steps are the job's steps, in the kit's order.
 func (u *EpdgUpgrade) Steps() []jobs.Step {
 	st := func(name string, f func(context.Context, func(string)) error) jobs.Step {
 		return jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error { return f(sc, sc.Detail) }}
+	}
+	if u.Dual {
+		return u.dualSteps()
 	}
 	if u.Single {
 		return []jobs.Step{
@@ -261,14 +272,22 @@ func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA
 
 // ---- steps
 
+// checkBundle takes the ref and commit from the release bundle and checks it is an ePDG one.
+func (u *EpdgUpgrade) checkBundle() error {
+	if u.Bundle.Product != relstore.KindEPDG {
+		return fmt.Errorf("release %s is for %s, not the ePDG", u.Bundle.ID, u.Bundle.Product)
+	}
+	u.Ref, u.Commit = u.Bundle.Version, u.Bundle.Manifest.Commit
+	if !fullCommit.MatchString(u.Commit) {
+		return errors.New("the release bundle names no full 40-character commit in its manifest: it cannot be checked after the install")
+	}
+	return nil
+}
+
 func (u *EpdgUpgrade) preflight(ctx context.Context, detail func(string)) error {
 	if u.Bundle != nil {
-		if u.Bundle.Product != relstore.KindEPDG {
-			return fmt.Errorf("release %s is for %s, not the ePDG", u.Bundle.ID, u.Bundle.Product)
-		}
-		u.Ref, u.Commit = u.Bundle.Version, u.Bundle.Manifest.Commit
-		if !fullCommit.MatchString(u.Commit) {
-			return errors.New("the release bundle names no full 40-character commit in its manifest: it cannot be checked after the install")
+		if err := u.checkBundle(); err != nil {
+			return err
 		}
 	}
 	if u.Ref == "" || !fullCommit.MatchString(u.Commit) {
@@ -872,6 +891,12 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 	}
 	owned := len(s.EpdgOwnedNodes())
 	single := s.epdgSingle(ctx)
+	dual := false
+	if !single && owned == 2 {
+		if _, kb, supported, err := s.epdgBucketReader().ReadBuckets(ctx); err == nil && supported && kb.DualActive() {
+			dual = true
+		}
+	}
 	switch {
 	case single && owned != 1:
 		return 0, &InputError{"EasyManager must own the ePDG node to upgrade it: claim it on Adopt and Own"}
@@ -883,8 +908,11 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 	if s.upgradeRunning(ctx) != 0 {
 		return 0, ErrUpgradeRunning
 	}
+	if s.modeRunning(ctx) != 0 {
+		return 0, ErrModeRunning
+	}
 	u := NewEpdgUpgrade(s, in.Ref, in.Commit)
-	u.Single = single
+	u.Single, u.Dual = single, dual
 	input := map[string]any{"ref": in.Ref, "commit": in.Commit}
 	if in.Release != nil {
 		u.Bundle, u.RestartController = in.Release, true
@@ -894,6 +922,9 @@ func (s *Service) StartEpdgUpgrade(ctx context.Context, in EpdgUpgradeRequest) (
 		input = map[string]any{"release": in.Release.ID, "commit": in.Commit}
 	}
 	title := "Upgrade the ePDG pair to " + short(in.Commit)
+	if u.Dual {
+		title = "Upgrade the dual-active ePDG pair to " + short(in.Commit)
+	}
 	if u.Single {
 		title = "Upgrade the single ePDG node to " + short(in.Commit)
 	}

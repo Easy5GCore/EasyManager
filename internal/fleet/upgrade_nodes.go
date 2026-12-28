@@ -69,6 +69,11 @@ func (p *productNodes) Letters() []string {
 
 // do calls a node with a JSON body and decodes a JSON answer.
 func (p *productNodes) do(ctx context.Context, node, method, path string, in, out any) error {
+	return p.doSeg(ctx, p.kind+"-"+node, method, path, in, out)
+}
+
+// doSeg is do for a console segment (core, core-a, ...).
+func (p *productNodes) doSeg(ctx context.Context, seg, method, path string, in, out any) error {
 	var body io.Reader
 	var length int64 = -1
 	hdr := http.Header{}
@@ -82,7 +87,7 @@ func (p *productNodes) do(ctx context.Context, node, method, path string, in, ou
 	}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	resp, _, err := p.s.productStream(cctx, p.kind+"-"+node, method, path, "", "", length, body, hdr, 0, false)
+	resp, _, err := p.s.productStream(cctx, seg, method, path, "", "", length, body, hdr, 0, false)
 	if err != nil {
 		return err
 	}

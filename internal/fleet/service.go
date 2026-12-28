@@ -116,6 +116,12 @@ type Service struct {
 	// the ePDG pair bootstrap (guarded by upgradeMu too)
 	bootstrapJob uint64
 	latest       latestCache
+	// the ePDG's bucket state (epdgbuckets.go): its reader, and until when a kit without buckets is not asked again
+	epdgRdMu      sync.Mutex
+	epdgRd        *EpdgReader
+	epdgNoBuckets time.Time
+	// the ePDG mode switch job (guarded by upgradeMu too)
+	modeJob uint64
 	// clusterSum is the hash of what the cluster pages show, as last published.
 	clusterSum [32]byte
 }
@@ -487,6 +493,7 @@ func (s *Service) Poll(ctx context.Context) {
 	}
 	now := s.o.Now().UTC()
 	statuses := s.readStatuses(ctx, a)
+	epdgState := s.readEpdgState(ctx)
 	s.mu.Lock()
 	if s.cur != a {
 		// Forgotten (or adopted again) meanwhile.
@@ -501,6 +508,7 @@ func (s *Service) Poll(ctx context.Context) {
 		s.live.Failures++
 	} else {
 		cleanModel(m)
+		attachEpdg(m, epdgState)
 		recovered = s.live.Failures > 0
 		s.live.Model, s.live.OK, s.live.Error, s.live.Failures = m, true, "", 0
 	}
@@ -598,6 +606,7 @@ func (s *Service) publishClusterChanged() {
 	if s.live.Model != nil {
 		m := *s.live.Model
 		m.At = time.Time{}
+		m.Pairs = hashablePairs(m.Pairs)
 		snap.Model = &m
 	}
 	b, _ := json.Marshal(snap)
@@ -608,4 +617,29 @@ func (s *Service) publishClusterChanged() {
 	if changed {
 		s.o.Hub.Publish(ws.Event{Topic: TopicStatusCluster, Type: "changed", TS: s.o.Now().UTC()})
 	}
+}
+
+// hashablePairs is the pairs without the ePDG's counters (sessions, calls, last moves): they change every few seconds
+// and have their own live topic (status:epdg-buckets), so they must not wake every cluster page.
+func hashablePairs(in []cluster.Pair) []cluster.Pair {
+	out := make([]cluster.Pair, len(in))
+	copy(out, in)
+	for i := range out {
+		e := out[i].Epdg
+		if e == nil {
+			continue
+		}
+		r := &cluster.EpdgState{Mode: e.Mode, ControlActive: e.ControlActive}
+		if len(e.Serving) > 0 {
+			r.Serving = map[string]cluster.EpdgServing{}
+			for n, sv := range e.Serving {
+				r.Serving[n] = cluster.EpdgServing{Ready: sv.Ready, Held: sv.Held, Draining: sv.Draining}
+			}
+		}
+		for _, b := range e.Buckets {
+			r.Buckets = append(r.Buckets, cluster.EpdgBucket{Index: b.Index, Address: b.Address, Preferred: b.Preferred, Holder: b.Holder, State: b.State})
+		}
+		out[i].Epdg = r
+	}
+	return out
 }

@@ -105,6 +105,51 @@ type Pair struct {
 	// Switch says whether the host serving the model can switch the pair
 	// over (every product sets its own: the path is the host's).
 	Switch Switch `json:"switch" doc:"Whether the host serving this model can switch the pair over now (POST /ha/cluster/switchover with this pair's kind); each product sets it for its own path"`
+	// Epdg is the ePDG pair's bucket state (EasyManager adds it from the nodes' management API; the core's own model never carries it).
+	Epdg *EpdgState `json:"epdg,omitempty" required:"false" doc:"The ePDG pair only, additive: its mode and, in dual-active mode, which node holds the control role and every SWu address bucket. Absent when the ePDG is not owned by EasyManager or its kit predates buckets"`
+}
+
+// Modes of the ePDG pair.
+const (
+	EpdgActiveStandby = "active-standby"
+	EpdgDualActive    = "dual-active"
+)
+
+// EpdgState is the ePDG pair's mode and SWu address buckets (dual-active mode).
+type EpdgState struct {
+	Mode          string                 `json:"mode" enum:"active-standby,dual-active" doc:"active-standby: one node serves (today's behaviour); dual-active: both nodes serve, each holding some SWu address buckets"`
+	ControlActive string                 `json:"control_active,omitempty" required:"false" enum:",a,b" doc:"The node that holds the control role (AAA address and epdg-aaa); it keeps the Active badge"`
+	Serving       map[string]EpdgServing `json:"serving,omitempty" required:"false" doc:"Per node (a, b): its serving state; dual-active only"`
+	Buckets       []EpdgBucket           `json:"buckets,omitempty" required:"false" doc:"Every SWu address bucket; dual-active only"`
+}
+
+// EpdgServing is one node's serving state.
+type EpdgServing struct {
+	Ready    bool `json:"ready" doc:"The node's ePDG daemon is up and bound on every bucket address"`
+	Sessions int  `json:"sessions" doc:"IKE sessions on the node"`
+	Calls    int  `json:"calls" doc:"Sessions with a voice bearer (QCI 1 or 2)"`
+	Held     int  `json:"held" doc:"Buckets the node holds"`
+	Draining bool `json:"draining" doc:"The node is drained: it holds none and takes none"`
+}
+
+// EpdgBucket is one SWu address bucket.
+type EpdgBucket struct {
+	Index     int             `json:"index"`
+	Address   string          `json:"address" example:"192.0.2.30"`
+	Preferred string          `json:"preferred" enum:"a,b" doc:"The node that should hold it"`
+	Holder    string          `json:"holder,omitempty" required:"false" enum:",a,b" doc:"The node that holds it now; empty when none does"`
+	State     string          `json:"state" doc:"held, adopting, releasing, moving, free, conflict or pinned"`
+	Sessions  int             `json:"sessions"`
+	Calls     int             `json:"calls"`
+	LastMove  *EpdgBucketMove `json:"last_move,omitempty" required:"false"`
+}
+
+// EpdgBucketMove is a bucket's last move.
+type EpdgBucketMove struct {
+	At     string `json:"at,omitempty" required:"false"`
+	From   string `json:"from,omitempty" required:"false"`
+	To     string `json:"to,omitempty" required:"false"`
+	Reason string `json:"reason,omitempty" required:"false"`
 }
 
 // Switch is whether the host serving the model has a working path to

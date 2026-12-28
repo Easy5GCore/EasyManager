@@ -1,0 +1,249 @@
+package fleet
+
+// The ePDG pair upgrade in dual-active mode: both nodes serve, so there is no standby to hand over to. Each node is
+// taken in turn: its buckets are moved to the other node (call-free: a bucket with a call stays until the call ends),
+// the kit is upgraded, the node serves again, and it is undrained and takes its preferred buckets back. A node that
+// holds the control role (the AAA) gives it to the other node first. The node that does not hold it goes first.
+// Kits with and without bucket support never mix in dual-active: the preflight refuses a node whose kit has none, and
+// an upgrade to a kit without them fails at "Wait for the node to serve" with the node drained (the Buckets page undrains it).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/Easy5GCore/EasyManager/internal/jobs"
+)
+
+func (u *EpdgUpgrade) dualSteps() []jobs.Step {
+	st := func(name string, do, undo func(context.Context, func(string)) error) jobs.Step {
+		s := jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error { return safeStep(do, undo)(sc, sc.Detail) }}
+		if undo != nil {
+			s.Undo = func(sc *jobs.StepContext) error { return undo(sc, sc.Detail) }
+		}
+		return s
+	}
+	steps := []jobs.Step{st("Check both nodes and the target commit", u.preflightDual, nil)}
+	// the node steps are written for "first the control standby, then the control active"; the names carry no letter
+	// because the order is only known after the preflight
+	for i := 0; i < 2; i++ {
+		i := i
+		node := func() string {
+			if i == 0 {
+				return u.sby
+			}
+			return u.ctl
+		}
+		label := []string{"the node without the control role", "the node with the control role"}[i]
+		if i == 1 {
+			steps = append(steps, st("Move the control role to the upgraded node", func(ctx context.Context, d func(string)) error {
+				u.first, u.second = u.ctl, u.sby
+				return u.switchover(ctx, d)
+			}, nil))
+		}
+		steps = append(steps,
+			st("Drain "+label, func(ctx context.Context, d func(string)) error { return u.drain(ctx, d, node()) },
+				func(ctx context.Context, d func(string)) error { return u.undrain(ctx, d, node()) }),
+			st("Upgrade "+label, func(ctx context.Context, d func(string)) error { return u.upgradeNode(ctx, d, node()) }, nil),
+			st("Wait for "+label+" to serve", func(ctx context.Context, d func(string)) error { return u.waitServing(ctx, d, node()) }, nil),
+			st("Undrain "+label+" and hand its buckets back", func(ctx context.Context, d func(string)) error {
+				if err := u.undrain(ctx, d, node()); err != nil {
+					return err
+				}
+				return u.handBackSoft(ctx, d, node())
+			}, nil),
+		)
+	}
+	return append(steps, st("Final checks on both nodes", u.finalDual, nil))
+}
+
+func (u *EpdgUpgrade) readBuckets(ctx context.Context, node string) (*KitBuckets, error) {
+	var kb KitBuckets
+	if err := u.API.EpdgCall(ctx, node, http.MethodGet, PathBuckets, nil, &kb); err != nil {
+		return nil, err
+	}
+	return &kb, nil
+}
+
+func (u *EpdgUpgrade) preflightDual(ctx context.Context, detail func(string)) error {
+	if u.Bundle != nil {
+		if err := u.checkBundle(); err != nil {
+			return err
+		}
+	}
+	if u.Ref == "" || !fullCommit.MatchString(u.Commit) {
+		return errors.New("the upgrade needs a ref and the full 40-character commit it must resolve to")
+	}
+	if len(u.API.EpdgOwnedNodes()) != 2 {
+		return errors.New("EasyManager must own both ePDG nodes to upgrade the pair")
+	}
+	roles := map[string]string{}
+	for _, n := range []string{"a", "b"} {
+		st, err := u.status(ctx, n)
+		if err != nil {
+			return fmt.Errorf("node %s cannot be read, so the pair is not upgraded: %w", up(n), err)
+		}
+		if st.Kit.Dirty {
+			return fmt.Errorf("the kit checkout of node %s has local changes: the node refuses to move it", up(n))
+		}
+		h, err := u.nodeHealthy(ctx, n)
+		if err != nil {
+			return err
+		}
+		if h.Status.Maintenance {
+			return fmt.Errorf("node %s is in maintenance: end it first", up(n))
+		}
+		kb, err := u.readBuckets(ctx, n)
+		switch {
+		case err != nil && IsNoBuckets(err):
+			return fmt.Errorf("node %s runs a kit without buckets while the pair is dual-active: kits with and without buckets never mix", up(n))
+		case err != nil:
+			return fmt.Errorf("node %s: its buckets cannot be read: %w", up(n), err)
+		case !kb.DualActive():
+			return fmt.Errorf("node %s reports mode %q: the pair is not dual-active on both nodes (finish or undo the mode switch first)", up(n), kb.Mode)
+		case !kb.Serving[n].Ready:
+			return fmt.Errorf("node %s is not serving: fix it first", up(n))
+		}
+		roles[n] = st.Role
+	}
+	switch {
+	case roles["a"] == "active" && roles["b"] == "standby":
+		u.ctl, u.sby = "a", "b"
+	case roles["b"] == "active" && roles["a"] == "standby":
+		u.ctl, u.sby = "b", "a"
+	default:
+		return fmt.Errorf("the pair must have one control-active and one control-standby node (A is %q, B is %q)", roles["a"], roles["b"])
+	}
+	n, err := u.adminHealth(ctx, u.ctl)
+	if err != nil {
+		return err
+	}
+	u.clients = n
+	detail(fmt.Sprintf("Dual-Active, Control: Node %s, First: Node %s, Target: %s, Connected Clients: %d", up(u.ctl), up(u.sby), u.Commit[:12], n))
+	return nil
+}
+
+// drain moves every bucket of node to the other node, call-free, and waits until the node holds none.
+func (u *EpdgUpgrade) drain(ctx context.Context, detail func(string), node string) error {
+	var r BucketResult
+	if err := u.API.EpdgCall(ctx, peerOf(node), http.MethodPost, PathBuckets+"/drain", map[string]any{"node": node, "force": false}, &r); err != nil {
+		return fmt.Errorf("drain of node %s was refused, so it is not upgraded: %w", up(node), err)
+	}
+	if !r.Accepted {
+		return fmt.Errorf("drain of node %s was not accepted, so it is not upgraded: %s", up(node), r.Reason)
+	}
+	err := u.until(ctx, u.DrainTimeout, func() error {
+		kb, err := u.readBuckets(ctx, peerOf(node))
+		if err != nil {
+			return err
+		}
+		if n := kb.held(node); n > 0 {
+			return fmt.Errorf("node %s still holds %d bucket(s) (a bucket with a call stays until the call ends)", up(node), n)
+		}
+		if !kb.allHeld() {
+			return errors.New("not every bucket is held yet")
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w (node %s is not upgraded)", err, up(node))
+	}
+	detail(fmt.Sprintf("Node %s holds no bucket; node %s holds all of them", up(node), up(peerOf(node))))
+	return nil
+}
+
+func (u *EpdgUpgrade) undrain(ctx context.Context, detail func(string), node string) error {
+	var r BucketResult
+	if err := u.API.EpdgCall(ctx, peerOf(node), http.MethodPost, PathBuckets+"/undrain", map[string]any{"node": node}, &r); err != nil {
+		return fmt.Errorf("undrain of node %s failed: %w", up(node), err)
+	}
+	detail(fmt.Sprintf("Node %s is undrained", up(node)))
+	return nil
+}
+
+// waitServing waits until the upgraded node is at the target commit, healthy and serving in dual-active mode.
+func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node string) error {
+	err := u.until(ctx, u.ReadyTimeout, func() error {
+		st, err := u.status(ctx, node)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(node), err)
+		}
+		if st.Kit.Commit != u.Commit {
+			return fmt.Errorf("node %s is at %s, not %s", up(node), short(st.Kit.Commit), u.Commit[:12])
+		}
+		if _, err := u.nodeHealthy(ctx, node); err != nil {
+			return err
+		}
+		kb, err := u.readBuckets(ctx, node)
+		if err != nil {
+			return fmt.Errorf("node %s runs a kit without buckets after the upgrade: kits with and without buckets never mix in dual-active: %w", up(node), err)
+		}
+		if !kb.DualActive() {
+			return fmt.Errorf("node %s reports mode %q", up(node), kb.Mode)
+		}
+		if !kb.Serving[node].Ready {
+			return fmt.Errorf("node %s is not serving yet", up(node))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w (node %s stays drained: the other node holds every bucket)", err, up(node))
+	}
+	detail(fmt.Sprintf("Node %s: kit %s, healthy, serving", up(node), u.Commit[:12]))
+	return nil
+}
+
+// handBackSoft asks for Hand Back Now and waits for the node to hold its preferred buckets; calls and the hold-down time
+// are a soft failure (the pair hands them back by itself).
+func (u *EpdgUpgrade) handBackSoft(ctx context.Context, detail func(string), node string) error {
+	var r BucketResult
+	if err := u.API.EpdgCall(ctx, node, http.MethodPost, PathBuckets+"/handback", map[string]any{}, &r); err != nil {
+		return jobs.Soft(jobs.StepFailed, "Hand back was refused: "+err.Error())
+	}
+	err := u.until(ctx, u.BalanceTimeout, func() error {
+		kb, err := u.readBuckets(ctx, node)
+		if err != nil {
+			return err
+		}
+		if !kb.balanced() {
+			return errors.New("the buckets are not at their preferred nodes yet")
+		}
+		return nil
+	})
+	if err != nil {
+		return jobs.Soft(jobs.StepFailed, fmt.Sprintf("Node %s is undrained but the buckets are not all at their preferred node yet (calls or the hold-down time): the pair hands them back by itself", up(node)))
+	}
+	detail("Every bucket is at its preferred node")
+	return nil
+}
+
+func (u *EpdgUpgrade) finalDual(ctx context.Context, detail func(string)) error {
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		for _, n := range []string{"a", "b"} {
+			st, err := u.status(ctx, n)
+			if err != nil {
+				return fmt.Errorf("node %s: %w", up(n), err)
+			}
+			if st.Kit.Commit != u.Commit {
+				return fmt.Errorf("node %s is at %s, not %s", up(n), short(st.Kit.Commit), u.Commit[:12])
+			}
+			if _, err := u.nodeHealthy(ctx, n); err != nil {
+				return err
+			}
+			kb, err := u.readBuckets(ctx, n)
+			if err != nil {
+				return err
+			}
+			if !kb.DualActive() || !kb.Serving[n].Ready || kb.Serving[n].Draining {
+				return fmt.Errorf("node %s is not serving (ready %v, draining %v)", up(n), kb.Serving[n].Ready, kb.Serving[n].Draining)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	detail(fmt.Sprintf("Both nodes run %s and serve; Node %s holds the control role", u.Commit[:12], up(u.ctl)))
+	return nil
+}
