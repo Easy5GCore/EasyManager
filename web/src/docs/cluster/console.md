@@ -23,7 +23,7 @@ The address bar, the highlighted item, back and forward and the tab's title foll
 
 EasyManager manages the ePDG directly through its management API, so its pages are EasyManager's own, and [the ePDG group](/c/epdg) has the same second column as every product:
 
-- **Monitoring**: Overview (the pair, its floating addresses, each node's health and **Make Active**), Subscribers, Sessions, Data Plane and Logs.
+- **Monitoring**: Overview (the pair, its floating addresses, each node's health and **Make Active**), Subscribers, Sessions, Data Plane, [Buckets](/c/epdg/buckets) (the pair's dual-active mode) and Logs.
 - **Configuration**: ePDG Settings and AAA Settings (every key, saved on both nodes, then review and apply), Site Settings (the kit's `site.env`) and Certificates.
 - **System**: Services, Backups, High Availability and Upgrade.
 - **Related**: Pair (Packet Core), the packet core's HA page where the ePDG pair is drawn, and Wi-Fi Calling (IMS).
