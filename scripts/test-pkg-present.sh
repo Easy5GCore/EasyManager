@@ -32,5 +32,12 @@ check yes dnsutils
 check yes other
 check no ghost
 check no missing
+# tool_present: the command decides, whatever package brought it.
+eval "$(sed -n '/^tool_present() {$/,/^}$/p' "$root/packaging/install.sh")"
+printf '#!/bin/sh\nexit 0\n' >"$tmp/dig"
+chmod +x "$tmp/dig"
+tool_present dnsutils || { echo "FAIL: tool_present dnsutils with dig on PATH"; fail=1; }
+tool_present mtr-tiny && [ -z "$(command -v mtr)" ] && { echo "FAIL: tool_present mtr-tiny without mtr"; fail=1; }
+tool_present mariadb-server && { echo "FAIL: tool_present accepts a non-tool package"; fail=1; }
 [ $fail -eq 0 ] && echo "pkg_present: ok"
 exit $fail

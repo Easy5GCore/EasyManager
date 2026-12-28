@@ -315,12 +315,27 @@ pkg_present() {
 		}
 		END { exit found ? 0 : 1 }'
 }
+# tool_present PKG: a diagnostics package whose command is on the host although no installed package carries
+# that name (Ubuntu moved dig to a package of another name; once the old transitional name is removed, a host
+# with a working dig has no package called dnsutils and none that Provides it).
+tool_present() {
+	local cmd
+	case "$1" in
+	dnsutils) cmd=dig ;;
+	iputils-ping) cmd=ping ;;
+	mtr-tiny) cmd=mtr ;;
+	traceroute) cmd=traceroute ;;
+	tcpdump) cmd=tcpdump ;;
+	*) return 1 ;;
+	esac
+	command -v "$cmd" >/dev/null 2>&1
+}
 HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils iputils-ping traceroute mtr-tiny dnsutils tcpdump)
 
 if [ "$OFFLINE" -eq 1 ]; then
 	step "Checking the host services (offline: no package source is used)"
 	for pkg in "${HOST_PKGS[@]}"; do
-		pkg_present "$pkg" || die "--offline needs $pkg installed already"
+		pkg_present "$pkg" || tool_present "$pkg" || die "--offline needs $pkg installed already"
 	done
 else
 	step "Installing host services (MariaDB, chrony, FRR)"
