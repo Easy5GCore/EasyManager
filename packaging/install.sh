@@ -315,7 +315,7 @@ pkg_present() {
 		}
 		END { exit found ? 0 : 1 }'
 }
-HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils iputils-ping traceroute mtr-tiny bind9-dnsutils tcpdump)
+HOST_PKGS=(mariadb-server chrony iproute2 ca-certificates curl frr nftables rsyslog cloud-guest-utils iputils-ping traceroute mtr-tiny dnsutils tcpdump)
 
 if [ "$OFFLINE" -eq 1 ]; then
 	step "Checking the host services (offline: no package source is used)"
