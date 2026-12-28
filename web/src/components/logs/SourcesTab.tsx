@@ -33,7 +33,7 @@ export function SourcesTab() {
   const repair = useMutation({
     mutationFn: (s: LogSource) => logsFetch(`/logs/central/sources/${encodeURIComponent(s.id ?? `${s.product}${s.node ? "-" + s.node : ""}`)}/repair`, { method: "POST" }),
     onSuccess: () => {
-      toast.success("Destination applied again");
+      toast.success("Repaired");
       void qc.invalidateQueries({ queryKey: KEY });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -44,7 +44,7 @@ export function SourcesTab() {
     <Card>
       <CardHeader
         title="Sources"
-        description="EasyManager sets up its own log destination on every node it owns and checks it every minute. A node shows Receiving while its lines arrive."
+        description="EasyManager reads the packet core, EasyIMS and EasyDNS nodes over their APIs, and the ePDG nodes send to it by syslog on TCP 5514. A node shows Receiving while its lines arrive."
         actions={rows.length > 0 && <Badge tone={ok === rows.length ? "ok" : "err"}>Receiving: {ok} of {rows.length}</Badge>}
       />
       {q.error ? (

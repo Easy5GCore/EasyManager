@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowDown, Copy, Download, Regex, Search, X } from "lucide-react";
 import { errorMessage } from "@/lib/api";
@@ -33,6 +34,7 @@ import {
   severityTone,
   sourceLabel,
   visibleRange,
+  type Facets,
   type LogEntry,
   type LogFilter,
   type LogPage,
@@ -73,6 +75,7 @@ export function LiveTab() {
   const filter = useDebounced(draft, 350);
   const history = isHistory(filter);
   const roleOf = useRoles();
+  const facets = useQuery({ queryKey: ["logs", "facets"], queryFn: () => logsFetch<Facets>("/logs/central/facets"), staleTime: 60_000, retry: false });
 
   const [lines, setLines] = useState<LogEntry[]>([]);
   const [older, setOlder] = useState<string | undefined>();
@@ -185,7 +188,7 @@ export function LiveTab() {
 
   return (
     <div className="space-y-3">
-      <FilterBar f={draft} set={set} clear={() => setDraft(emptyFilter)} history={history} />
+      <FilterBar f={draft} set={set} clear={() => setDraft(emptyFilter)} history={history} facets={facets.data} />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
@@ -323,7 +326,7 @@ function Details({ e, role, onClose }: { e: LogEntry; role?: string; onClose: ()
   );
 }
 
-function FilterBar({ f, set, clear, history }: { f: LogFilter; set: (p: Partial<LogFilter>) => void; clear: () => void; history: boolean }) {
+function FilterBar({ f, set, clear, history, facets }: { facets?: Facets; f: LogFilter; set: (p: Partial<LogFilter>) => void; clear: () => void; history: boolean }) {
   const range = rangePresets.some((r) => r.value === f.since) && !f.until ? f.since : f.since || f.until ? "custom" : "";
   return (
     <Card className="space-y-3 p-3">
@@ -356,8 +359,10 @@ function FilterBar({ f, set, clear, history }: { f: LogFilter; set: (p: Partial<
           <option value="a">Node: A</option>
           <option value="b">Node: B</option>
         </Select>
-        <Input aria-label="Unit" placeholder="Unit (kamailio)" value={f.unit} onChange={(e) => set({ unit: e.target.value })} />
-        <Input aria-label="Function" placeholder="Function (pcscf)" value={f.fn} onChange={(e) => set({ fn: e.target.value })} />
+        <Input aria-label="Unit" placeholder="Unit (kamailio)" list="logs-units" value={f.unit} onChange={(e) => set({ unit: e.target.value })} />
+        <Input aria-label="Function" placeholder="Function (pcscf)" list="logs-functions" value={f.fn} onChange={(e) => set({ fn: e.target.value })} />
+        <datalist id="logs-units">{(facets?.units ?? []).map((u) => <option key={u} value={u} />)}</datalist>
+        <datalist id="logs-functions">{(facets?.functions ?? []).map((u) => <option key={u} value={u} />)}</datalist>
         <Select aria-label="Severity" value={f.prio} onChange={(e) => set({ prio: e.target.value })}>
           {severityOptions.map((o) => (
             <option key={o.value} value={o.value}>

@@ -1,36 +1,13 @@
 // The central log page's pure helpers: the filter and its query string, the
 // live topic, severity names and colours, row formatting and the capped
-// in-memory window. Types are hand-declared from the contract until the
-// generated ones are used.
+// in-memory window.
+import type { Schemas } from "@/lib/api";
 
 export type Tone = "neutral" | "ok" | "warn" | "err" | "info" | "accent" | "violet";
 
-/** LogEntry is one stored line (GET /logs/central, and the live topic). */
-export interface LogEntry {
-  /** The cursor of this line: ids order by arrival. */
-  id: string;
-  time: string;
-  received?: string;
-  product: string;
-  node?: string;
-  host?: string;
-  function?: string;
-  unit?: string;
-  priority: number;
-  message: string;
-  fields?: Record<string, string> | null;
-}
+export type LogEntry = Schemas["CentralLogEntry"];
 
-/** LogPage is one page of GET /logs/central, oldest first. */
-export interface LogPage {
-  entries: LogEntry[] | null;
-  older_cursor?: string;
-  newer_cursor?: string;
-  more?: boolean;
-  /** The search stopped at its scan or time limit before the page was full. */
-  truncated?: boolean;
-  scanned?: number;
-}
+export type LogPage = Schemas["CentralLogPage"];
 
 /** LogFilter is everything the filter bar sets. */
 export interface LogFilter {
@@ -337,28 +314,7 @@ export function exportUrl(f: LogFilter, format: "jsonl" | "syslog"): string {
 
 /* ---------- sources, shipping, settings ---------- */
 
-export interface LogSource {
-  id?: string;
-  product: string;
-  node?: string;
-  hostname?: string;
-  address?: string;
-  /** active, standby, single, ... as the cluster view last showed it */
-  role?: string;
-  /** api, syslog or journal */
-  method?: string;
-  /** receiving, silent, error or pending */
-  state?: string;
-  connected?: boolean;
-  last_message_at?: string | null;
-  last_contact_at?: string | null;
-  rate_per_minute?: number;
-  received?: number;
-  dropped?: number;
-  rejected?: number;
-  last_error?: string;
-  note?: string;
-}
+export type LogSource = Schemas["CentralLogSource"];
 
 /** sourceOk: a source is Receiving when the server says so. */
 export function sourceOk(s: LogSource): boolean {
@@ -380,47 +336,16 @@ export function sourceStateLabel(s: LogSource): string {
 export function sourceTone(s: LogSource): Tone {
   return s.state === "receiving" ? "ok" : s.state === "pending" || !s.state ? "neutral" : "err";
 }
+/** Facets is GET /logs/central/facets: what was seen in the last 24 hours (for the pickers). */
+export type Facets = Schemas["CentralLogFacets"];
+
 export function methodLabel(m: string | undefined): string {
-  return m === "api" ? "Product API" : m === "syslog" ? "Syslog" : m === "journal" ? "Own Journal" : "";
+  return m === "api" ? "Read Over Its API" : m === "syslog" ? "Sent by Syslog (TCP 5514)" : m === "journal" ? "EasyManager's Own Journal" : "";
 }
 
-export interface ShipDest {
-  id: string;
-  name: string;
-  host: string;
-  port: number;
-  transport: "udp" | "tcp" | "tls";
-  format: "rfc5424" | "rfc3164" | "json";
-  facility: number;
-  app_name?: string;
-  hostname?: string;
-  products?: string[] | null;
-  nodes?: string[] | null;
-  max_priority: number;
-  max_backlog: number;
-  tls_server_name?: string;
-  tls_verify: boolean;
-  enabled: boolean;
-  has_ca?: boolean;
-  has_client_cert?: boolean;
-  status?: {
-    state: string;
-    connected?: boolean;
-    sent?: number;
-    dropped?: number;
-    backlog?: number;
-    last_success_at?: string | null;
-    last_error?: string;
-  };
-}
+export type ShipDest = Schemas["LogShippingDestination"];
 
-/** ShipTest is the answer of a test send. */
-export interface ShipTest {
-  ok: boolean;
-  error?: string;
-  latency_ms: number;
-  message: string;
-}
+export type ShipTest = Schemas["LogShippingTestResult"];
 
 export interface ShipForm {
   name: string;
@@ -477,7 +402,7 @@ export function shipToForm(d: ShipDest): ShipForm {
     max_backlog: String(d.max_backlog),
     tls_server_name: d.tls_server_name ?? "",
     tls_verify: d.tls_verify,
-    enabled: d.enabled,
+    enabled: d.enabled ?? true,
   };
 }
 
@@ -540,22 +465,7 @@ export function shipStateLabel(d: ShipDest): string {
   }
 }
 
-export interface LogSettings {
-  max_size_mb: number;
-  max_age_days: number;
-  effective_max_size_mb?: number;
-  max_allowed_mb?: number;
-  used_bytes?: number;
-  file_bytes?: number;
-  entries?: number;
-  oldest?: string | null;
-  newest?: string | null;
-  disk_total_bytes?: number;
-  disk_free_bytes?: number;
-  reserve_bytes?: number;
-  writing?: boolean;
-  note?: string;
-}
+export type LogSettings = Schemas["CentralLogSettingsView"];
 
 /** settingsProblem: refuses a size the disk cannot hold (the server checks again). */
 export function settingsProblem(gib: string, days: string, s: Pick<LogSettings, "max_allowed_mb">): string {

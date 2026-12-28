@@ -115,7 +115,7 @@ test("a source is receiving by its state", () => {
   assert.equal(sourceStateLabel({ product: "ims", state: "error" }), "Error");
   assert.equal(sourceTone({ product: "ims", state: "silent" }), "err");
   assert.equal(sourceTone({ product: "ims", state: "pending" }), "neutral");
-  assert.equal(methodLabel("syslog"), "Syslog");
+  assert.equal(methodLabel("syslog"), "Sent by Syslog (TCP 5514)");
 });
 
 test("shipping form: PEM only when typed, problems are named", () => {
