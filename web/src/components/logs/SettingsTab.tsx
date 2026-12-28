@@ -6,7 +6,7 @@ import { useCan } from "@/lib/auth";
 import { SYSTEM_WRITE } from "@/lib/permissions";
 import { fmtBytes, fmtTime } from "@/lib/utils";
 import { logsFetch } from "@/lib/logsapi";
-import { bytesToGiB, gibToBytes, settingsProblem, type LogSettings } from "@/lib/logs";
+import { gibToMiB, mibToGiB, settingsProblem, type LogSettings } from "@/lib/logs";
 import { Button, Card, CardHeader, ErrorBox, Field, Input, Spinner } from "@/components/ui";
 
 const KEY = ["logs", "settings"] as const;
@@ -20,12 +20,12 @@ export function SettingsTab() {
   const [days, setDays] = useState("");
   useEffect(() => {
     if (q.data && gib === "" && days === "") {
-      setGib(bytesToGiB(q.data.max_bytes));
-      setDays(String(q.data.max_days));
+      setGib(mibToGiB(q.data.max_size_mb));
+      setDays(String(q.data.max_age_days));
     }
   }, [q.data, gib, days]);
   const save = useMutation({
-    mutationFn: () => logsFetch("/logs/central/settings", { method: "PUT", body: { max_bytes: gibToBytes(gib), max_days: Number(days) } }),
+    mutationFn: () => logsFetch("/logs/central/settings", { method: "PUT", body: { max_size_mb: gibToMiB(gib), max_age_days: Number(days) } }),
     onSuccess: () => {
       toast.success("Retention saved");
       void qc.invalidateQueries({ queryKey: KEY });
@@ -37,7 +37,8 @@ export function SettingsTab() {
   if (!s) return <Spinner />;
   const problem = settingsProblem(gib, days, s);
   const used = s.used_bytes ?? 0;
-  const pct = s.max_bytes > 0 ? Math.min(100, Math.round((used / s.max_bytes) * 100)) : 0;
+  const limit = (s.effective_max_size_mb ?? s.max_size_mb) * 1024 * 1024;
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <Card>
@@ -47,11 +48,16 @@ export function SettingsTab() {
             <div className={pct > 90 ? "h-full bg-warn" : "h-full bg-ok"} style={{ width: `${pct}%` }} />
           </div>
           <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-            <div>Used: {fmtBytes(used)} of {fmtBytes(s.max_bytes)} ({pct}%)</div>
-            <div>Free Disk: {fmtBytes(s.free_bytes)}</div>
+            <div>Used: {fmtBytes(used)} of {fmtBytes(limit)} ({pct}%)</div>
+            <div>Free Disk: {fmtBytes(s.disk_free_bytes)} of {fmtBytes(s.disk_total_bytes)}</div>
             <div>Lines Stored: {(s.entries ?? 0).toLocaleString("en-US")}</div>
             <div>Oldest Line: {fmtTime(s.oldest)}</div>
           </div>
+          {s.writing === false && <p className="text-err">The disk is nearly full: new lines are being dropped until there is room.</p>}
+          {s.note && <p className="text-fg-muted">{s.note}</p>}
+          {s.effective_max_size_mb !== undefined && s.effective_max_size_mb < s.max_size_mb && (
+            <p className="text-warn">The disk has less room than the limit set, so {fmtBytes(limit)} is in force.</p>
+          )}
         </div>
       </Card>
       <Card>

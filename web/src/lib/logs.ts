@@ -18,7 +18,7 @@ export interface LogEntry {
   unit?: string;
   priority: number;
   message: string;
-  fields?: Record<string, unknown> | null;
+  fields?: Record<string, string> | null;
 }
 
 /** LogPage is one page of GET /logs/central, oldest first. */
@@ -27,6 +27,9 @@ export interface LogPage {
   older_cursor?: string;
   newer_cursor?: string;
   more?: boolean;
+  /** The search stopped at its scan or time limit before the page was full. */
+  truncated?: boolean;
+  scanned?: number;
 }
 
 /** LogFilter is everything the filter bar sets. */
@@ -239,7 +242,7 @@ export function detailRows(e: LogEntry): [string, string][] {
     ["Unit", e.unit],
     ["Severity", `${severityName(e.priority)} (${clampPrio(e.priority)})`],
   ];
-  for (const [k, v] of Object.entries(e.fields ?? {})) r.push([k, typeof v === "string" ? v : JSON.stringify(v)]);
+  for (const [k, v] of Object.entries(e.fields ?? {})) r.push([k, v]);
   return r.filter((x): x is [string, string] => !!x[1]);
 }
 
@@ -335,26 +338,54 @@ export function exportUrl(f: LogFilter, format: "jsonl" | "syslog"): string {
 /* ---------- sources, shipping, settings ---------- */
 
 export interface LogSource {
+  id?: string;
   product: string;
   node?: string;
-  host?: string;
-  /** receiving, silent, or unknown (just started) */
+  hostname?: string;
+  address?: string;
+  /** active, standby, single, ... as the cluster view last showed it */
+  role?: string;
+  /** api, syslog or journal */
+  method?: string;
+  /** receiving, silent, error or pending */
   state?: string;
   connected?: boolean;
   last_message_at?: string | null;
-  per_minute?: number;
+  last_contact_at?: string | null;
+  rate_per_minute?: number;
+  received?: number;
   dropped?: number;
   rejected?: number;
   last_error?: string;
+  note?: string;
 }
 
-/** sourceOk: a source is Receiving when it says so (or is connected and has spoken). */
+/** sourceOk: a source is Receiving when the server says so. */
 export function sourceOk(s: LogSource): boolean {
-  return s.state ? s.state === "receiving" : !!s.connected;
+  return s.state === "receiving";
+}
+/** sourceStateLabel is the status word; silent and error read red, pending neutral. */
+export function sourceStateLabel(s: LogSource): string {
+  switch (s.state) {
+    case "receiving":
+      return "Receiving";
+    case "silent":
+      return "Silent";
+    case "error":
+      return "Error";
+    default:
+      return "Pending";
+  }
+}
+export function sourceTone(s: LogSource): Tone {
+  return s.state === "receiving" ? "ok" : s.state === "pending" || !s.state ? "neutral" : "err";
+}
+export function methodLabel(m: string | undefined): string {
+  return m === "api" ? "Product API" : m === "syslog" ? "Syslog" : m === "journal" ? "Own Journal" : "";
 }
 
 export interface ShipDest {
-  id: number;
+  id: string;
   name: string;
   host: string;
   port: number;
@@ -383,6 +414,14 @@ export interface ShipDest {
   };
 }
 
+/** ShipTest is the answer of a test send. */
+export interface ShipTest {
+  ok: boolean;
+  error?: string;
+  latency_ms: number;
+  message: string;
+}
+
 export interface ShipForm {
   name: string;
   host: string;
@@ -409,9 +448,9 @@ export const emptyShip: ShipForm = {
   port: "514",
   transport: "tcp",
   format: "rfc5424",
-  facility: "16",
+  facility: "-1",
   products: [],
-  max_priority: "6",
+  max_priority: "7",
   max_backlog: "200000",
   tls_server_name: "",
   tls_verify: true,
@@ -502,32 +541,39 @@ export function shipStateLabel(d: ShipDest): string {
 }
 
 export interface LogSettings {
-  max_bytes: number;
-  max_days: number;
+  max_size_mb: number;
+  max_age_days: number;
+  effective_max_size_mb?: number;
+  max_allowed_mb?: number;
   used_bytes?: number;
+  file_bytes?: number;
   entries?: number;
   oldest?: string | null;
-  free_bytes?: number;
+  newest?: string | null;
+  disk_total_bytes?: number;
+  disk_free_bytes?: number;
+  reserve_bytes?: number;
+  writing?: boolean;
+  note?: string;
 }
 
-const GIB = 1024 ** 3;
-
-/** settingsProblem: refuses what would leave the disk no room (the server checks again). */
-export function settingsProblem(gib: string, days: string, s: Pick<LogSettings, "used_bytes" | "free_bytes">): string {
+/** settingsProblem: refuses a size the disk cannot hold (the server checks again). */
+export function settingsProblem(gib: string, days: string, s: Pick<LogSettings, "max_allowed_mb">): string {
   const g = Number(gib);
   const d = Number(days);
   if (!(g > 0)) return "The size limit is more than 0 GiB.";
-  if (!Number.isInteger(d) || d < 1) return "Keep the logs for at least 1 day.";
-  if (s.free_bytes !== undefined) {
-    const room = (s.free_bytes ?? 0) + (s.used_bytes ?? 0);
-    if (g * GIB > room * 0.8) return "That is more than 80% of the space the logs can use on this disk.";
+  if (g * 1024 < 64) return "The size limit is at least 64 MiB (0.0625 GiB).";
+  if (!Number.isInteger(d) || d < 1 || d > 3650) return "Keep the logs for 1 to 3650 days.";
+  if (s.max_allowed_mb !== undefined && g * 1024 > s.max_allowed_mb) {
+    return `This disk allows at most ${Math.floor((s.max_allowed_mb / 1024) * 100) / 100} GiB for the logs.`;
   }
   return "";
 }
 
-export function bytesToGiB(n: number): string {
-  return String(Math.round((n / GIB) * 100) / 100);
+/** mibToGiB shows a size in MiB as GiB text; gibToMiB reads it back. */
+export function mibToGiB(n: number): string {
+  return String(Math.round((n / 1024) * 100) / 100);
 }
-export function gibToBytes(g: string): number {
-  return Math.round(Number(g) * GIB);
+export function gibToMiB(g: string): number {
+  return Math.round(Number(g) * 1024);
 }

@@ -8,7 +8,7 @@ import { useCan } from "@/lib/auth";
 import { SYSTEM_WRITE } from "@/lib/permissions";
 import { fmtRelative } from "@/lib/utils";
 import { listOf, logsFetch } from "@/lib/logsapi";
-import { productLabel, sourceOk, type LogSource } from "@/lib/logs";
+import { chipTone, methodLabel, productLabel, sourceOk, sourceStateLabel, sourceTone, type LogSource } from "@/lib/logs";
 import { useNow } from "@/components/cluster/useCluster";
 import { Badge, Button, Card, CardHeader, Empty, ErrorBox, Spinner, Table, Td, Th } from "@/components/ui";
 
@@ -70,21 +70,28 @@ export function SourcesTab() {
             {rows.map((s) => {
               const good = sourceOk(s);
               return (
-                <tr key={`${s.product}-${s.node ?? ""}`}>
+                <tr key={s.id ?? `${s.product}-${s.node ?? ""}`}>
                   <Td>
                     <div className="font-medium">
                       {productLabel(s.product)}
                       {s.node ? `, Node ${s.node.toUpperCase()}` : ""}
                     </div>
-                    {s.host && <div className="text-xs text-fg-muted">{s.host}</div>}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+                      {s.role && s.role !== "single" && <Badge tone={chipTone(s.role)}>{s.role[0].toUpperCase() + s.role.slice(1)}</Badge>}
+                      {[s.hostname, s.address].filter(Boolean).join(", ")}
+                    </div>
                   </Td>
                   <Td>
-                    <Badge tone={good ? "ok" : "err"}>{good ? "Receiving" : "Silent"}</Badge>
+                    <Badge tone={sourceTone(s)}>{sourceStateLabel(s)}</Badge>
+                    {s.method && <div className="mt-0.5 text-xs text-fg-muted">Via: {methodLabel(s.method)}</div>}
                   </Td>
-                  <Td className={good ? "" : "text-err"}>{s.last_message_at ? fmtRelative(s.last_message_at) : "Never"}</Td>
-                  <Td className="text-right">{s.per_minute ?? 0} / min</Td>
+                  <Td className={good || s.state === "pending" ? "" : "text-err"}>{s.last_message_at ? fmtRelative(s.last_message_at) : "Never"}</Td>
+                  <Td className="text-right">{s.rate_per_minute ?? 0} / min</Td>
                   <Td className="text-right">{(s.dropped ?? 0) + (s.rejected ?? 0)}</Td>
-                  <Td className="max-w-80 truncate text-xs text-fg-muted" title={s.last_error}>{s.last_error || "—"}</Td>
+                  <Td className="max-w-80 text-xs">
+                    {s.last_error ? <div className="truncate text-err" title={s.last_error}>{s.last_error}</div> : <span className="text-fg-muted">—</span>}
+                    {s.note && <div className="truncate text-fg-muted" title={s.note}>{s.note}</div>}
+                  </Td>
                   <Td className="text-right">
                     {s.product !== "easymanager" && (
                       <Button size="sm" disabled={!can(SYSTEM_WRITE)} loading={repair.isPending && repair.variables === s} onClick={() => repair.mutate(s)}>

@@ -12,6 +12,8 @@ import {
   isHistory,
   liveFrame,
   pageQuery,
+  gibToMiB,
+  mibToGiB,
   pausedLabel,
   queryToFilter,
   rowText,
@@ -21,7 +23,10 @@ import {
   shipBody,
   shipProblem,
   emptyShip,
+  methodLabel,
   sourceOk,
+  sourceStateLabel,
+  sourceTone,
   visibleRange,
   type LogEntry,
 } from "./logs.ts";
@@ -107,7 +112,10 @@ test("row text names the source", () => {
 test("a source is receiving by its state", () => {
   assert.equal(sourceOk({ product: "ims", state: "receiving" }), true);
   assert.equal(sourceOk({ product: "ims", state: "silent", connected: true }), false);
-  assert.equal(sourceOk({ product: "ims", connected: true }), true);
+  assert.equal(sourceStateLabel({ product: "ims", state: "error" }), "Error");
+  assert.equal(sourceTone({ product: "ims", state: "silent" }), "err");
+  assert.equal(sourceTone({ product: "ims", state: "pending" }), "neutral");
+  assert.equal(methodLabel("syslog"), "Syslog");
 });
 
 test("shipping form: PEM only when typed, problems are named", () => {
@@ -123,9 +131,10 @@ test("shipping form: PEM only when typed, problems are named", () => {
 });
 
 test("settings refuse a size the disk cannot hold", () => {
-  const GiB = 1024 ** 3;
-  assert.equal(settingsProblem("2", "30", { used_bytes: GiB, free_bytes: 20 * GiB }), "");
-  assert.match(settingsProblem("30", "30", { used_bytes: GiB, free_bytes: 20 * GiB }), /80%/);
+  assert.equal(settingsProblem("2", "30", { max_allowed_mb: 20480 }), "");
+  assert.match(settingsProblem("30", "30", { max_allowed_mb: 20480 }), /at most 20 GiB/);
   assert.match(settingsProblem("0", "30", {}), /more than 0/);
-  assert.match(settingsProblem("2", "0", {}), /1 day/);
+  assert.match(settingsProblem("2", "0", {}), /1 to 3650/);
+  assert.equal(mibToGiB(2048), "2");
+  assert.equal(gibToMiB("1.5"), 1536);
 });

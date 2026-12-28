@@ -19,6 +19,7 @@ import {
   shipTone,
   type ShipDest,
   type ShipForm,
+  type ShipTest,
 } from "@/lib/logs";
 import { useNow } from "@/components/cluster/useCluster";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Select, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
@@ -32,7 +33,7 @@ export function ShippingTab() {
   const can = useCan();
   const write = can(SYSTEM_WRITE);
   useNow();
-  const [edit, setEdit] = useState<{ id?: number; form: ShipForm; had?: ShipDest } | undefined>();
+  const [edit, setEdit] = useState<{ id?: string; form: ShipForm; had?: ShipDest } | undefined>();
   const [del, setDel] = useState<ShipDest | undefined>();
   const q = useQuery({
     queryKey: KEY,
@@ -41,8 +42,8 @@ export function ShippingTab() {
   });
   useEffect(() => socket.subscribe("logs.shipping", () => void qc.invalidateQueries({ queryKey: KEY })), [qc]);
   const test = useMutation({
-    mutationFn: (d: ShipDest) => logsFetch<{ ok: boolean; message: string }>(`/logs/shipping/${d.id}/test`, { method: "POST" }),
-    onSuccess: (r) => (r.ok ? toast.success(r.message || "Test message sent") : toast.error(r.message || "The test failed")),
+    mutationFn: (d: ShipDest) => logsFetch<ShipTest>(`/logs/shipping/${d.id}/test`, { method: "POST" }),
+    onSuccess: (r) => (r.ok ? toast.success(`Test message sent (${r.latency_ms} ms)`) : toast.error(r.error || "The test failed")),
     onError: (e) => toast.error(errorMessage(e)),
   });
   const remove = useMutation({
@@ -96,7 +97,7 @@ export function ShippingTab() {
                 <tr key={d.id}>
                   <Td>
                     <div className="font-medium">{d.name}</div>
-                    <div className="text-xs text-fg-muted">{d.products?.length ? d.products.join(", ") : "All Products"}</div>
+                    <div className="text-xs text-fg-muted">{[d.products?.length ? d.products.join(", ") : "All Products", d.nodes?.length ? `Node ${d.nodes.join(", ").toUpperCase()}` : ""].filter(Boolean).join(", ")}</div>
                   </Td>
                   <Td className="mono text-[12px]">{d.transport}://{d.host}:{d.port}</Td>
                   <Td>{d.format}</Td>
@@ -143,7 +144,7 @@ export function ShippingTab() {
   );
 }
 
-function ShipDialog({ id, form: start, had, onClose }: { id?: number; form: ShipForm; had?: ShipDest; onClose: () => void }) {
+function ShipDialog({ id, form: start, had, onClose }: { id?: string; form: ShipForm; had?: ShipDest; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState(start);
   const set = (p: Partial<ShipForm>) => setF((x) => ({ ...x, ...p }));

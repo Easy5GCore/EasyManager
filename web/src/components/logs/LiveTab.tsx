@@ -83,6 +83,7 @@ export function LiveTab() {
   const [following, setFollowing] = useState(true);
   const [open, setOpen] = useState<LogEntry | undefined>();
   const [live, setLive] = useState(true);
+  const [truncated, setTruncated] = useState(false);
 
   const box = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
@@ -108,6 +109,7 @@ export function LiveTab() {
         if (g !== gen.current) return;
         setLines(p.entries ?? []);
         setOlder(p.older_cursor);
+        setTruncated(!!p.truncated);
       })
       .catch((e) => g === gen.current && setError(e))
       .finally(() => g === gen.current && setLoading(false));
@@ -211,6 +213,7 @@ export function LiveTab() {
           </div>
         </div>
         <ErrorBox error={error} className="m-3" />
+        {truncated && <p className="border-b border-line px-4 py-1.5 text-xs text-warn">The search stopped at its limit before the page was full. Narrow the filter or the time range.</p>}
         <div className="relative">
           <div
             ref={box}
