@@ -6,7 +6,7 @@ import { flatItems, itemFor, parseManifest } from "./console.ts";
 test("is in the products' shape and keeps the agreed sections", () => {
     assert.notEqual(parseManifest(JSON.parse(JSON.stringify(EPDG_MANIFEST))), null);
     assert.deepEqual(EPDG_MANIFEST.sections.map((s) => [s.title, s.items.map((i) => i.label)]), [
-      ["Monitoring", ["Overview", "Subscribers", "Sessions", "Data Plane", "Logs"]],
+      ["Monitoring", ["Overview", "Subscribers", "Sessions", "Data Plane", "Buckets", "Logs"]],
       ["Configuration", ["ePDG Settings", "AAA Settings", "Managed Files", "Site Settings", "Certificates"]],
       ["System", ["Services", "Backups", "High Availability", "Upgrade"]],
       ["Operating System", ["Host Name and Time", "Updates and Power", "Storage", "SSH Access", "Firewall", "Management Network", "Log Destinations"]],

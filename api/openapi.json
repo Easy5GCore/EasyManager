@@ -5005,6 +5005,10 @@
           "clients_known": {
             "type": "boolean"
           },
+          "dual_active": {
+            "description": "The pair runs in dual-active mode: each node is drained, upgraded and undrained in turn (no switchover of the whole service)",
+            "type": "boolean"
+          },
           "latest": {
             "type": "string"
           },
@@ -5040,7 +5044,8 @@
           "clients",
           "clients_known",
           "up_to_date",
-          "single"
+          "single",
+          "dual_active"
         ],
         "type": "object"
       },

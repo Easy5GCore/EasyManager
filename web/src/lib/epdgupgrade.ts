@@ -55,3 +55,9 @@ export function upgradeOutcome(status: string | undefined, error?: string, singl
   }
   return { tone: "info", text: "Running." };
 }
+
+/** dualUpgradeText: what the confirm says for a dual-active pair: no whole-service switchover, each node drains in turn. */
+export function dualUpgradeWarning(clients: number, known: boolean): string {
+  const who = known ? `${clients} ${clients === 1 ? "client is" : "clients are"} connected now` : "The clients connected now";
+  return `Dual-Active: each node in turn moves its buckets to the other node (only buckets without calls move), upgrades, and takes its buckets back. ${who}; the phones on the bucket being moved reconnect within seconds, and the control role moves once.`;
+}

@@ -6,7 +6,7 @@ import type { NavItem, NavManifest } from "@/lib/console";
 
 /** The page keys behind each menu item. */
 export type EpdgPageKey =
-  | "overview" | "subscribers" | "sessions" | "dataplane" | "logs"
+  | "overview" | "subscribers" | "sessions" | "dataplane" | "buckets" | "logs"
   | "epdg-settings" | "aaa-settings" | "files" | "settings" | "certs"
   | "services" | "backups" | "ha" | "upgrade" | "pair" | "wifi"
   | "os-host" | "os-updates" | "os-storage" | "os-access" | "os-firewall" | "os-network" | "os-logs";
@@ -26,6 +26,7 @@ export const EPDG_ITEMS: EpdgItemDef[] = [
   { key: "subscribers", label: "Subscribers", path: "/subscribers", scope: "pair", description: "The devices registered through the ePDG right now, as the active node reports them." },
   { key: "sessions", label: "Sessions", path: "/sessions", scope: "pair", description: "The live IKEv2 and tunnel sessions on the ePDG, with their addresses and counters." },
   { key: "dataplane", label: "Data Plane", path: "/data-plane", scope: "pair", description: "Traffic through the ePDG's tunnels: throughput, packets and errors, live." },
+  { key: "buckets", label: "Buckets", path: "/buckets", scope: "pair", description: "Dual-active mode: the SWu address buckets, which node holds each, the balance between the nodes, and Switch Mode." },
   { key: "logs", label: "Logs", path: "/logs", scope: "node", description: "The ePDG and AAA service logs of one node, read through its management API." },
   { key: "epdg-settings", label: "ePDG Settings", path: "/epdg-settings", scope: "pair", description: "Every key of the ePDG's own configuration, saved on both nodes and applied after review." },
   { key: "aaa-settings", label: "AAA Settings", path: "/aaa-settings", scope: "pair", description: "Every key of the AAA's own configuration, saved on both nodes and applied after review." },
@@ -56,7 +57,7 @@ const item = (k: EpdgPageKey): NavItem => {
 export const EPDG_MANIFEST: NavManifest = {
   product: "epdg",
   sections: [
-    { id: "monitoring", title: "Monitoring", items: (["overview", "subscribers", "sessions", "dataplane", "logs"] as EpdgPageKey[]).map(item) },
+    { id: "monitoring", title: "Monitoring", items: (["overview", "subscribers", "sessions", "dataplane", "buckets", "logs"] as EpdgPageKey[]).map(item) },
     { id: "configuration", title: "Configuration", items: (["epdg-settings", "aaa-settings", "files", "settings", "certs"] as EpdgPageKey[]).map(item) },
     { id: "system", title: "System", items: (["services", "backups", "ha", "upgrade"] as EpdgPageKey[]).map(item) },
     { id: "os", title: "Operating System", items: (["os-host", "os-updates", "os-storage", "os-access", "os-firewall", "os-network", "os-logs"] as EpdgPageKey[]).map(item) },

@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, Activity, Archive, ArrowUpCircle, Boxes, ChevronRight, Cable, Clock, Flame, GitMerge, HardDrive, KeyRound, Network, Power, Radio, ScrollText, Server, Settings2, ShieldCheck, Users, Waypoints, Wifi, type LucideIcon } from "lucide-react";
+import { FileText, Activity, Archive, ArrowUpCircle, Boxes, ChevronRight, Cable, Clock, Layers, Flame, GitMerge, HardDrive, KeyRound, Network, Power, Radio, ScrollText, Server, Settings2, ShieldCheck, Users, Waypoints, Wifi, type LucideIcon } from "lucide-react";
 import { api, errorMessage, unwrap } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
@@ -22,6 +22,7 @@ import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/c
 import { ownedLetters, type EpdgNode } from "@/lib/epdg";
 import { BackupsTab, CertsTab, HATab, LogsTab, OwnedOverview, ServicesTab, SettingsTab, UpgradeTab } from "@/components/console/EpdgOwned";
 import { FilesTab } from "@/components/console/EpdgFiles";
+import { BucketsPage } from "@/components/console/EpdgBuckets";
 import { ConfigTab, HealthTiles, DataPlaneTab, SessionsTab, SubscribersTab } from "@/components/console/EpdgViews";
 import { AccessPanel } from "@/components/os/AccessPanel";
 import { EpdgLogFiles } from "@/components/os/EpdgLogFiles";
@@ -36,7 +37,7 @@ import { SYSTEM_POWER, SYSTEM_WRITE } from "@/lib/permissions";
 import { roleBadgeTone } from "@/components/cluster/NodeCards";
 
 const PAGE_ICONS: Record<EpdgPageKey, LucideIcon> = {
-  overview: Radio, subscribers: Users, sessions: Network, dataplane: Activity, logs: ScrollText,
+  overview: Radio, subscribers: Users, sessions: Network, dataplane: Activity, buckets: Layers, logs: ScrollText,
   "epdg-settings": Settings2, "aaa-settings": KeyRound, files: FileText, settings: Server, certs: ShieldCheck,
   services: Boxes, backups: Archive, ha: GitMerge, upgrade: ArrowUpCircle, pair: GitMerge, wifi: Wifi,
   "os-host": Clock, "os-updates": Power, "os-storage": HardDrive, "os-access": KeyRound, "os-firewall": Flame, "os-network": Cable, "os-logs": ScrollText,
@@ -122,6 +123,7 @@ export function EpdgPage() {
                   {key === "subscribers" && <SubscribersTab />}
                   {key === "sessions" && <SessionsTab />}
                   {key === "dataplane" && <DataPlaneTab />}
+                  {key === "buckets" && <BucketsPage />}
                   {key === "epdg-settings" && <ConfigTab nodes={nodes} kind="epdg" />}
                   {key === "aaa-settings" && <ConfigTab nodes={nodes} kind="aaa" />}
                   {key === "files" && <FilesTab node={node} />}

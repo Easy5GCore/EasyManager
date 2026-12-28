@@ -9,7 +9,7 @@ import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { kitCommitShort } from "@/lib/epdg";
 import { normPairUpgrade, type PairUpgradeView } from "@/lib/epdgnorm";
-import { KIT_REPO_URL, singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "@/lib/epdgupgrade";
+import { KIT_REPO_URL, dualUpgradeWarning, singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "@/lib/epdgupgrade";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Select, Spinner, Table, Td, Th } from "@/components/ui";
 import { Link } from "@tanstack/react-router";
 import { JobSteps, JobSummary, useJob } from "@/components/config/JobProgress";
@@ -57,7 +57,7 @@ export function PairUpgrade() {
             {v && <Badge tone={v.up_to_date ? "ok" : offer.can ? "info" : "neutral"}>{v.up_to_date ? "Up To Date" : offer.can ? "Update Available" : "Not Available"}</Badge>}
           </span>
         }
-        description={v?.single ? "Upgrades the node in place: it builds the image and restarts, then the checks run and the job waits for the clients to reconnect. The first failed step stops it." : "Upgrades both nodes in the kit's order: the active node first (it builds the image, nothing restarts), then Make Active on the standby, then the other node. The first failed step stops it."}
+        description={v?.dual_active ? "Dual-Active: upgrades the node without the control role first, then the other: each node drains its buckets to its peer, upgrades, and takes them back. Kits with and without buckets never mix. The first failed step stops it." : v?.single ? "Upgrades the node in place: it builds the image and restarts, then the checks run and the job waits for the clients to reconnect. The first failed step stops it." : "Upgrades both nodes in the kit's order: the active node first (it builds the image, nothing restarts), then Make Active on the standby, then the other node. The first failed step stops it."}
         actions={
           <Button variant="primary" disabled={!offer.can} onClick={() => setAsk(true)}>
             <ArrowUpCircle className="size-4" aria-hidden /> {v?.single ? "Upgrade Node" : "Upgrade Pair"}
@@ -151,6 +151,8 @@ export function PairUpgrade() {
       >
         {v?.single ? (
           <p>The node moves to {kitCommitShort(v?.latest)} in place. {singleWarning(v?.clients ?? 0, !!v?.clients_known)}</p>
+        ) : v?.dual_active ? (
+          <p>Both nodes move to {kitCommitShort(v?.latest)}, one after the other. {dualUpgradeWarning(v?.clients ?? 0, !!v?.clients_known)}</p>
         ) : (
           <p>Both nodes move to {kitCommitShort(v?.latest)}, the active node first. The switchover in the middle drops the Wi-Fi Calling tunnels. {switchoverWarning(v?.clients ?? 0, !!v?.clients_known)}</p>
         )}

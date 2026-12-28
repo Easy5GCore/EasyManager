@@ -5586,6 +5586,8 @@ export interface components {
             /** Format: int64 */
             clients: number;
             clients_known: boolean;
+            /** @description The pair runs in dual-active mode: each node is drained, upgraded and undrained in turn (no switchover of the whole service) */
+            dual_active: boolean;
             latest: string;
             latest_error?: string;
             nodes: components["schemas"]["FleetEpdgNodeVersion"][];

@@ -775,6 +775,7 @@ type EpdgUpgradeView struct {
 	ClientsKnown bool              `json:"clients_known"`
 	UpToDate     bool              `json:"up_to_date"`
 	Single       bool              `json:"single" doc:"One ePDG node by design: the upgrade runs in place and Wi-Fi Calling is down during it"`
+	DualActive   bool              `json:"dual_active" doc:"The pair runs in dual-active mode: each node is drained, upgraded and undrained in turn (no switchover of the whole service)"`
 	RunningJob   uint64            `json:"running_job,omitempty"`
 }
 
@@ -847,6 +848,11 @@ func (s *Service) EpdgUpgradeView(ctx context.Context) *EpdgUpgradeView {
 	}
 	v.RunningJob = s.upgradeRunning(ctx)
 	v.Single = s.epdgSingle(ctx)
+	if !v.Single && len(v.Nodes) == 2 {
+		if _, kb, ok, err := s.epdgBucketReader().ReadBuckets(ctx); err == nil && ok && kb.DualActive() {
+			v.DualActive = true
+		}
+	}
 	return v
 }
 

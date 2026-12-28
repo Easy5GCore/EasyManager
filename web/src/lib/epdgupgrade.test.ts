@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { normPairUpgrade } from "./epdgnorm.ts";
-import { singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "./epdgupgrade.ts";
+import { dualUpgradeWarning, singleWarning, switchoverWarning, upgradeOffer, upgradeOutcome } from "./epdgupgrade.ts";
 
 const OLD = "1".repeat(40);
 const NEW = "2".repeat(40);
@@ -66,4 +66,11 @@ test("a single node is upgraded in place: offered with one node, with the outage
   assert.match(upgradeOutcome("succeeded", undefined, true).text, /The node is upgraded/);
   const src = readFileSync(new URL("../components/console/EpdgUpgrade.tsx", import.meta.url), "utf8");
   assert.match(src, /singleWarning\(v\?\.clients \?\? 0/);
+});
+
+test("a dual-active pair's confirm says buckets move in turn, not a whole switchover", () => {
+  const t = dualUpgradeWarning(3, true);
+  assert.match(t, /each node in turn/);
+  assert.match(t, /3 clients are connected now/);
+  assert.doesNotMatch(t, /drop their Wi-Fi Calling tunnels when the standby takes over/);
 });
