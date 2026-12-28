@@ -608,3 +608,81 @@ test("every pair switches from every host: the same call (POST /ha/cluster/switc
     ],
   );
 });
+
+// ---- the ePDG pair in dual-active mode (additive: pair.epdg)
+
+function withEpdg(epdg: ClusterPair["epdg"]): ClusterModel {
+  const m = fixture();
+  m.pairs = m.pairs!.map((p) =>
+    p.kind === "epdg"
+      ? {
+          ...p, name: "EPDG-00101", state: "ok", paired: true, active: "a", reason: "", source: "local", at: AT, switch: { available: true, reason: "" },
+          floating: [{ address: "192.0.2.30", purpose: "epdg", holder: "a" }, { address: "192.0.2.31", purpose: "aaa", holder: "a" }],
+          nodes: [
+            { id: "a", hostname: "EPDG-00101", management: "198.51.100.30", transit: "203.0.113.30", loopback: "192.0.2.130", link: "192.0.2.230", role: "active", answering: true, version: "v1" },
+            { id: "b", hostname: "EPDG-00101-B", management: "198.51.100.31", transit: "203.0.113.31", loopback: "192.0.2.131", link: "192.0.2.231", role: "standby", answering: true, version: "v1" },
+          ],
+          health: { link_up: true, heartbeat_up: true, last_pulse: AT },
+          epdg,
+        }
+      : p,
+  );
+  return m;
+}
+const DUAL = {
+  mode: "dual-active",
+  control_active: "a",
+  serving: { a: { ready: true, sessions: 4, calls: 1, held: 2, draining: false }, b: { ready: true, sessions: 3, calls: 0, held: 2, draining: false } },
+  buckets: [],
+};
+
+test("the ePDG without a mode, or in active-standby, is drawn exactly as before", () => {
+  const base = clusterView(withEpdg(undefined), NOW);
+  for (const epdg of [null, { mode: "active-standby", control_active: "a" }, { mode: "", control_active: "b" }]) {
+    const v = clusterView(withEpdg(epdg as ClusterPair["epdg"]), NOW);
+    assert.deepEqual(v.pairs, base.pairs);
+    assert.equal(v.summary, base.summary);
+  }
+});
+
+test("dual-active ePDG: both nodes Serving in green, the control node keeps Active, a bucket row on each card, the mode under the header", () => {
+  const v = clusterView(withEpdg(DUAL), NOW);
+  const epdg = v.pairs.find((p) => p.kind === "epdg")!;
+  const [a, b] = epdg.nodes;
+  const ctl = epdg.active === "a" ? a : b;
+  const other = ctl === a ? b : a;
+  assert.deepEqual([ctl.roleWord, ctl.roleTone, ctl.serving], ["Active", "ok", true]);
+  assert.deepEqual([other.roleWord, other.roleTone, other.serving], ["Serving", "ok", true]);
+  for (const n of [a, b]) assert.deepEqual(n.rows.find((r) => r.k === "Buckets"), { k: "Buckets", v: "2 Held, Serving", mono: false, tone: "ok" });
+  assert.equal(a.rows.length, 6, "the same card height as EasyDNS's");
+  assert.equal(epdg.notes[0].text, "Mode: Dual-Active, Control: Node A");
+  assert.equal(epdg.notes[0].tone, "ok");
+  // the other pairs are untouched
+  const base = clusterView(withEpdg(undefined), NOW);
+  for (const k of ["core", "ims", "dns"]) assert.deepEqual(v.pairs.find((p) => p.kind === k), base.pairs.find((p) => p.kind === k));
+});
+
+test("dual-active ePDG: a draining node is amber, a node that is not ready is red, a node that does not answer stays Down", () => {
+  const epdgOf = (m: ClusterModel) => clusterView(m, NOW).pairs.find((p) => p.kind === "epdg")!;
+  const standby = (m: ClusterModel) => epdgOf(m).nodes.find((n) => n.role === "standby")!;
+  const sb = standby(withEpdg(DUAL)).id;
+  const d = withEpdg({ ...DUAL, serving: { ...DUAL.serving, [sb]: { ready: true, held: 0, draining: true } } });
+  assert.deepEqual([standby(d).roleWord, standby(d).roleTone, standby(d).serving], ["Draining", "warn", false]);
+  const nr = withEpdg({ ...DUAL, serving: { ...DUAL.serving, [sb]: { ready: false, held: 0, draining: false } } });
+  assert.deepEqual([standby(nr).roleWord, standby(nr).roleTone], ["Not Ready", "err"]);
+  assert.equal(standby(nr).rows.find((r) => r.k === "Buckets")?.tone, "err");
+  const gone = withEpdg(DUAL);
+  gone.pairs = gone.pairs!.map((p) => (p.kind === "epdg" ? { ...p, nodes: p.nodes!.map((n) => (n.role === "standby" ? { ...n, answering: false } : n)) } : p));
+  assert.equal(standby(gone).roleWord, "Down");
+  assert.equal(standby(gone).serving, false);
+});
+
+test("dual-active ePDG: Make Active still switches the control role", () => {
+  const v = clusterView(withEpdg(DUAL), NOW);
+  const epdg = v.pairs.find((p) => p.kind === "epdg")!;
+  const standby = epdg.nodes.find((n) => n.role === "standby")!;
+  const active = epdg.nodes.find((n) => n.role === "active")!;
+  assert.equal(makeActiveState(epdg, standby, OPEN).enabled, true);
+  assert.equal(makeActiveState(epdg, standby, OPEN).label, "Make Active");
+  assert.equal(makeActiveState(epdg, active, OPEN).label, "Active Now");
+});

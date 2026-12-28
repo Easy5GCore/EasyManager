@@ -759,7 +759,7 @@ const PULSE_CSS = `
 function ClusterSvg({ L, v, actOf, onAct }: { L: ClusterLayout; v: ClusterView; actOf: (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => ClusterMakeActive; onAct?: (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => void }) {
   const by = Object.fromEntries(v.pairs.map((p) => [p.kind, p])) as Record<string, ClusterPairView>;
   const nodeOf = (kind: string, id: "a" | "b") => by[kind].nodes[id === "a" ? 0 : 1];
-  const isActive = (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single") && n.attach === "up" && !p.greyed;
+  const isActive = (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => (n.role === "active" || n.role === "single" || !!n.serving) && n.attach === "up" && !p.greyed;
   const portFill = (p: ClusterPairView | ClusterManagerPairView, n: ClusterNodeView) => (isActive(p, n) ? tok.ok.c : n.attach === "up" ? BLUE : n.attach === "down" ? tok.err.c : tok.neutral.c);
   const tr = L.transit;
   const [r0, r1] = L.riser.pts;

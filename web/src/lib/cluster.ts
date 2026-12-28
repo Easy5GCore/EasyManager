@@ -69,7 +69,20 @@ export interface ClusterPair {
   at?: string | null;
   /** Whether the host serving this view can switch the pair over now (POST /ha/cluster/switchover); absent from an older backend: Not Known, so nothing switches. */
   switch?: ClusterSwitchPath | null;
+  /** The ePDG pair only (additive; EasyManager adds it): its mode and, in dual-active mode, who holds the control role and every SWu address bucket. Absent: a plain active/standby pair, drawn exactly as before. */
+  epdg?: ClusterEpdgState | null;
 }
+
+/** ClusterEpdgState is the ePDG pair's mode and buckets (dual-active mode: both nodes serve, each holding some SWu addresses). */
+export interface ClusterEpdgState {
+  mode: string;
+  control_active?: string;
+  serving?: Record<string, { ready: boolean; sessions?: number; calls?: number; held: number; draining: boolean }> | null;
+  buckets?: { index: number; address: string; preferred: string; holder?: string; state: string }[] | null;
+}
+
+/** dualActive: the pair runs the ePDG in dual-active mode (a missing or other mode: no, nothing changes). */
+const dualActive = (kind: ClusterKind, p: ClusterPair): boolean => kind === "epdg" && p.epdg?.mode === "dual-active";
 
 /** ClusterSwitchPath is whether this host has a working path to switch a pair over now: available, or the reason it has none (the link down, the pair not set up; empty when available). */
 export interface ClusterSwitchPath {
@@ -294,6 +307,8 @@ export interface ClusterNodeView {
   here: boolean;
   /** The node's path to the transit: up, down (it does not answer) or not known. */
   attach: "up" | "down" | "unknown";
+  /** The ePDG in dual-active mode: the node serves (its ePDG is ready and not drained), whichever its control role: drawn like an active node's port. */
+  serving?: boolean;
   /** The node's own health, the chip beside its role in its card (word "" for an empty slot: no chip). */
   health: ClusterHealthView;
 }
@@ -663,6 +678,11 @@ function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: b
       { k: "ha0 Link", v: x?.link || "—", mono: !!x?.link },
     ];
     if (kind === "dns") r.push({ k: "NS Name", v: x?.ns_name || "—", mono: !!x?.ns_name });
+    if (dualActive(kind, p) && x) {
+      const sv = p.epdg?.serving?.[id];
+      const w = !sv ? { w: "Not Serving", t: "err" as ClusterTone } : !sv.ready ? { w: "Not Ready", t: "err" as ClusterTone } : sv.draining ? { w: "Draining", t: "warn" as ClusterTone } : { w: "Serving", t: "ok" as ClusterTone };
+      r.push({ k: "Buckets", v: `${sv?.held ?? 0} Held, ${w.w}`, mono: false, tone: w.t });
+    }
     r.push({ k: "Version", v: x?.version || "—", mono: !!x?.version });
     if (x?.detail) r.push({ k: "Detail", v: capFirst(x.detail), mono: false, tone: "err" });
     return r;
@@ -679,10 +699,18 @@ function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: b
       health: single ? { word: "", tone: "neutral", why: "" } : base.health,
     };
   }
-  const rv = roleView(n.role || "unknown", n.answering);
+  let rv = roleView(n.role || "unknown", n.answering);
+  // Dual-active ePDG: both nodes serve. The control node keeps its Active badge (it holds the AAA); the other shows Serving.
+  let serving = false;
+  if (dualActive(kind, p) && pairKnown && n.answering !== false && (n.role === "active" || n.role === "standby")) {
+    const sv = p.epdg?.serving?.[id];
+    serving = !!sv && sv.ready && !sv.draining;
+    if (n.role === "standby") rv = !sv ? { word: "Not Serving", tone: "err" } : !sv.ready ? { word: "Not Ready", tone: "err" } : sv.draining ? { word: "Draining", tone: "warn" } : { word: "Serving", tone: "ok" };
+  }
   const holds = pairKnown && holder === id && all.length > 0;
   return {
     ...base,
+    serving,
     subtitle: n.hostname || "Host Name Not Known",
     subtitleMono: !!n.hostname,
     role: n.role || "unknown",
@@ -886,6 +914,12 @@ export function clusterView(m: ClusterModel | null | undefined, nowMs: number, h
     const none = BGP_NONE_NOTE[p.kind];
     p.notes = [...(none && !mine.some((l) => l.bgp) ? [{ text: none, tone: "neutral" as ClusterTone }] : []), ...mine.map((l) => l.note)];
   }
+  // The ePDG in dual-active mode says so under its header, with who holds the control role (the AAA); active-standby adds nothing.
+  raw.forEach((r, i) => {
+    if (!dualActive(pairs[i].kind, r)) return;
+    const c = r.epdg?.control_active;
+    pairs[i].notes.unshift({ text: `Mode: Dual-Active${c === "a" || c === "b" ? `, Control: ${nodeTitle(c)}` : ""}`, tone: "ok" });
+  });
   const reporter = m?.reporter === "a" || m?.reporter === "b" ? m.reporter : "";
   const age = ageWords(m?.at, nowMs);
   const fromCore = raw[0].source !== "none";
