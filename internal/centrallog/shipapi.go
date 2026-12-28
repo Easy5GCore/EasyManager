@@ -141,6 +141,7 @@ func (s *Service) storeTLS(ctx context.Context, id, name string, in ShipInput) e
 
 // CreateShipping adds a destination.
 func (s *Service) CreateShipping(ctx context.Context, in ShipInput) (*ShipDestination, error) {
+	in.resolve()
 	if err := in.validate(s.selfAddresses(), s.port()); err != nil {
 		return nil, err
 	}
@@ -181,6 +182,7 @@ func (s *Service) CreateShipping(ctx context.Context, in ShipInput) (*ShipDestin
 
 // UpdateShipping changes a destination (its delivery position is kept).
 func (s *Service) UpdateShipping(ctx context.Context, id string, in ShipInput) (*ShipDestination, error) {
+	in.resolve()
 	if err := in.validate(s.selfAddresses(), s.port()); err != nil {
 		return nil, err
 	}

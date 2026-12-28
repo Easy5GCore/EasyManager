@@ -6269,7 +6269,6 @@ export interface components {
             /**
              * Format: int64
              * @description Syslog facility number written into every message (16 is local0); -1 keeps each entry's own
-             * @default -1
              */
             facility: number;
             /**
@@ -6294,7 +6293,6 @@ export interface components {
             /**
              * Format: int64
              * @description Send entries with priority <= this (0 emerg ... 7 debug); 7 sends everything
-             * @default 7
              */
             max_priority: number;
             name: string;
@@ -6310,10 +6308,7 @@ export interface components {
             status: components["schemas"]["LogShippingStatus"];
             /** @description Name the server's certificate must carry; empty uses the host */
             tls_server_name?: string;
-            /**
-             * @description Verify the server's certificate and name (turn off only for testing)
-             * @default true
-             */
+            /** @description Verify the server's certificate and name (turn off only for testing) */
             tls_verify: boolean;
             /**
              * @description udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)
@@ -6344,7 +6339,7 @@ export interface components {
             enabled?: boolean;
             /**
              * Format: int64
-             * @description Syslog facility number written into every message (16 is local0); -1 keeps each entry's own
+             * @description Syslog facility number written into every message (16 is local0); -1 (the default) keeps each entry's own
              * @default -1
              */
             facility: number;
@@ -6364,7 +6359,7 @@ export interface components {
             max_backlog: number;
             /**
              * Format: int64
-             * @description Send entries with priority <= this (0 emerg ... 7 debug); 7 sends everything
+             * @description Send entries with priority <= this (0 emerg ... 7 debug); 7 (the default) sends everything
              * @default 7
              */
             max_priority: number;
@@ -6381,7 +6376,7 @@ export interface components {
             /** @description Name the server's certificate must carry; empty uses the host */
             tls_server_name?: string;
             /**
-             * @description Verify the server's certificate and name (turn off only for testing)
+             * @description Verify the server's certificate and name (default true; turn off only for testing)
              * @default true
              */
             tls_verify: boolean;

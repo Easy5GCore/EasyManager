@@ -84,7 +84,8 @@ type Service struct {
 	syslogBy map[netip.Addr]Source
 	wiredAt  map[string]time.Time
 	fwFrom   []string
-	fwDone   bool
+	fwAt     time.Time
+	fwErr    string
 	listen   string
 	listenOK bool
 	listenEr string
@@ -349,17 +350,22 @@ func (s *Service) reconcile(ctx context.Context) {
 		s.pullers[id] = p
 		go p.run(pctx)
 	}
-	fwChanged := !s.fwDone || !slices.Equal(fw, s.fwFrom)
+	// the firewall follows the senders; it is also checked every few minutes (a job that failed is queued again)
+	fwDue := s.fwAt.IsZero() || !slices.Equal(fw, s.fwFrom) || s.now().Sub(s.fwAt) >= fwRecheck
 	s.mu.Unlock()
 
-	if fwChanged && s.o.Firewall != nil && s.o.SyslogListen != "-" {
-		if err := s.o.Firewall(ctx, fw); err != nil {
-			s.o.Log.Warn("central log: opening the syslog receiver in the firewall", "err", err)
+	if fwDue && s.o.Firewall != nil && s.o.SyslogListen != "-" {
+		err := s.o.Firewall(ctx, fw)
+		s.mu.Lock()
+		if err != nil {
+			if msg := err.Error(); msg != s.fwErr {
+				s.fwErr = msg
+				s.o.Log.Warn("central log: opening the syslog receiver to the ePDG nodes in the firewall (retried)", "err", err)
+			}
 		} else {
-			s.mu.Lock()
-			s.fwFrom, s.fwDone = fw, true
-			s.mu.Unlock()
+			s.fwFrom, s.fwAt, s.fwErr = fw, s.now(), ""
 		}
+		s.mu.Unlock()
 	}
 	for _, n := range nodes {
 		if n.Product == ProductEPDG && n.Owned {
@@ -379,6 +385,9 @@ func (s *Service) node(id string) Node {
 	}
 	return Node{}
 }
+
+// fwRecheck is how often the firewall's senders are checked when nothing changed.
+const fwRecheck = 5 * time.Minute
 
 // EasyManager's destination in the ePDG nodes' log shipping.
 const epdgDestName = "easymanager"
@@ -652,19 +661,15 @@ func (s *Service) Export(ctx context.Context, f Filter, format string, limit int
 	}
 	start := int64(0)
 	if f.Since.IsZero() {
-		// the newest limit entries: find where they start, reading back
-		page, err := s.store.Query(ctx, f, 0, 0, 1)
+		// the newest limit entries: start before the limit-th newest match
+		first, err := s.store.nthNewest(ctx, m, limit)
 		if err != nil {
 			return 0, err
 		}
-		if len(page.Entries) == 0 {
+		if first == 0 {
 			return 0, nil
 		}
-		top, _ := strconv.ParseInt(page.Entries[0].ID, 10, 64)
-		start = max(top-int64(limit)*4, 0) // a first guess; the scan below takes the newest limit of what it finds
-		if !m.HasText() && len(f.Products)+len(f.Nodes)+len(f.Hosts)+len(f.Units)+len(f.Functions) == 0 && f.MaxPriority == 7 {
-			start = max(top-int64(limit), 0)
-		}
+		start = first - 1
 	}
 	n := 0
 	_, err = s.store.Scan(ctx, m, start, limit, 50_000_000, func(e *Entry) error {

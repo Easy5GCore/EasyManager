@@ -7243,7 +7243,6 @@
             "type": "boolean"
           },
           "facility": {
-            "default": -1,
             "description": "Syslog facility number written into every message (16 is local0); -1 keeps each entry's own",
             "format": "int64",
             "maximum": 23,
@@ -7286,7 +7285,6 @@
             "type": "integer"
           },
           "max_priority": {
-            "default": 7,
             "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug); 7 sends everything",
             "format": "int64",
             "maximum": 7,
@@ -7330,7 +7328,6 @@
             "type": "string"
           },
           "tls_verify": {
-            "default": true,
             "description": "Verify the server's certificate and name (turn off only for testing)",
             "type": "boolean"
           },
@@ -7357,7 +7354,10 @@
           "created_at",
           "updated_at",
           "name",
-          "host"
+          "host",
+          "facility",
+          "max_priority",
+          "tls_verify"
         ],
         "type": "object"
       },
@@ -7376,7 +7376,8 @@
           "ca_pem": {
             "description": "CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one",
             "maxLength": 65536,
-            "type": "string"
+            "type": "string",
+            "writeOnly": true
           },
           "clear_ca": {
             "description": "Remove the stored CA bundle (the system roots are used)",
@@ -7389,19 +7390,21 @@
           "client_cert_pem": {
             "description": "Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem",
             "maxLength": 65536,
-            "type": "string"
+            "type": "string",
+            "writeOnly": true
           },
           "client_key_pem": {
             "description": "Client private key (PEM); write-only, never shown again",
             "maxLength": 65536,
-            "type": "string"
+            "type": "string",
+            "writeOnly": true
           },
           "enabled": {
             "type": "boolean"
           },
           "facility": {
             "default": -1,
-            "description": "Syslog facility number written into every message (16 is local0); -1 keeps each entry's own",
+            "description": "Syslog facility number written into every message (16 is local0); -1 (the default) keeps each entry's own",
             "format": "int64",
             "maximum": 23,
             "minimum": -1,
@@ -7433,7 +7436,7 @@
           },
           "max_priority": {
             "default": 7,
-            "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug); 7 sends everything",
+            "description": "Send entries with priority \u003c= this (0 emerg ... 7 debug); 7 (the default) sends everything",
             "format": "int64",
             "maximum": 7,
             "minimum": 0,
@@ -7474,7 +7477,7 @@
           },
           "tls_verify": {
             "default": true,
-            "description": "Verify the server's certificate and name (turn off only for testing)",
+            "description": "Verify the server's certificate and name (default true; turn off only for testing)",
             "type": "boolean"
           },
           "transport": {

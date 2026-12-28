@@ -36,14 +36,14 @@ type ShipConfig struct {
 	Port      int    `json:"port" required:"false" minimum:"1" maximum:"65535" default:"514"`
 	Transport string `json:"transport" required:"false" enum:"udp,tcp,tls" default:"tcp" doc:"udp: one datagram per message (RFC 5426); tcp: octet-counted stream (RFC 6587); tls: octet-counted stream inside TLS (RFC 5425)"`
 	Format    string `json:"format" required:"false" enum:"rfc5424,rfc3164,json" default:"rfc5424" doc:"rfc5424: syslog with each entry's own host name and program, and its product, node and function as structured data; rfc3164: BSD syslog; json: one JSON object per message"`
-	Facility  int    `json:"facility" required:"false" minimum:"-1" maximum:"23" default:"-1" doc:"Syslog facility number written into every message (16 is local0); -1 keeps each entry's own"`
+	Facility  int    `json:"facility" minimum:"-1" maximum:"23" doc:"Syslog facility number written into every message (16 is local0); -1 keeps each entry's own"`
 	// Filters: empty sends everything.
 	Products    []string `json:"products" required:"false" maxItems:"5" doc:"Products to send (core, ims, dns, epdg, easymanager); empty sends every product"`
 	Nodes       []string `json:"nodes" required:"false" maxItems:"2" doc:"Nodes to send (a, b); empty sends both"`
-	MaxPriority int      `json:"max_priority" required:"false" minimum:"0" maximum:"7" default:"7" doc:"Send entries with priority <= this (0 emerg ... 7 debug); 7 sends everything"`
+	MaxPriority int      `json:"max_priority" minimum:"0" maximum:"7" doc:"Send entries with priority <= this (0 emerg ... 7 debug); 7 sends everything"`
 
 	TLSServerName string `json:"tls_server_name" required:"false" maxLength:"253" doc:"Name the server's certificate must carry; empty uses the host"`
-	TLSVerify     bool   `json:"tls_verify" required:"false" default:"true" doc:"Verify the server's certificate and name (turn off only for testing)"`
+	TLSVerify     bool   `json:"tls_verify" doc:"Verify the server's certificate and name (turn off only for testing)"`
 
 	MaxBacklog int  `json:"max_backlog" required:"false" minimum:"1000" maximum:"5000000" default:"200000" doc:"Entries kept waiting while the server is unreachable; when more are waiting the oldest are skipped (and counted as dropped)"`
 	Enabled    bool `json:"enabled" required:"false"`
@@ -53,9 +53,14 @@ type ShipConfig struct {
 // they go into the secret store and are never returned.
 type ShipInput struct {
 	ShipConfig
-	CAPEM         string `json:"ca_pem" required:"false" maxLength:"65536" doc:"CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one"`
-	ClientCertPEM string `json:"client_cert_pem" required:"false" maxLength:"65536" doc:"Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem"`
-	ClientKeyPEM  string `json:"client_key_pem" required:"false" maxLength:"65536" doc:"Client private key (PEM); write-only, never shown again"`
+	// These three may be 0 or false on purpose, so an omitted one is told
+	// apart (nil) and gets its default; they override ShipConfig's.
+	Facility      *int   `json:"facility,omitempty" required:"false" minimum:"-1" maximum:"23" default:"-1" doc:"Syslog facility number written into every message (16 is local0); -1 (the default) keeps each entry's own"`
+	MaxPriority   *int   `json:"max_priority,omitempty" required:"false" minimum:"0" maximum:"7" default:"7" doc:"Send entries with priority <= this (0 emerg ... 7 debug); 7 (the default) sends everything"`
+	TLSVerify     *bool  `json:"tls_verify,omitempty" required:"false" default:"true" doc:"Verify the server's certificate and name (default true; turn off only for testing)"`
+	CAPEM         string `json:"ca_pem" required:"false" maxLength:"65536" writeOnly:"true" doc:"CA bundle (PEM) the server's certificate must chain to; write-only. Empty keeps the stored one"`
+	ClientCertPEM string `json:"client_cert_pem" required:"false" maxLength:"65536" writeOnly:"true" doc:"Client certificate (PEM) for mutual TLS; write-only, give it with client_key_pem"`
+	ClientKeyPEM  string `json:"client_key_pem" required:"false" maxLength:"65536" writeOnly:"true" doc:"Client private key (PEM); write-only, never shown again"`
 	ClearCA       bool   `json:"clear_ca" required:"false" doc:"Remove the stored CA bundle (the system roots are used)"`
 	ClearClient   bool   `json:"clear_client_cert" required:"false" doc:"Remove the stored client certificate and key"`
 }
@@ -105,6 +110,21 @@ var (
 	shipNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}$`)
 	shipHostRe = regexp.MustCompile(`^(\[?[0-9A-Fa-f:.]+\]?|[A-Za-z0-9]([A-Za-z0-9\-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9\-]{0,62}))*\.?)$`)
 )
+
+// resolve copies the optional fields into the settings, with their
+// defaults when omitted.
+func (in *ShipInput) resolve() {
+	in.ShipConfig.Facility, in.ShipConfig.MaxPriority, in.ShipConfig.TLSVerify = -1, 7, true
+	if in.Facility != nil {
+		in.ShipConfig.Facility = *in.Facility
+	}
+	if in.MaxPriority != nil {
+		in.ShipConfig.MaxPriority = *in.MaxPriority
+	}
+	if in.TLSVerify != nil {
+		in.ShipConfig.TLSVerify = *in.TLSVerify
+	}
+}
 
 // normalize applies the defaults of omitted fields.
 func (c *ShipConfig) normalize() {

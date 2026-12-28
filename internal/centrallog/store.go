@@ -518,7 +518,8 @@ func (s *Store) Scan(ctx context.Context, m *Matcher, after int64, limit, scan i
 	matched := 0
 	var ferr error
 	last := after
-	_, l, _, err := s.walk(ctx, m, true, after, scan, time.Time{}, func(e *Entry) bool {
+	top, _ := s.MaxID(ctx)
+	_, l, limited, err := s.walk(ctx, m, true, after, scan, time.Time{}, func(e *Entry) bool {
 		if ferr = fn(e); ferr != nil {
 			return false
 		}
@@ -533,10 +534,27 @@ func (s *Store) Scan(ctx context.Context, m *Matcher, after int64, limit, scan i
 		return last, err
 	}
 	if matched < limit {
-		// everything examined was passed or filtered out: the position moves past it
+		// everything examined was passed or filtered out: the position moves past it,
+		// and past every row up to the newest when the walk got to the end
 		last = max(last, l)
+		if !limited {
+			last = max(last, top)
+		}
 	}
 	return last, nil
+}
+
+// nthNewest returns the id of the n-th newest entry matching m (the oldest
+// match when there are fewer; 0 when none).
+func (s *Store) nthNewest(ctx context.Context, m *Matcher, n int) (int64, error) {
+	var id int64
+	count := 0
+	_, _, _, err := s.walk(ctx, m, false, 0, 50_000_000, time.Time{}, func(e *Entry) bool {
+		id = e.id
+		count++
+		return count < n
+	})
+	return id, err
 }
 
 // MaxID is the newest entry's id (0 when the log is empty).

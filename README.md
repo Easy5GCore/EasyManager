@@ -118,6 +118,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 | [The L3 network](docs/guides/network.md) | EasyManager's own transit address, service /32 and OSPF |
 | [OS settings](docs/guides/os-settings.md) | Host name, time, updates, power, storage, SSH access, firewall and the management NIC of every node, by API |
 | [High availability](docs/guides/high-availability.md) | EasyManager as an active/standby pair: adding the second node, switchover, upgrades, leaving |
+| [Central logging](docs/guides/central-logging.md) | Every node's log in one place, live: how each node's log arrives (API reads, ePDG syslog on TCP 5514), sources and repair, retention, shipping to your syslog servers, the API and topics |
 | [The single console](docs/guides/console.md) | Each product's own pages inside EasyManager: the proxy, the one-time sign-in as yourself, the sidebar trees, the ePDG group |
 | [Built-in documentation](web/src/docs/README.md) | The manual shipped in the GUI |
 
