@@ -263,7 +263,7 @@ func controllerBlock(n ModeNode) string {
 	case n.Controller == "":
 		return fmt.Sprintf("Node %s does not report its HA controller version: upgrade the pair's kit first.", up(n.Node))
 	case n.ControllerStale:
-		return fmt.Sprintf("Node %s runs an older HA controller than the one installed (%s): restart its controller, or upgrade the pair, first.", up(n.Node), n.Controller)
+		return fmt.Sprintf("Node %s's HA controller is stale (it runs an older binary than the installed %s): run the ePDG upgrade to refresh the controllers first.", up(n.Node), n.Controller)
 	case !controllerAtLeast(n.Controller, MinControllerVersion):
 		return fmt.Sprintf("Node %s runs HA controller %s: the mode switch needs %s or newer. Upgrade the pair first.", up(n.Node), n.Controller, MinControllerVersion)
 	}
@@ -723,52 +723,7 @@ func (m *EpdgModeSwitch) moveControl(ctx context.Context, detail func(string), t
 		detail(fmt.Sprintf("Node %s holds the control role already", up(to)))
 		return nil
 	}
-	err := u.until(ctx, m.SwitchTimeout, func() error {
-		h, err := m.haOf(ctx, from)
-		if err != nil {
-			return err
-		}
-		p := h.Status.Peer
-		switch {
-		case p.Role != "standby":
-			return fmt.Errorf("node %s sees node %s as %q, not standby", up(from), up(to), p.Role)
-		case !p.Eligible:
-			return fmt.Errorf("node %s sees node %s not eligible to take over", up(from), up(to))
-		case !p.CaughtUp:
-			return fmt.Errorf("node %s sees node %s not caught up yet", up(from), up(to))
-		case !p.IdentityOK:
-			return fmt.Errorf("node %s sees a different pair identity on node %s", up(from), up(to))
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("node %s is not ready to hand over the control role: %w", up(from), err)
-	}
-	var r struct {
-		Accepted bool   `json:"accepted"`
-		Reason   string `json:"reason"`
-	}
-	if err := m.API.EpdgCall(ctx, from, http.MethodPost, "/api/v1/ha/switchover", map[string]any{}, &r); err != nil {
-		return fmt.Errorf("node %s refused to hand over the control role: %w", up(from), err)
-	}
-	if !r.Accepted {
-		return fmt.Errorf("node %s refused to hand over the control role: %s", up(from), r.Reason)
-	}
-	err = u.until(ctx, m.SwitchTimeout, func() error {
-		st, err := u.status(ctx, to)
-		if err != nil {
-			return fmt.Errorf("node %s: %w", up(to), err)
-		}
-		if st.Role != "active" {
-			return fmt.Errorf("node %s is still %q", up(to), st.Role)
-		}
-		if fs, err := u.status(ctx, from); err != nil {
-			return fmt.Errorf("node %s: %w", up(from), err)
-		} else if fs.Role != "standby" {
-			return fmt.Errorf("node %s is still %q", up(from), fs.Role)
-		}
-		return nil
-	})
+	err := u.handover(ctx, to, m.SwitchTimeout)
 	if err != nil {
 		return err
 	}

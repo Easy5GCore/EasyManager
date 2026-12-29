@@ -102,7 +102,9 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 			// a single node runs no HA pair
 			return put(map[string]any{"paired": false, "status": map[string]any{"role": nd.role}, "check": map[string]any{"ok": false}})
 		}
-		h := map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": nd.eligible, "not_eligible": "Image Missing"}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}}
+		po := f.n[map[string]string{"a": "b", "b": "a"}[letter]]
+		peer := map[string]any{"role": po.role, "eligible": po.eligible || po.role == "active", "caught_up": true, "identity_ok": true}
+		h := map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": nd.eligible, "not_eligible": "Image Missing", "peer": peer}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}}
 		if nd.ctl != "" {
 			h["controller"] = map[string]any{"running": true, "stale": nd.ctl == "stale", "installed_version": "v0.5.6"}
 		}
@@ -147,6 +149,12 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 		return put(map[string]any{"state": "done"})
 	case "POST /api/v1/ha/restart-controller":
 		f.log("restart-controller " + letter)
+		if nd.role == "active" {
+			return &EpdgError{Status: 409, Code: "ha.active", Detail: "this node is the active node"}
+		}
+		if nd.ctl != "" {
+			nd.ctl = "current"
+		}
 		return put(map[string]any{"job_id": "rc-" + letter})
 	case "GET /api/v1/jobs/rc-" + letter:
 		return put(map[string]any{"state": "done"})
@@ -626,5 +634,79 @@ func TestRefUpgradeLeavesACurrentControllerAlone(t *testing.T) {
 	d, err := f.runRestartStep(t)
 	if err != nil || idx(f.calls, "restart-controller") >= 0 || !strings.Contains(d, "nothing to restart") || strings.Contains(d, "still runs the old") {
 		t.Fatalf("%v %s\n%s", err, d, f.order())
+	}
+}
+
+func (f *fakePair) runRefresh(t *testing.T, first string) (string, error) {
+	t.Helper()
+	u := NewEpdgUpgrade(f, "", "")
+	u.Clock = f.clk
+	u.first = first
+	var d []string
+	err := u.refreshControllers(context.Background(), func(s string) { d = append(d, s) })
+	return strings.Join(d, "; "), err
+}
+
+func TestRefreshControllersBothCurrentDoesNothing(t *testing.T) {
+	f := newPair()
+	f.n["a"].ctl, f.n["b"].ctl = "current", "current"
+	d, err := f.runRefresh(t, "a")
+	if err != nil || len(f.calls) != 0 || !strings.Contains(d, "installed version") {
+		t.Fatalf("%v %s\n%s", err, d, f.order())
+	}
+}
+
+func TestRefreshControllersStaleStandbyOnlyRestartsIt(t *testing.T) {
+	f := newPair()
+	f.n["a"].role, f.n["b"].role = "active", "standby"
+	f.n["a"].ctl, f.n["b"].ctl = "current", "stale"
+	f.n["b"].eligible = true
+	if _, err := f.runRefresh(t, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if idx(f.calls, "restart-controller b") < 0 || idx(f.calls, "switchover") >= 0 || idx(f.calls, "restart-controller a") >= 0 {
+		t.Fatalf("\n%s", f.order())
+	}
+}
+
+func TestRefreshControllersStaleActiveGoesThroughAHandoverAndBack(t *testing.T) {
+	f := newPair()
+	f.n["a"].role, f.n["b"].role = "standby", "active"
+	f.n["a"].eligible, f.n["b"].eligible = true, true
+	f.n["a"].ctl, f.n["b"].ctl = "stale", "stale" // the live case: both stale after the upgrade
+	// the owner's preferred active node is b (it held the role when the upgrade ran)
+	if _, err := f.runRefresh(t, "b"); err != nil {
+		t.Fatalf("%v\n%s", err, f.order())
+	}
+	ra, sw1, rb, sw2 := idx(f.calls, "restart-controller a"), idx(f.calls, "switchover b"), idx(f.calls, "restart-controller b"), idx(f.calls, "switchover a")
+	if !(ra >= 0 && ra < sw1 && sw1 < rb && rb < sw2) {
+		t.Fatalf("order: standby restart, handover, old active restart, hand back:\n%s", f.order())
+	}
+	if f.n["b"].role != "active" || f.n["a"].role != "standby" || f.n["a"].ctl != "current" || f.n["b"].ctl != "current" {
+		t.Fatalf("%+v %+v", f.n["a"], f.n["b"])
+	}
+	// the preferred node was the other one: the role stays where the handover left it
+	f = newPair()
+	f.n["a"].role, f.n["b"].role = "standby", "active"
+	f.n["a"].eligible, f.n["b"].eligible = true, true
+	f.n["a"].ctl, f.n["b"].ctl = "current", "stale"
+	if _, err := f.runRefresh(t, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if idx(f.calls, "switchover b") < 0 || idx(f.calls, "switchover a") >= 0 {
+		t.Fatalf("a was preferred but not active; the role goes to a and stays:\n%s", f.order())
+	}
+}
+
+func TestRefreshControllersWaitsForTheStandbyToBeReady(t *testing.T) {
+	f := newPair()
+	f.n["a"].role, f.n["b"].role = "standby", "active"
+	f.n["a"].eligibleFn = func(int) bool { return false } // the standby is not eligible: no handover
+	f.n["a"].ctl, f.n["b"].ctl = "current", "stale"
+	u := NewEpdgUpgrade(f, "", "")
+	u.Clock, u.first, u.SwitchTimeout = f.clk, "b", 10*time.Second
+	err := u.refreshControllers(context.Background(), func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "not eligible") || idx(f.calls, "switchover") >= 0 || idx(f.calls, "restart-controller") >= 0 {
+		t.Fatalf("%v\n%s", err, f.order())
 	}
 }

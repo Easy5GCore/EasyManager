@@ -55,7 +55,7 @@ func (u *EpdgUpgrade) dualSteps() []jobs.Step {
 			}, nil),
 		)
 	}
-	return append(steps, st("Final checks on both nodes", u.finalDual, nil))
+	return append(steps, st("Final checks on both nodes", u.finalDual, nil), st("Refresh the controllers that are stale", u.refreshControllers, nil))
 }
 
 func (u *EpdgUpgrade) readBuckets(ctx context.Context, node string) (*KitBuckets, error) {

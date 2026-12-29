@@ -278,7 +278,7 @@ func TestModeNeedsTheNewController(t *testing.T) {
 	}{
 		"old controller": {func(k *fakeKit) { k.n["b"].ctlVer = "v0.6.0-aa.1" }, "needs v0.6.0-aa.2"},
 		"v0.5.7":         {func(k *fakeKit) { k.n["a"].ctlVer = "v0.5.7" }, "needs v0.6.0-aa.2"},
-		"stale":          {func(k *fakeKit) { k.n["a"].ctlStale = true }, "older HA controller than the one installed"},
+		"stale":          {func(k *fakeKit) { k.n["a"].ctlStale = true }, "HA controller is stale"},
 		"no controller":  {func(k *fakeKit) { k.n["b"].noCtl = true }, "does not report its HA controller version"},
 	} {
 		for _, target := range []string{"dual-active", "active-standby"} {

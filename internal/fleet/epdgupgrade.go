@@ -139,6 +139,7 @@ func (u *EpdgUpgrade) Steps() []jobs.Step {
 		st("Upgrade the other node", func(ctx context.Context, d func(string)) error { return u.upgradeNode(ctx, d, u.second) }),
 		st("Final checks on both nodes", u.finalChecks),
 		st("Restart the controller on the standby node", u.restartController),
+		st("Refresh the controllers that are stale", u.refreshControllers),
 	}
 }
 
@@ -721,10 +722,38 @@ func (u *EpdgUpgrade) restartController(ctx context.Context, detail func(string)
 			return nil
 		}
 	}
+	if err := u.restartControllerJob(ctx, node); err != nil {
+		return err
+	}
+	detail(fmt.Sprintf("Node %s restarted its controller and is healthy%s", up(node), u.activeControllerNote(ctx)))
+	return nil
+}
+
+// restartControllerJob restarts the controller of a standby node through the kit and waits for the job and the node's health.
+func (u *EpdgUpgrade) restartControllerJob(ctx context.Context, node string) error {
+	if u.Dual {
+		// the kit refuses a controller restart while the node holds buckets (409 buckets.held): drain it, restart, hand back
+		if err := u.drain(ctx, func(string) {}, node); err != nil {
+			return err
+		}
+		if err := u.restartControllerNow(ctx, node); err != nil {
+			_ = u.undrain(ctx, func(string) {}, node)
+			return err
+		}
+		if err := u.undrain(ctx, func(string) {}, node); err != nil {
+			return err
+		}
+		_ = u.handBackSoft(ctx, func(string) {}, node)
+		return nil
+	}
+	return u.restartControllerNow(ctx, node)
+}
+
+func (u *EpdgUpgrade) restartControllerNow(ctx context.Context, node string) error {
 	var r struct {
 		JobID string `json:"job_id"`
 	}
-	if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/ha/restart-controller", map[string]any{}, &r); err != nil {
+	if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/ha/restart-controller", map[string]any{"confirm": true}, &r); err != nil {
 		return fmt.Errorf("node %s did not restart its controller: %w (the new controller runs after its next restart)", up(node), err)
 	}
 	err := u.until(ctx, u.JobTimeout, func() error {
@@ -749,7 +778,155 @@ func (u *EpdgUpgrade) restartController(ctx context.Context, detail func(string)
 	if _, err := u.nodeHealthy(ctx, node); err != nil {
 		return err
 	}
-	detail(fmt.Sprintf("Node %s restarted its controller and is healthy%s", up(node), u.activeControllerNote(ctx)))
+	return nil
+}
+
+// controllerStale: the kit reports the node's controller process as older than the installed binary (a kit that reports
+// no controller is not judged).
+func controllerStale(h *epdgNodeHA) bool {
+	return h != nil && h.Controller != nil && h.Controller.Running && h.Controller.Stale
+}
+
+// handover makes `to` the control node: the node that holds the role is asked to hand over once it sees its peer standby,
+// eligible, caught up and with the same identity, and the wait ends when `to` is active and the other node standby.
+func (u *EpdgUpgrade) handover(ctx context.Context, to string, timeout time.Duration) error {
+	from := peerOf(to)
+	err := u.until(ctx, timeout, func() error {
+		h, err := u.ha(ctx, from)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(from), err)
+		}
+		p := h.Status.Peer
+		switch {
+		case p.Role != "standby":
+			return fmt.Errorf("node %s sees node %s as %q, not standby", up(from), up(to), p.Role)
+		case !p.Eligible:
+			return fmt.Errorf("node %s sees node %s not eligible to take over", up(from), up(to))
+		case !p.CaughtUp:
+			return fmt.Errorf("node %s sees node %s not caught up yet", up(from), up(to))
+		case !p.IdentityOK:
+			return fmt.Errorf("node %s sees a different pair identity on node %s", up(from), up(to))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("node %s is not ready to hand over the control role: %w", up(from), err)
+	}
+	var r struct {
+		Accepted bool   `json:"accepted"`
+		Reason   string `json:"reason"`
+	}
+	if err := u.API.EpdgCall(ctx, from, http.MethodPost, "/api/v1/ha/switchover", map[string]any{}, &r); err != nil {
+		return fmt.Errorf("node %s refused to hand over the control role: %w", up(from), err)
+	}
+	if !r.Accepted {
+		return fmt.Errorf("node %s refused to hand over the control role: %s", up(from), r.Reason)
+	}
+	return u.until(ctx, timeout, func() error {
+		st, err := u.status(ctx, to)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(to), err)
+		}
+		if st.Role != "active" {
+			return fmt.Errorf("node %s is still %q", up(to), st.Role)
+		}
+		fs, err := u.status(ctx, from)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(from), err)
+		}
+		if fs.Role != "standby" {
+			return fmt.Errorf("node %s is still %q", up(from), fs.Role)
+		}
+		return nil
+	})
+}
+
+// freshController waits until a standby node runs the installed controller and can take over.
+func (u *EpdgUpgrade) freshController(ctx context.Context, node string) error {
+	return u.until(ctx, u.JobTimeout, func() error {
+		h, err := u.nodeHealthy(ctx, node)
+		if err != nil {
+			return err
+		}
+		switch {
+		case controllerStale(h):
+			return fmt.Errorf("node %s still runs the old controller", up(node))
+		case h.Controller != nil && !h.Controller.Running:
+			return fmt.Errorf("node %s's controller is not running yet", up(node))
+		case !h.Status.Eligible:
+			return fmt.Errorf("node %s is not eligible to take over yet", up(node))
+		}
+		return nil
+	})
+}
+
+// refreshControllers leaves both controllers on the installed binary without ever leaving the pair without a control
+// node: a stale standby is restarted; a stale active node is restarted after Make Active to the standby (its restart would
+// drop the service otherwise), and the role goes back to the node that held it when the job started when that is the
+// node that was restarted. An upgrade installs the new controller on both nodes but restarts none on the control active.
+func (u *EpdgUpgrade) refreshControllers(ctx context.Context, detail func(string)) error {
+	if u.Single {
+		detail("A single node runs no pair controller")
+		return nil
+	}
+	var active, standby string
+	has := map[string]*epdgNodeHA{}
+	for _, n := range []string{"a", "b"} {
+		st, err := u.status(ctx, n)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(n), err)
+		}
+		h, err := u.ha(ctx, n)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(n), err)
+		}
+		has[n] = h
+		if st.Role == "active" {
+			active = n
+		} else {
+			standby = n
+		}
+	}
+	if active == "" || standby == "" {
+		return errors.New("the pair must have one active and one standby node to refresh the controllers")
+	}
+	if !controllerStale(has[active]) && !controllerStale(has[standby]) {
+		detail("Both controllers run the installed version")
+		return nil
+	}
+	preferred := u.first
+	if u.Dual {
+		preferred = u.ctl
+	}
+	if controllerStale(has[standby]) {
+		if err := u.restartControllerJob(ctx, standby); err != nil {
+			return err
+		}
+		if err := u.freshController(ctx, standby); err != nil {
+			return err
+		}
+		detail(fmt.Sprintf("Node %s (standby) restarted its controller", up(standby)))
+	}
+	if !controllerStale(has[active]) {
+		return nil
+	}
+	if err := u.handover(ctx, standby, u.SwitchTimeout); err != nil {
+		return fmt.Errorf("%w (node %s still holds the control role and runs the old controller)", err, up(active))
+	}
+	detail(fmt.Sprintf("Node %s holds the control role so that node %s can restart its controller", up(standby), up(active)))
+	if err := u.restartControllerJob(ctx, active); err != nil {
+		return fmt.Errorf("%w (node %s holds the control role now)", err, up(standby))
+	}
+	if err := u.freshController(ctx, active); err != nil {
+		return fmt.Errorf("%w (node %s holds the control role now)", err, up(standby))
+	}
+	detail(fmt.Sprintf("Node %s restarted its controller", up(active)))
+	if preferred == active {
+		if err := u.handover(ctx, active, u.SwitchTimeout); err != nil {
+			return fmt.Errorf("%w (node %s holds the control role; Make Active to node %s when you are ready)", err, up(standby), up(active))
+		}
+		detail(fmt.Sprintf("Node %s holds the control role again", up(active)))
+	}
 	return nil
 }
 

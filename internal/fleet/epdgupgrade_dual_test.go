@@ -120,7 +120,7 @@ func TestDualUpgradeActiveStandbyKeepsTheOldPath(t *testing.T) {
 	for _, s := range u.Steps() {
 		names = append(names, s.Name)
 	}
-	if len(names) != 11 || names[0] != "Check both nodes and the target commit" || names[5] != "Make Active: the standby takes over" {
+	if len(names) != 12 || names[0] != "Check both nodes and the target commit" || names[5] != "Make Active: the standby takes over" {
 		t.Fatalf("%v", names)
 	}
 }
