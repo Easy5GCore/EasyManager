@@ -109,6 +109,8 @@ type ClusterUpgrade struct {
 	CheckTimeout     time.Duration
 	SwitchTimeout    time.Duration
 	ReconnectTimeout time.Duration
+	// warn records a warning in the job log (the running step's); set by each step.
+	warn func(string)
 
 	order       string
 	single      bool
@@ -153,7 +155,13 @@ func (u *ClusterUpgrade) verb() string {
 // Steps are the job's steps for the nodes the product has.
 func (u *ClusterUpgrade) Steps() []jobs.Step {
 	st := func(name string, f func(context.Context, func(string)) error) jobs.Step {
-		return jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error { return f(sc, sc.Detail) }}
+		return jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error {
+			u.warn = sc.Detail
+			if sc.Log != nil {
+				u.warn = sc.Log.Warn
+			}
+			return f(sc, sc.Detail)
+		}}
 	}
 	if c, ok := u.Nodes.(UpgradeCaps); ok {
 		u.caps = c
@@ -558,7 +566,10 @@ func (u *ClusterUpgrade) doneText() string {
 	return "runs the release"
 }
 
-// waitTraffic waits for the sessions to come back to at least nine tenths of what they were.
+// waitTraffic waits for the sessions to come back to nine tenths of what they were (or all but one, for a small
+// population). Devices re-attach on their own schedule, and some only when they have traffic: on the lab core 9 of 13
+// were back after 5 minutes and all 14 a few minutes later. So at the timeout the job goes on with a warning when at
+// least half are back (the new node evidently serves), and stays in maintenance for a check only below that.
 func (u *ClusterUpgrade) waitTraffic(ctx context.Context, detail func(string)) error {
 	if !u.load.Known || u.load.Sessions == 0 {
 		detail("No service was running before: nothing to wait for")
@@ -566,6 +577,7 @@ func (u *ClusterUpgrade) waitTraffic(ctx context.Context, detail func(string)) e
 	}
 	want := u.load.Sessions
 	var got int64
+	counted := false
 	err := u.until(ctx, u.ReconnectTimeout, func() error {
 		l, err := u.Nodes.Load(ctx)
 		if err != nil {
@@ -574,17 +586,31 @@ func (u *ClusterUpgrade) waitTraffic(ctx context.Context, detail func(string)) e
 		if !l.Known {
 			return errors.New("the live service is not readable yet")
 		}
-		got = l.Sessions
-		if got*10 < want*9 {
+		got, counted = l.Sessions, true
+		if !trafficBack(got, want) {
 			return fmt.Errorf("%d of %d sessions are back", got, want)
 		}
 		return nil
 	})
+	if err != nil && counted && got*2 >= want {
+		w := fmt.Sprintf("%d of %d sessions are back after %s: the new node serves, and the other devices reconnect on their own schedule (some re-attach only when they have traffic). The upgrade goes on", got, want, u.ReconnectTimeout)
+		if u.warn != nil {
+			u.warn(w)
+		} else {
+			detail(w)
+		}
+		return nil
+	}
 	if err != nil {
-		return u.stay(fmt.Errorf("%w (the new node serves; the devices reconnect on their own schedule)", err))
+		return u.stay(fmt.Errorf("%w (fewer than half are back: check the new node; the devices reconnect on their own schedule)", err))
 	}
 	detail(fmt.Sprintf("%d of %d sessions are back", got, want))
 	return nil
+}
+
+// trafficBack: nine tenths of the sessions, or all but one.
+func trafficBack(got, want int64) bool {
+	return got*10 >= want*9 || want-got <= 1
 }
 
 func (u *ClusterUpgrade) finalChecks(ctx context.Context, detail func(string)) error {
