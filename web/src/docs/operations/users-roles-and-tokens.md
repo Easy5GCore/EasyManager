@@ -6,7 +6,7 @@ routes: [/users, /service-accounts, /profile]
 tags: [users, service account, automation-readonly, rotate, allowed sources, roles, permissions, RBAC, admin, operator, viewer, API token, emgr_, bearer, two-factor, MFA, TOTP, passkey, WebAuthn, password, session, lockout, least privilege, easymanagerctl, cluster.read, cluster.write, cluster.control]
 ---
 
-Everyone who uses EasyManager signs in with their own account; what they may do is set by roles made of permissions. Scripts use API tokens, ideally issued to a service account. All of it is under Administration: **Users** (its Users, Roles and API Tokens tabs) and **Service Accounts**.
+Everyone who uses EasyManager signs in with their own account; what they may do is set by roles made of permissions. Scripts use API tokens, ideally issued to a service account. All of it is under Administration: **Users** (its Users, Roles and API Tokens sections) and **Service Accounts**.
 
 ## Permissions
 
@@ -32,11 +32,11 @@ The built-in roles can't be changed or deleted.
 | **viewer** | Read-only access | `system.read`, `jobs.read`, `cluster.read` |
 | **automation-readonly** | Machines: read everything, change nothing | Every `.read` permission |
 
-On the **Roles** tab, **New Role** makes a custom role from a name, a description and permissions.
+In the **Roles** section, **New Role** makes a custom role from a name, a description and permissions.
 
 ## Users
 
-The **Users** tab (needs `users.manage`) lists each user with their roles, two-factor method, status and last sign-in; each row's menu edits roles and name, sets a password, resets two-factor, unlocks, disables and deletes. You can't delete or disable yourself, and the last active admin is protected.
+The **Users** section (needs `users.manage`) lists each user with their roles, two-factor method, status and last sign-in; each row's menu edits roles and name, sets a password, resets two-factor, unlocks, disables and deletes. You can't delete or disable yourself, and the last active admin is protected.
 
 - **Passwords**: at least 12 characters, stored as argon2id hashes.
 - **Two-factor sign-in**: passkeys (recommended) or an authenticator app. The **Sign-in policy** can require it, and allow signing in with a passkey alone; its **History** puts an earlier policy back.

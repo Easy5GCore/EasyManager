@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   consoleTo,
+  coversParent,
+  crumbFor,
   filterManifest,
   holds,
   itemFor,
@@ -184,4 +186,44 @@ test("a standby is named in the node switch and explained by a card", () => {
   assert.equal(nodeRoleOf(pairs, "core", "b"), "active");
   assert.equal(nodeRoleOf(pairs, "dns", "a"), "");
   assert.equal(standbyText("a"), "Node A is the standby. A standby serves no product pages of its own: EasyManager shows its status, services, time, host name and certificate here and can reboot it. The active node's pages show the pair (High Availability, Health), and Make Active switches the pair over.");
+});
+
+const sectioned = parseManifest({
+  product: "easyims",
+  sections: [
+    {
+      id: "config",
+      title: "Config",
+      items: [
+        {
+          path: "/system",
+          label: "System",
+          children: [
+            { path: "/system", label: "General" },
+            { path: "/system?tab=tls", label: "TLS" },
+            { path: "/system?tab=ntp", label: "NTP" },
+          ],
+        },
+        { path: "/system/deep", label: "Deep" },
+      ],
+    },
+  ],
+})!.sections;
+
+test("a page's sections: bare path is the first child, a query picks the others", () => {
+  const sys = sectioned[0].items[0];
+  assert.equal(itemFor(sectioned, "/system")?.label, "General", "the first child, not the parent");
+  assert.equal(itemFor(sectioned, "/system?tab=tls")?.label, "TLS");
+  assert.equal(itemFor(sectioned, "/system?tab=ntp&x=1")?.label, "NTP");
+  assert.equal(itemFor(sectioned, "/system?tab=nope")?.label, "General", "an unknown tab falls back to the page's first section");
+  assert.equal(itemFor(sectioned, "/system/deep")?.label, "Deep", "the longest bare path wins");
+  assert.ok(coversParent(sys));
+  assert.deepEqual(crumbFor(sectioned, itemFor(sectioned, "/system?tab=tls")).map((i) => i.label), ["System", "TLS"]);
+  assert.deepEqual(crumbFor(sectioned, itemFor(sectioned, "/system/deep")).map((i) => i.label), ["Deep"]);
+});
+
+test("an older product without queries still resolves", () => {
+  const old = parseManifest({ product: "p", sections: [{ id: "a", title: "A", items: [{ path: "/system", label: "System" }] }] })!.sections;
+  assert.equal(itemFor(old, "/system?tab=tls")?.label, "System");
+  assert.equal(itemFor(sectioned, "/system")?.label, "General");
 });

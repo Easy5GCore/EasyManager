@@ -17,7 +17,7 @@ Adopting a cluster gives EasyManager a live view of a cluster that already runs:
 ## The three steps
 
 1. **The packet core.** On [Adopt](/adopt), enter the core URL and the token and select **Connect**. EasyManager opens a TLS connection to the core and reads its certificate. It sends nothing else: the token is not sent yet.
-2. **Confirm the certificate.** EasyManager shows the core's certificate: its SHA-256 fingerprint, subject, issuer, validity and names. Compare the fingerprint with the one the core shows (its **System** page, **Certificate** tab), then select **Trust and Adopt**. This is trust on first use: from now on EasyManager accepts only this certificate from the core, and the core's own CA plays no part.
+2. **Confirm the certificate.** EasyManager shows the core's certificate: its SHA-256 fingerprint, subject, issuer, validity and names. Compare the fingerprint with the one the core shows (its **System** page, **Certificate** section), then select **Trust and Adopt**. This is trust on first use: from now on EasyManager accepts only this certificate from the core, and the core's own CA plays no part.
 3. **The result.** EasyManager reads `GET /api/v1/ha/cluster` with the token, checks the answer (the cluster model `easycore.cluster/v1`, with the core pair in it), stores the cluster with its pairs and nodes, and stores the token encrypted. It runs as the job **Cluster Adoption**, listed on [Jobs](/jobs).
 
 The token is never logged, never in the job's input or log, never in the audit log and never returned by the API.

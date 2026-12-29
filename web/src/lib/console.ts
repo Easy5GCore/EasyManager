@@ -117,18 +117,69 @@ export function holds(i: NavItem, x: NavItem | undefined): boolean {
 
 const bare = (p: string) => p.split(/[?#]/)[0] || "/";
 
-/** itemFor is the item a product path belongs to: the longest item path that is the path or a parent of it. */
+const queryOf = (p: string) => new URLSearchParams(p.includes("?") ? p.slice(p.indexOf("?") + 1).split("#")[0] : "");
+
+/**
+ * itemFor is the item a product path belongs to. An item matches when its bare path is the path or a parent of it and
+ * every query parameter its own path carries (a page's section: /system?tab=tls) is in the path with the same value.
+ * Among matches: the longest bare path, then the most matching query parameters, then the deeper item (a child over
+ * its parent). So "/system" is the first child (bare path), "/system?tab=tls" the TLS child, and an unknown tab the
+ * first child too. A product that sends paths without a query still lands on the page's first child.
+ */
 export function itemFor(sections: NavSection[], path: string): NavItem | undefined {
   const p = bare(path);
+  const want = queryOf(path);
   let best: NavItem | undefined;
-  for (const i of flatItems(sections)) {
-    if (i.path === "") continue;
-    const ip = bare(i.path);
-    if (ip === p || (ip !== "/" && p.startsWith(ip + "/"))) {
-      if (!best || ip.length > bare(best.path).length) best = i;
+  let bestKey: [number, number, number] = [-1, -1, -1];
+  const walk = (i: NavItem, depth: number) => {
+    if (i.path !== "") {
+      const ip = bare(i.path);
+      if (ip === p || (ip !== "/" && p.startsWith(ip + "/"))) {
+        const q = queryOf(i.path);
+        let ok = true;
+        let n = 0;
+        q.forEach((v, k) => {
+          if (want.get(k) === v) n++;
+          else ok = false;
+        });
+        if (ok) {
+          const key: [number, number, number] = [ip.length, n, depth];
+          if (key[0] > bestKey[0] || (key[0] === bestKey[0] && (key[1] > bestKey[1] || (key[1] === bestKey[1] && key[2] > bestKey[2])))) {
+            best = i;
+            bestKey = key;
+          }
+        }
+      }
     }
-  }
+    i.children?.forEach((c) => walk(c, depth + 1));
+  };
+  sections.forEach((s) => s.items.forEach((i) => walk(i, 0)));
   return best;
+}
+
+/** crumbFor is the breadcrumb's items for the active item: the page (its parent, when the item is a section child) then the item. */
+export function crumbFor(sections: NavSection[], item: NavItem | undefined): NavItem[] {
+  if (!item) return [];
+  const chain = (list: NavItem[], trail: NavItem[]): NavItem[] | undefined => {
+    for (const i of list) {
+      const t = [...trail, i];
+      if (i === item) return t;
+      const r = i.children && chain(i.children, t);
+      if (r) return r;
+    }
+    return undefined;
+  };
+  for (const s of sections) {
+    const c = chain(s.items, []);
+    if (c) return c.filter((i) => i.path !== "" || i === item);
+  }
+  return [item];
+}
+
+/** coversParent: a parent whose own path is its first child's path is the same row as that child: only the child shows as current. */
+export function coversParent(i: NavItem): boolean {
+  const c = i.children?.[0];
+  return !!c && i.path !== "" && c.path === i.path;
 }
 
 /** sectionFor is the section holding the item for a path. */

@@ -29,7 +29,7 @@ The alert engine watches the whole cluster from EasyManager and sends what it fi
 | A host's memory is nearly full | A host's used memory (`node_memory_MemAvailable_bytes`) is above the **threshold** (default 90 percent). |
 | DNS answers SERVFAIL | BIND answers SERVFAIL (`bind_response_rcodes_total`) faster than the **threshold** (default 30 a minute), over 5 minutes. |
 
-The last six are **metric rules**: EasyManager evaluates a query on the core's Prometheus (through the core's `GET /api/v1/observability/query`) every few seconds, and the rule's **threshold** is set beside its hold-down on the Rules tab (or in `PUT /alerts/rules`). The hosts without a Prometheus of their own (the ePDG nodes and EasyManager's host) are read through their APIs and fed to the core's Prometheus, so the disk and memory rules cover them too.
+The last six are **metric rules**: EasyManager evaluates a query on the core's Prometheus (through the core's `GET /api/v1/observability/query`) every few seconds, and the rule's **threshold** is set beside its hold-down in the Rules section (or in `PUT /alerts/rules`). The hosts without a Prometheus of their own (the ePDG nodes and EasyManager's host) are read through their APIs and fed to the core's Prometheus, so the disk and memory rules cover them too.
 
 Each rule has its own severity, **hold-down** (how long the condition must last before it is sent), **repeat** (a reminder while it lasts), a **resolved** message and the channels it uses (none chosen: every enabled channel). One alert is sent once: the same condition does not send again until its reminder is due.
 

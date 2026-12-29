@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Settings2, ShieldCheck, Upload } from "lucide-react";
 import { api, unwrap, type Schemas } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { fmtBytes, fmtDuration, fmtTime } from "@/lib/utils";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { HATab } from "@/components/system/HATab";
 import { NetworkTab } from "@/components/system/NetworkTab";
 import { SystemTabStack } from "@/components/system/SystemTabStack";
@@ -30,7 +32,6 @@ import {
   ErrorBox,
   Field,
   PageHeader,
-  Segmented,
   Spinner,
   Table,
   Td,
@@ -362,21 +363,29 @@ function TLSTab({ write }: { write: boolean }) {
   );
 }
 
+const SYSTEM_SECTIONS: SectionItem<Tab>[] = [
+  { id: "host", label: "Host" },
+  { id: "identity", label: "Host Name and Time" },
+  { id: "updates", label: "Updates and Power" },
+  { id: "storage", label: "Storage" },
+  { id: "access", label: "Access" },
+  { id: "firewall", label: "Firewall" },
+  { id: "network", label: "Network" },
+  { id: "services", label: "Services and Logs" },
+  { id: "ha", label: "High Availability" },
+  { id: "tls", label: "Certificate" },
+  { id: "settings", label: "Settings" },
+  { id: "about", label: "About" },
+];
+
 export function SystemPage() {
   const can = useCan();
   const write = can(SYSTEM_WRITE);
   const power = can(SYSTEM_POWER);
   const client = useMemo(() => emClient(), []);
-  const search = useSearch({ strict: false }) as { tab?: Tab };
-  const navigate = useNavigate();
-  const tab: Tab = search.tab ?? "host";
-  const setTab = (t: Tab) =>
-    void navigate({
-      to: "/system",
-      search: t === "host" ? {} : { tab: t },
-      replace: true,
-    });
+  const [tab, setTab] = useSection("/system", SYSTEM_SECTIONS, "host");
   return (
+    <SectionLayout id="system" title="System" sections={SYSTEM_SECTIONS} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<Settings2 className="size-4.5" />}
@@ -392,26 +401,6 @@ export function SystemPage() {
           />
         }
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "host", label: "Host" },
-            { value: "identity", label: "Host Name and Time" },
-            { value: "updates", label: "Updates and Power" },
-            { value: "storage", label: "Storage" },
-            { value: "access", label: "Access" },
-            { value: "firewall", label: "Firewall" },
-            { value: "network", label: "Network" },
-            { value: "services", label: "Services and Logs" },
-            { value: "ha", label: "High Availability" },
-            { value: "tls", label: "Certificate" },
-            { value: "settings", label: "Settings" },
-            { value: "about", label: "About" },
-          ]}
-        />
-      </div>
       {tab === "host" && <HostTab />}
       {tab === "identity" && <HostTimePanel client={client} write={write} />}
       {tab === "updates" && <UpdatesPowerPanel client={client} write={write} power={power} />}
@@ -432,5 +421,6 @@ export function SystemPage() {
       {tab === "tls" && <TLSTab write={write} />}
       {tab === "about" && <AboutTab />}
     </Page>
+    </SectionLayout>
   );
 }

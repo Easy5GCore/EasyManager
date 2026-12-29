@@ -22,7 +22,7 @@ It is deleted once the administrator exists. If the file is gone before that, re
 
 ## The certificate
 
-The GUI starts with a certificate from EasyManager's own CA. On **System**, **Certificate** tab, download the CA and trust it in your browser or OS once, or issue a certificate for the names you reach EasyManager by, or upload your own.
+The GUI starts with a certificate from EasyManager's own CA. On **System**, **Certificate** section, download the CA and trust it in your browser or OS once, or issue a certificate for the names you reach EasyManager by, or upload your own.
 
 ## Next
 

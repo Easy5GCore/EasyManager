@@ -27,6 +27,9 @@ import {
   type WizardStep,
 } from "@/lib/backups";
 import { Page } from "@/components/layout/AppShell";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
 import { useJob } from "@/components/config/JobProgress";
 import { MockRestore, type MockTarget } from "@/components/backups/MockRestore";
 import {
@@ -66,34 +69,31 @@ function useBackupsLive() {
   useEffect(() => socket.subscribe("backups", () => void qc.invalidateQueries({ queryKey: BACKUPS })), [qc]);
 }
 
+const BACKUP_SECTIONS: SectionItem<Tab>[] = [
+  { id: "backups", label: "Backups" },
+  { id: "mock", label: "Mock Restore" },
+  { id: "schedule", label: "Schedule" },
+  { id: "deploy", label: "Deploy From Backup" },
+];
+
 /** The Backups page: the unified cluster backup (design section 9). */
 export function BackupsPage() {
-  const [tab, setTab] = useState<Tab>("backups");
+  const [tab, setTab] = useSection("/backups", BACKUP_SECTIONS, "backups");
   useBackupsLive();
   return (
+    <SectionLayout id="backups" title="Backups" sections={BACKUP_SECTIONS} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<DatabaseBackup className="size-4.5" />}
         title="Backups"
         description="One encrypted file with everything: each product's own full backup (the packet core, EasyIMS, EasyDNS, both ePDG nodes) and EasyManager's own database, made through the owner tokens. It holds every key and subscriber of the cluster, so keep it safe and keep its passphrase apart from it."
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "backups", label: "Backups" },
-            { value: "mock", label: "Mock Restore" },
-            { value: "schedule", label: "Schedule" },
-            { value: "deploy", label: "Deploy From Backup" },
-          ]}
-        />
-      </div>
       {tab === "backups" && <BackupsTab />}
       {tab === "mock" && <MockTab />}
       {tab === "schedule" && <ScheduleTab />}
       {tab === "deploy" && <DeployTab />}
     </Page>
+    </SectionLayout>
   );
 }
 

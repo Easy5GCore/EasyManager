@@ -6,7 +6,10 @@ import { api, errorMessage, unwrap, type Role, type User } from '@/lib/api'
 import { useMe } from '@/lib/auth'
 import { fmtRelative, fmtTime } from '@/lib/utils'
 import { Page } from '@/components/layout/AppShell'
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Segmented, Spinner, Switch, Table, Td, Th } from '@/components/ui'
+import { SectionLayout } from '@/components/layout/SectionLayout'
+import { useSection } from '@/components/layout/useSection'
+import type { SectionItem } from '@/lib/sectionnav'
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, Menu, MenuItem, MenuSeparator, PageHeader, Spinner, Switch, Table, Td, Th } from '@/components/ui'
 import { HistoryButton } from '@/components/history/SettingsHistory'
 import { actorLabel } from '@/lib/labels'
 
@@ -242,10 +245,17 @@ function TokensPanel() {
   )
 }
 
+type UserTab = 'users' | 'roles' | 'tokens'
+const USER_SECTIONS: SectionItem<UserTab>[] = [
+  { id: 'users', label: 'Users' },
+  { id: 'roles', label: 'Roles' },
+  { id: 'tokens', label: 'API Tokens' },
+]
+
 export function UsersPage() {
   const qc = useQueryClient()
   const { data: me } = useMe()
-  const [tab, setTab] = useState<'users' | 'roles' | 'tokens'>('users')
+  const [tab, setTab] = useSection('/users', USER_SECTIONS, 'users')
   const users = useQuery({ queryKey: ['users'], queryFn: () => unwrap(api.GET('/users')) })
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => unwrap(api.GET('/roles')) })
   const [edit, setEdit] = useState<{ user?: User } | undefined>()
@@ -284,6 +294,7 @@ export function UsersPage() {
   })
 
   return (
+    <SectionLayout id="users" title="Users" sections={USER_SECTIONS} current={tab} onSelect={setTab}>
     <Page>
       <PageHeader
         icon={<Users className="size-4.5" />}
@@ -304,17 +315,6 @@ export function UsersPage() {
           </>
         }
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'users', label: 'Users' },
-            { value: 'roles', label: 'Roles' },
-            { value: 'tokens', label: 'API tokens' },
-          ]}
-        />
-      </div>
 
       {tab === 'users' && (
         <Card>
@@ -460,6 +460,7 @@ export function UsersPage() {
         The account and its sessions and API tokens are removed. Audit records keep the username.
       </Confirm>
     </Page>
+    </SectionLayout>
   )
 }
 

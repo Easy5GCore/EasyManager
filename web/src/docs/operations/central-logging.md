@@ -10,7 +10,7 @@ tags: [logs, syslog, shipping, tls, retention, live, sources, rfc5424, rfc5425, 
 
 ## Live
 
-The **Live** tab is a log viewer. New lines arrive at the bottom and the view follows them. Scroll up to read and it stops following; **Paused, N New** counts what has arrived since, and pressing it jumps to the end.
+The **Live** section is a log viewer. New lines arrive at the bottom and the view follows them. Scroll up to read and it stops following; **Paused, N New** counts what has arrived since, and pressing it jumps to the end.
 
 - **Product**, **Node**, **Unit** and **Function** (pick from what was seen in the last 24 hours, or type any name) and **Severity** narrow the stream. Severity shows the chosen level and everything worse.
 - **Text** searches the message; the regex button treats it as a regular expression. **Call-ID**, **Subscriber** and **IP Address** find one call, one phone or one address across every node.

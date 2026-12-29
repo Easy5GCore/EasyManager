@@ -14,6 +14,7 @@ import {
   nodeRoleOf,
   standbyText,
   itemFor,
+  crumbFor,
   navigateMessage,
   pageTitle,
   parseProductMessage,
@@ -218,12 +219,12 @@ export function ConsolePage({ productOverride, pathOverride }: { productOverride
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 text-[13px]">
           <span className="font-medium">{meta.title}</span>
-          {item && (
-            <>
+          {crumbFor(nav.sections, item).map((c, ci, all) => (
+            <span key={`${c.path}:${c.label}`} className="flex items-center gap-2">
               <ChevronRight className="size-3.5 text-fg-subtle" aria-hidden />
-              <span className="text-fg-muted">{item.label}</span>
-            </>
-          )}
+              <span className={ci === all.length - 1 ? "text-fg-muted" : "text-fg-muted"}>{c.label}</span>
+            </span>
+          ))}
           <span className="flex-1" />
           {nodeScoped ? (
             <Segmented

@@ -26,7 +26,10 @@ import {
 } from "@/lib/alertengine";
 import { sinceWords } from "@/lib/alerts";
 import { Page } from "@/components/layout/AppShell";
-import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, PageHeader, Segmented, Select, Spinner, Switch, Table, Td, Th, Textarea, Tip } from "@/components/ui";
+import { SectionLayout } from "@/components/layout/SectionLayout";
+import { useSection } from "@/components/layout/useSection";
+import type { SectionItem } from "@/lib/sectionnav";
+import { Badge, Button, Callout, Card, CardHeader, Confirm, Dialog, Empty, ErrorBox, Field, Input, PageHeader, Select, Spinner, Switch, Table, Td, Th, Textarea, Tip } from "@/components/ui";
 import { useAlerts, useNow } from "@/components/cluster/useCluster";
 import { engineKey, useAlertChannels, useAlertHistory, useAlertRules, useAlertSilences, useEngineAlerts } from "@/components/alerts/useEngine";
 
@@ -34,12 +37,20 @@ type Tab = "active" | "history" | "channels" | "rules" | "silences";
 
 /** The Alerts page: the cluster alert engine. Every node's own alerts and the cluster's rules, sent to Telegram, email, webhooks, Slack or ntfy. */
 export function AlertsPage() {
-  const [tab, setTab] = useState<Tab>("active");
   const q = useEngineAlerts();
-  const view = useAlerts();
   const c = engineCounts(q.data);
+  const sections: SectionItem<Tab>[] = [
+    { id: "active", label: "Active", badge: c.total || undefined },
+    { id: "history", label: "History" },
+    { id: "channels", label: "Channels" },
+    { id: "rules", label: "Rules" },
+    { id: "silences", label: "Silences" },
+  ];
+  const [tab, setTab] = useSection("/alerts", sections, "active");
+  const view = useAlerts();
   const adopted = (view.data as { adopted?: boolean } | undefined)?.adopted;
   return (
+    <SectionLayout id="alerts" title="Alerts" sections={sections} current={tab} onSelect={setTab}>
     <Page wide>
       <PageHeader
         icon={<BellRing className="size-4.5" />}
@@ -47,25 +58,13 @@ export function AlertsPage() {
         description="One alert engine for the whole cluster: what every node reports about itself, what EasyManager sees across the pairs (a split, a node silent, BGP, a pin or an owner record failing, a failed backup or upgrade, a switchover), and EasyManager's own checks. Read every 5 seconds, sent once, with reminders, a resolved message, acknowledge and silence."
         actions={<Badge tone={c.critical ? "err" : c.warning ? "warn" : c.loud ? "info" : "ok"}>{c.loud ? `${c.loud} Active` : "None Active"}</Badge>}
       />
-      <div className="mb-4 flex justify-center">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "active", label: `Active${c.total ? ` (${c.total})` : ""}` },
-            { value: "history", label: "History" },
-            { value: "channels", label: "Channels" },
-            { value: "rules", label: "Rules" },
-            { value: "silences", label: "Silences" },
-          ]}
-        />
-      </div>
       {tab === "active" && <ActiveTab q={q} adopted={adopted} />}
       {tab === "history" && <HistoryTab />}
       {tab === "channels" && <ChannelsTab />}
       {tab === "rules" && <RulesTab />}
       {tab === "silences" && <SilencesTab />}
     </Page>
+    </SectionLayout>
   );
 }
 

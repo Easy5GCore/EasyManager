@@ -17,7 +17,7 @@ Anything a product's own web UI can do, you can do in EasyManager. The sidebar h
 
 ## Navigation
 
-The address bar, the highlighted item, back and forward and the tab's title follow the product page you are on: `/c/ims/wifi` is IMS's Wi-Fi Calling page. A page that belongs to one node (System, Logs, Services, Health) has a **Node A / Node B** switch above it; a pair page always goes to the pair's **active node**, and follows it when the pair switches over. Items your role lacks are hidden. The page's own list of pages (beside it) fits its width to the longest name; drag its edge to resize and collapse it to a rail.
+The address bar, the highlighted item, back and forward and the tab's title follow the product page you are on: `/c/ims/wifi` is IMS's Wi-Fi Calling page. A page that belongs to one node (System, Logs, Services, Health) has a **Node A / Node B** switch above it; a pair page always goes to the pair's **active node**, and follows it when the pair switches over. Items your role lacks are hidden. A page with sections (System, Logs and so on) lists them under the page in the list, and the address carries the section (`/c/core/system?tab=tls`). The page's own list of pages (beside it) fits its width to the longest name; drag its edge to resize and collapse it to a rail.
 
 ## ePDG
 
