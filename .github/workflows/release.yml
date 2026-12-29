@@ -20,7 +20,7 @@ jobs:
       # packaging: install.sh takes MariaDB and the host services from the
       # Ubuntu archive. Node only once the web app exists (make dist skips
       # the web build without web/package.json).
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
