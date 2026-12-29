@@ -438,7 +438,10 @@ func TestSettingsRefusesFillingTheDisk(t *testing.T) {
 }
 
 func TestLiveStreamAndFacets(t *testing.T) {
-	r := newRig(t, &fakeFleet{answer: func(string, string, url.Values) (int, any) { return 500, nil }}, nil)
+	// The entries are stamped from t0 and the facets cover the last day: the clock is t0's, not the wall clock's.
+	r := newRig(t, &fakeFleet{answer: func(string, string, url.Values) (int, any) { return 500, nil }}, func(o *Options) {
+		o.Now = func() time.Time { return t0.Add(time.Hour) }
+	})
 	r.start()
 	topic := "logs.central:?product=ims&q=REGISTER"
 	var mu sync.Mutex
