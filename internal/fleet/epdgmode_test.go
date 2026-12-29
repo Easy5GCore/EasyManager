@@ -46,6 +46,29 @@ func TestModeToDualActiveHappyPath(t *testing.T) {
 	}
 }
 
+func TestModeToDualActiveAsksForHandBackAgain(t *testing.T) {
+	// The lab, 2026-12-29: the first Hand Back Now came while the old control node did not count as taking buckets
+	// yet; it was accepted and moved nothing, and the buckets waited out the 10 min hold-down.
+	k := newKit()
+	k.handbackIgnored = 1
+	m := k.modeSwitch("dual-active")
+	details, failed, err := runSteps(m.Steps())
+	if err != nil {
+		t.Fatalf("failed at %q: %v\n%s", failed, err, k.order())
+	}
+	if got := heldBy(k); got != "a,b,a,b" {
+		t.Fatalf("holders %s\n%s", got, k.order())
+	}
+	if n := strings.Count(k.order(), "handback"); n < 2 {
+		t.Fatalf("Hand Back Now is asked again (%d asks):\n%s", n, k.order())
+	}
+	for _, d := range details {
+		if strings.Contains(d, "not at their preferred node") {
+			t.Fatalf("no soft failure: %v", details)
+		}
+	}
+}
+
 func TestModeToDualActiveMidwayFailureRollsBack(t *testing.T) {
 	k := newKit()
 	// the old control node cannot render dual-active: steps 2 and 3 are done, step 5 fails

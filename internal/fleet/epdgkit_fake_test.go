@@ -42,14 +42,15 @@ type kitBucket struct {
 }
 
 type fakeKit struct {
-	mu        sync.Mutex
-	clk       *fakeClock
-	n         map[string]*kitNode
-	b         []*kitBucket
-	calls     []string
-	refuseSw  bool
-	modeJobs  int
-	swFailsTo string // a switchover to this node is accepted but the role never moves
+	mu              sync.Mutex
+	clk             *fakeClock
+	n               map[string]*kitNode
+	b               []*kitBucket
+	calls           []string
+	refuseSw        bool
+	handbackIgnored int // Hand Back Now requests that move nothing (the preferred node is not taking yet)
+	modeJobs        int
+	swFailsTo       string // a switchover to this node is accepted but the role never moves
 	// the packet core's plan
 	coreSite   map[string]any
 	coreRisks  bool
@@ -338,6 +339,11 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		return put(map[string]any{"accepted": true})
 	case "POST /api/v1/buckets/handback":
 		k.log("handback")
+		if k.handbackIgnored > 0 {
+			// the preferred node does not count as taking buckets yet: accepted, nothing moves
+			k.handbackIgnored--
+			return put(map[string]any{"accepted": true, "moved": []string{}})
+		}
 		var skipped []string
 		for _, b := range k.b {
 			if b.holder != "" && b.holder != b.pref && k.n[b.pref].ready && !k.n[b.pref].draining {

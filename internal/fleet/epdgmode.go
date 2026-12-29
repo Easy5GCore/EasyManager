@@ -97,6 +97,9 @@ func NewEpdgModeSwitch(api EpdgModeAPI, req EpdgModeRequest) *EpdgModeSwitch {
 		MoveTimeout: 3 * time.Minute, BalanceTimeout: 5 * time.Minute, SwitchTimeout: 3 * time.Minute, CheckTimeout: 2 * time.Minute, CoreTimeout: 10 * time.Minute}
 }
 
+// handBackRetry is how often the mode switch asks for Hand Back Now again while buckets are away from home.
+const handBackRetry = 15 * time.Second
+
 func (m *EpdgModeSwitch) helper() *EpdgUpgrade {
 	if m.u == nil {
 		m.u = &EpdgUpgrade{API: m.API, Clock: m.Clock, Poll: m.Poll}
@@ -779,26 +782,33 @@ func (m *EpdgModeSwitch) waitAllHeld(ctx context.Context, detail func(string)) e
 	return nil
 }
 
-// handBack asks for Hand Back Now and waits for every bucket to be at its preferred node. Calls keep a bucket where it is
-// (call-free moves only), so a timeout is a soft failure: the pair hands the rest back by itself.
+// handBack asks for Hand Back Now and waits for every bucket to be at its preferred node. Right after a node turned
+// dual-active its peer may not count it as taking buckets yet, and a Hand Back Now then moves nothing (the lab,
+// 2026-12-29: accepted, nothing moved, and the buckets waited out the 10 min hold-down), so it is asked again every
+// handBackRetry until the buckets are home. Calls keep a bucket where it is (call-free moves only), so a timeout is a
+// soft failure: the pair hands the rest back by itself.
 func (m *EpdgModeSwitch) handBack(ctx context.Context, detail func(string)) error {
-	var r BucketResult
-	if err := m.API.EpdgCall(ctx, m.other, http.MethodPost, PathBuckets+"/handback", map[string]any{}, &r); err != nil {
-		return fmt.Errorf("hand back was refused: %w", err)
-	}
-	if !r.Accepted {
-		return jobs.Soft(jobs.StepFailed, "Hand back was not accepted: "+r.Reason)
-	}
 	var kb *KitBuckets
+	var last time.Time
+	reason := ""
 	err := m.helper().until(ctx, m.BalanceTimeout, func() error {
 		var err error
 		if kb, err = m.readBuckets(ctx, m.other); err != nil {
 			return err
 		}
-		if !kb.balanced() {
-			return errors.New("the buckets are not at their preferred nodes yet")
+		if kb.balanced() {
+			return nil
 		}
-		return nil
+		if now := m.Clock.Now(); last.IsZero() || now.Sub(last) >= handBackRetry {
+			last = now
+			var r BucketResult
+			if err := m.API.EpdgCall(ctx, m.other, http.MethodPost, PathBuckets+"/handback", map[string]any{}, &r); err != nil {
+				reason = "hand back was refused: " + err.Error()
+			} else if !r.Accepted {
+				reason = "Hand back was not accepted: " + r.Reason
+			}
+		}
+		return errors.New("the buckets are not at their preferred nodes yet")
 	})
 	if err != nil {
 		left := 0
@@ -809,7 +819,11 @@ func (m *EpdgModeSwitch) handBack(ctx context.Context, detail func(string)) erro
 				}
 			}
 		}
-		return jobs.Soft(jobs.StepFailed, fmt.Sprintf("%d bucket(s) are not at their preferred node yet (calls or the hold-down time keep them): the pair hands them back by itself, or use Hand Back Now on the Buckets page", left))
+		msg := fmt.Sprintf("%d bucket(s) are not at their preferred node yet (calls or the hold-down time keep them): the pair hands them back by itself, or use Hand Back Now on the Buckets page", left)
+		if reason != "" {
+			msg += " (" + reason + ")"
+		}
+		return jobs.Soft(jobs.StepFailed, msg)
 	}
 	detail("Every bucket is held by its preferred node")
 	return nil
