@@ -573,3 +573,31 @@ func TestProductReleaseAndUpgradeShapesDecode(t *testing.T) {
 		t.Fatalf("flat job: %+v", u)
 	}
 }
+
+// The lab core: 13 sessions before the switch, 9 back after the wait, all of them a few minutes later. More than half
+// back means the new node serves: the job warns and finishes instead of leaving the pair in maintenance.
+func TestPairSlowReconnectWarnsAndFinishes(t *testing.T) {
+	f := newFnodes("1.0.0")
+	f.load, f.loadBack = Load{Sessions: 13, Known: true}, Load{Sessions: 9, Known: true}
+	details, err := f.run(relEntry("1.1.0", ""), func(u *ClusterUpgrade) { u.ReconnectTimeout = 30 * time.Second })
+	if err != nil {
+		t.Fatalf("a slow reconnect with most devices back must not fail the upgrade: %v\n%s", err, f.order())
+	}
+	if at(f.calls, "install a") < 0 || f.maint || f.n["a"].version != "1.1.0" {
+		t.Fatalf("the other node is upgraded and maintenance ends: maint=%v a=%+v\n%s", f.maint, f.n["a"], f.order())
+	}
+	if !strings.Contains(strings.Join(details, "\n"), "9 of 13 sessions are back after 30s: the new node serves") {
+		t.Fatalf("the shortfall is reported: %v", details)
+	}
+}
+
+func TestTrafficBack(t *testing.T) {
+	for _, c := range []struct {
+		got, want int64
+		back      bool
+	}{{40, 40, true}, {36, 40, true}, {35, 40, false}, {12, 13, true}, {11, 13, false}, {1, 2, true}, {0, 1, true}, {0, 2, false}} {
+		if g := trafficBack(c.got, c.want); g != c.back {
+			t.Errorf("trafficBack(%d, %d) = %v, want %v", c.got, c.want, g, c.back)
+		}
+	}
+}
