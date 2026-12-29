@@ -17,6 +17,10 @@ import { Badge, Button, Callout, Card, CardHeader, Dialog, ErrorBox, Field, Inpu
 import { DiffViewer, RawEditor } from "@/components/monaco/editors";
 import { rawLanguage } from "@/lib/rawedit";
 import { JobTail } from "@/components/console/EpdgOwned";
+import { applySequential, applyStack } from "@/lib/epdgapply";
+import { useEpdgBuckets } from "@/lib/epdgbucketslive";
+import { isDual } from "@/lib/epdgbuckets";
+import type { JobView } from "@/lib/epdgnorm";
 import { EpdgFileEditor } from "@/components/console/EpdgFiles";
 import { stackFile, type EpdgFileList } from "@/lib/epdgfiles";
 
@@ -476,17 +480,24 @@ export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
       refresh();
     },
   });
+  const buckets = useEpdgBuckets();
+  const sequential = applySequential(kind, isDual(buckets.data?.epdg));
   const apply = useMutation({
-    mutationFn: async () => {
-      // the standby first (it only takes the files), then the active node (it restarts)
-      const order = [...nodes].sort((a) => (a === active ? 1 : -1));
-      const out: { node: EpdgNode; id: string }[] = [];
-      for (const n of order) {
-        const r = await epdgFetch<{ job_id: string }>(n, "/api/v1/settings/apply", { method: "POST", body: { restart: [kind] } });
-        out.push({ node: n, id: r.job_id });
-      }
-      return out;
-    },
+    // lib/epdgapply: the standby first, then the active node; in dual-active the ePDG's file is per node and each apply
+    // is that node's drained restart, so the second node starts only once the first one's job has ended
+    mutationFn: () =>
+      applyStack(nodes, active, sequential, {
+        post: async (n) => (await epdgFetch<{ job_id: string }>(n, "/api/v1/settings/apply", { method: "POST", body: { restart: [kind] } })).job_id,
+        wait: async (n, id) => {
+          for (;;) {
+            const j = await epdgFetch<JobView>(n, `/api/v1/jobs/${id}`);
+            if (j.state === "done" || j.state === "failed") return { state: j.state, error: j.error };
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+        },
+        started: (n, id) => setJobs((js) => [...js.filter((j) => j.node !== n), { node: n, id }]),
+      }),
+    onMutate: () => setJobs([]),
     onSuccess: (j) => {
       setJobs(j);
       setReview(false);
@@ -625,7 +636,11 @@ export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
             Subscribers connected now: <span className="font-semibold tabular-nums" data-subs>{subs}</span>. {subs > 0 ? "Their tunnels drop for a few seconds." : "None are connected."}
           </p>
           <p className="text-fg-muted">
-            {nodes.length > 1 ? "The standby takes the new files first; the active node then restarts. A switchover afterwards keeps the same settings." : "The node restarts the stack with the new files."}
+            {sequential
+              ? "Dual-active: one node at a time. Its buckets move to the other node, it restarts with the new file, and they come back; then the other node does the same. Phones on a moving bucket reconnect (a bucket with a call waits)."
+              : nodes.length > 1
+                ? "The standby takes the new files first; the active node then restarts. A switchover afterwards keeps the same settings."
+                : "The node restarts the stack with the new files."}
           </p>
           <label className="flex items-center gap-2">
             <Switch checked={ack} onCheckedChange={setAck} /> I understand that {subs} connected phone{subs === 1 ? "" : "s"} will reconnect
