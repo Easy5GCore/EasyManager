@@ -6,6 +6,13 @@ Documentation=https://github.com/Easy5GCore/EasyManager/blob/main/docs/guides/up
 # own transient unit (easymanager-job-<id>), so the install outlives the API it restarts. The same helper runs the OS
 # settings jobs (host name, time, firewall, SSH access, the management NIC ...): no ProtectHome (it writes authorized_keys).
 
+# No start rate limit. easymanager-upgrade.path starts this sweep on every change in the request directory, and one
+# upgrade alone writes there several times in a few seconds (its request, its progress, its settle, the jobs queued
+# right after it). With systemd's default (5 starts in 10 s) the sixth start failed with start-limit-hit, the path
+# unit failed with unit-start-limit-hit and stopped watching, and every later host job (upgrades, diagnostics, OS
+# settings) stayed queued until a reboot. The sweep is idempotent and does nothing when nothing is queued.
+StartLimitIntervalSec=0
+
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/easymanagerctl hostjob process

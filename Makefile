@@ -29,6 +29,7 @@ lint: vet
 test:
 	go test ./...
 	scripts/test-install-answers.sh
+	scripts/test-units.sh
 
 # openapi regenerates the API spec and the web client's types from the
 # handlers (run after any API change).
