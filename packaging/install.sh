@@ -469,6 +469,8 @@ fi
 
 run systemctl daemon-reload
 run systemctl enable easymanager-api.service easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path easymanager-hostjob-guard.service
+# reset-failed: a path unit that hit a start limit stays failed (and deaf) until it is reset
+systemctl reset-failed easymanager-upgrade.service easymanager-upgrade.path easymanager-network.service easymanager-network.path easymanager-ha-request.service easymanager-ha-request.path >>"$LOG" 2>&1 || true
 run systemctl restart easymanager-network.path easymanager-ha-request.path easymanager-upgrade.path
 run systemctl restart easymanager-api.service
 
