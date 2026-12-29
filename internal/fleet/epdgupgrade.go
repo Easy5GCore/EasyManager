@@ -147,6 +147,8 @@ func (u *EpdgUpgrade) Steps() []jobs.Step {
 
 type epdgNodeStatus struct {
 	Role string `json:"role"`
+	// Mode is the pair mode the kit renders: "dual-active", or "active-standby" (an older kit says nothing).
+	Mode string `json:"mode"`
 	Kit  struct {
 		Commit string `json:"commit"`
 		Dirty  bool   `json:"dirty"`
@@ -269,7 +271,9 @@ func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA
 	}
 	standby := h.Paired && h.Status.Role == "standby"
 	for _, un := range st.Units {
-		if un.Active == "failed" && !(standby && activeOnlyUnits[un.Name]) {
+		// epdg-serve serves the SWu buckets in dual-active only: in active-standby nothing runs it on either node.
+		unused := un.Name == "epdg-serve.service" && st.Mode != "dual-active"
+		if un.Active == "failed" && !(standby && activeOnlyUnits[un.Name]) && !unused {
 			return nil, fmt.Errorf("node %s: unit %s has failed", up(node), un.Name)
 		}
 	}

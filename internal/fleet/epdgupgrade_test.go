@@ -348,6 +348,7 @@ func TestUpgradeIgnoresAStandbysStoppedActiveOnlyUnits(t *testing.T) {
 	// exits 130 when its container stops) and the upgrade that fixes the units refused to start because of it.
 	f := newPair()
 	f.n["b"].stopFailed = []string{"epdg-main.service", "epdg-aaa.service"}
+	f.n["a"].broken = []string{"epdg-serve.service"} // active-standby: nothing runs it
 	if _, err := f.run(t); err != nil {
 		t.Fatalf("a standby's stopped active-only unit is no fault: %v\n%s", err, f.order())
 	}
