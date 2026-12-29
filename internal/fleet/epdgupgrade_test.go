@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -44,7 +45,9 @@ type fakeNode struct {
 	pending       bool
 	unhealthy     bool // the HA check fails
 	clients       int
-	ctl           string // the kit's controller report: "" (an older kit says nothing), "stale" or "current"
+	ctl           string   // the kit's controller report: "" (an older kit says nothing), "stale" or "current"
+	stopFailed    []string // units a stop left "failed": shown while the node is standby (a start on the active node resets them)
+	broken        []string // units that show "failed" whatever the role
 }
 
 // fakePair is two ePDG nodes' management APIs.
@@ -89,7 +92,19 @@ func (f *fakePair) EpdgCall(_ context.Context, letter, method, path string, in, 
 	}
 	switch method + " " + path {
 	case "GET /api/v1/status":
-		return put(map[string]any{"role": nd.role, "kit": map[string]any{"commit": nd.commit, "dirty": false}, "units": []map[string]any{{"name": "epdg-main.service", "active": "active"}}})
+		units := []map[string]any{}
+		if nd.role != "standby" || !slices.Contains(nd.stopFailed, "epdg-main.service") {
+			units = append(units, map[string]any{"name": "epdg-main.service", "active": "active"})
+		}
+		if nd.role == "standby" {
+			for _, n := range nd.stopFailed {
+				units = append(units, map[string]any{"name": n, "active": "failed"})
+			}
+		}
+		for _, n := range nd.broken {
+			units = append(units, map[string]any{"name": n, "active": "failed"})
+		}
+		return put(map[string]any{"role": nd.role, "kit": map[string]any{"commit": nd.commit, "dirty": false}, "units": units})
 	case "GET /api/v1/ha":
 		if nd.role == "standby" {
 			nd.haReads++
@@ -325,6 +340,30 @@ func TestUpgradeRefusesTwoActives(t *testing.T) {
 	_, err := f.run(t)
 	if err == nil || !strings.Contains(err.Error(), "one active and one standby") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestUpgradeIgnoresAStandbysStoppedActiveOnlyUnits(t *testing.T) {
+	// The lab, 2026-12-29: older units left epdg-main "failed" on the standby after every switchover (docker compose up
+	// exits 130 when its container stops) and the upgrade that fixes the units refused to start because of it.
+	f := newPair()
+	f.n["b"].stopFailed = []string{"epdg-main.service", "epdg-aaa.service"}
+	if _, err := f.run(t); err != nil {
+		t.Fatalf("a standby's stopped active-only unit is no fault: %v\n%s", err, f.order())
+	}
+}
+
+func TestUpgradeRefusesAFailedUnitThatMatters(t *testing.T) {
+	for _, c := range []struct{ node, unit string }{
+		{"a", "epdg-main.service"},         // the active node's ePDG
+		{"b", "easycore-epdg-api.service"}, // a unit that runs on every node
+	} {
+		f := newPair()
+		f.n[c.node].broken = []string{c.unit}
+		_, err := f.run(t)
+		if err == nil || !strings.Contains(err.Error(), "unit "+c.unit+" has failed") {
+			t.Fatalf("node %s, %s: got %v", c.node, c.unit, err)
+		}
 	}
 }
 
