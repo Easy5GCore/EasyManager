@@ -230,21 +230,27 @@ func (u *EpdgUpgrade) until(ctx context.Context, timeout time.Duration, f func()
 	}
 }
 
+// activeOnlyUnits run only on the node that holds the active role: the HA controller starts and stops them. On a
+// standby a "failed" state is what a stop left behind (older units counted docker compose's exit 130, a stopped
+// container, as a failure): nothing runs there, so it is no fault, and the kit's upgrade clears it.
+var activeOnlyUnits = map[string]bool{"epdg-main.service": true, "epdg-aaa.service": true}
+
 // pairHealthy is the check both before and after a step: the HA controller of the node answers, its check passes,
-// no unit failed.
+// no unit failed (a unit that runs only on the active node may show failed on the standby: see activeOnlyUnits).
 func (u *EpdgUpgrade) nodeHealthy(ctx context.Context, node string) (*epdgNodeHA, error) {
 	st, err := u.status(ctx, node)
 	if err != nil {
 		return nil, fmt.Errorf("node %s: %w", up(node), err)
 	}
-	for _, un := range st.Units {
-		if un.Active == "failed" {
-			return nil, fmt.Errorf("node %s: unit %s has failed", up(node), un.Name)
-		}
-	}
 	h, err := u.ha(ctx, node)
 	if err != nil {
 		return nil, fmt.Errorf("node %s: %w", up(node), err)
+	}
+	standby := h.Paired && h.Status.Role == "standby"
+	for _, un := range st.Units {
+		if un.Active == "failed" && !(standby && activeOnlyUnits[un.Name]) {
+			return nil, fmt.Errorf("node %s: unit %s has failed", up(node), un.Name)
+		}
 	}
 	if u.Single && !h.Paired {
 		// a single node runs no HA controller pair: the unit states above are its health check
