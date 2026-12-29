@@ -42,6 +42,10 @@ Back to active-standby: the core plan loses `ims.epdg_swu`, the job waits for DN
 
 The [Upgrade](/c/epdg/upgrade) page upgrades a dual-active pair node by node: the node without the control role first (drain, upgrade, wait until it serves, undrain, hand back), then the control role moves to it and the other node follows. Kits with and without buckets never mix in dual-active: the preflight refuses a node whose kit has none. Switching mode and upgrading never run at the same time.
 
+## Switch Mode needs the new HA controller
+
+Both nodes must run HA controller v0.6.0-aa.2 or newer (the Mode card lists each node's version); an older or stale controller blocks the switch with the reason. Each mode is rendered on the control standby only, with a controller restart, and every step waits for its conditions on both nodes before the next one starts. Make Active is asked only once the node that holds the role sees its peer standby, eligible, caught up and with the same identity. A pair whose nodes run different modes shows **Pair Mode: Mixed**: normal while Switch Mode runs.
+
 ## Load Balancing
 
 Open [ePDG > Load Balancing](/c/epdg/load-balancing). It is the weighting of the two nodes and needs the pair in dual-active mode.

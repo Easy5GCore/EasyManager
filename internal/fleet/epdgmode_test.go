@@ -1,8 +1,10 @@
 package fleet
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 )
@@ -255,5 +257,185 @@ func TestCheckBucketAddresses(t *testing.T) {
 		if _, err := CheckBucketAddresses(bad, ""); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestControllerAtLeast(t *testing.T) {
+	for v, want := range map[string]bool{
+		"v0.6.0-aa.2": true, "0.6.0-aa.2": true, "v0.6.0-aa.3": true, "v0.6.0-aa.10": true, "v0.6.0": true, "v0.6.1": true, "v0.7.0-aa.1": true, "v1.0.0": true,
+		"v0.6.0-aa.1": false, "v0.5.7": false, "v0.6.0-aa": false, "v0.6.0-rc.1": true, "": false, "dev": false,
+	} {
+		if got := controllerAtLeast(v, MinControllerVersion); got != want {
+			t.Errorf("%q: %v want %v", v, got, want)
+		}
+	}
+}
+
+func TestModeNeedsTheNewController(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mut  func(k *fakeKit)
+		want string
+	}{
+		"old controller": {func(k *fakeKit) { k.n["b"].ctlVer = "v0.6.0-aa.1" }, "needs v0.6.0-aa.2"},
+		"v0.5.7":         {func(k *fakeKit) { k.n["a"].ctlVer = "v0.5.7" }, "needs v0.6.0-aa.2"},
+		"stale":          {func(k *fakeKit) { k.n["a"].ctlStale = true }, "older HA controller than the one installed"},
+		"no controller":  {func(k *fakeKit) { k.n["b"].noCtl = true }, "does not report its HA controller version"},
+	} {
+		for _, target := range []string{"dual-active", "active-standby"} {
+			t.Run(name+" "+target, func(t *testing.T) {
+				k := newKit()
+				if target == "active-standby" {
+					k = dualKit()
+				}
+				tc.mut(k)
+				_, failed, err := runSteps(k.modeSwitch(target).Steps())
+				if err == nil || !strings.Contains(failed, "Check") || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("want a refusal containing %q at the check, got %q %v", tc.want, failed, err)
+				}
+				if len(k.renders) != 0 || idx(k.calls, "switchover") >= 0 {
+					t.Fatalf("a refused preflight changed something:\n%s", k.order())
+				}
+			})
+		}
+	}
+	k := newKit()
+	k.n["a"].ctlVer, k.n["b"].ctlVer = "v0.6.0-aa.3", "v0.6.0"
+	if _, failed, err := runSteps(k.modeSwitch("dual-active").Steps()); err != nil {
+		t.Fatalf("a newer controller is fine: %q %v", failed, err)
+	}
+}
+
+func TestEveryRenderIsOnTheControlStandbyWithAControllerRestart(t *testing.T) {
+	check := func(k *fakeKit, want []string) {
+		t.Helper()
+		var got []string
+		for _, r := range k.renders {
+			if r.wasControlActive {
+				t.Fatalf("a mode was rendered on the control active node %s:\n%s", r.node, k.order())
+			}
+			if !r.restart {
+				t.Fatalf("render on %s without a controller restart", r.node)
+			}
+			got = append(got, fmt.Sprintf("%s:%s:force=%v", r.node, r.mode, r.force))
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatalf("renders %v want %v", got, want)
+		}
+		if idx(k.calls, "restart-controller") >= 0 {
+			t.Fatalf("EasyManager restarts no controller itself any more:\n%s", k.order())
+		}
+	}
+	k := newKit()
+	if _, failed, err := runSteps(k.modeSwitch("dual-active").Steps()); err != nil {
+		t.Fatalf("%q %v", failed, err)
+	}
+	check(k, []string{"b:dual-active:force=false", "a:dual-active:force=false"})
+	k = dualKit()
+	k.coreSite = map[string]any{"ims": map[string]any{"epdg": "192.0.2.30", "epdg_swu": []any{"192.0.2.40"}}}
+	if _, failed, err := runSteps(k.modeSwitch("active-standby").Steps()); err != nil {
+		t.Fatalf("%q %v", failed, err)
+	}
+	// the drained node first (not forced), then the old control node, which holds no bucket but retires with -force
+	check(k, []string{"b:active-standby:force=false", "a:active-standby:force=true"})
+}
+
+func TestRenderRefusesTheControlActiveNode(t *testing.T) {
+	k := newKit()
+	m := k.modeSwitch("dual-active")
+	err := m.setMode(bgCtx(), func(string) {}, "a", "dual-active") // a is the control active
+	if err == nil || !strings.Contains(err.Error(), "control standby only") {
+		t.Fatalf("%v", err)
+	}
+	if len(k.renders) != 0 {
+		t.Fatalf("the kit was asked:\n%s", k.order())
+	}
+}
+
+func TestMakeActiveWaitsForTheHandoverToBeReady(t *testing.T) {
+	k := newKit()
+	k.peerLag = 4 // the control active sees its peer not caught up for the first four reads
+	if _, failed, err := runSteps(k.modeSwitch("dual-active").Steps()); err != nil {
+		t.Fatalf("%q %v", failed, err)
+	}
+	if k.peerLag != 0 {
+		t.Fatalf("the wait did not read the peer until it was caught up: %d", k.peerLag)
+	}
+	// never ready: no switchover is asked and the job rolls back
+	k = newKit()
+	k.peerLag = 1 << 30
+	m := k.modeSwitch("dual-active")
+	m.SwitchTimeout = 10 * time.Second
+	_, failed, err := runSteps(m.Steps())
+	if err == nil || !strings.Contains(failed, "Make Active") || !strings.Contains(err.Error(), "not caught up") {
+		t.Fatalf("%q %v", failed, err)
+	}
+	if idx(k.calls, "switchover") >= 0 {
+		t.Fatalf("the handover was asked before the peer was ready:\n%s", k.order())
+	}
+	if k.roles() != "a=active/active-standby b=standby/active-standby" {
+		t.Fatalf("not rolled back: %s", k.roles())
+	}
+}
+
+func TestRefusedHandoverRollsBack(t *testing.T) {
+	k := newKit()
+	k.refuseSw = true // the kit itself refuses the switchover although the peer looked ready
+	_, failed, err := runSteps(k.modeSwitch("dual-active").Steps())
+	if err == nil || !strings.Contains(failed, "Make Active") || !strings.Contains(err.Error(), "refused to hand over the control role") {
+		t.Fatalf("%q %v", failed, err)
+	}
+	if k.roles() != "a=active/active-standby b=standby/active-standby" {
+		t.Fatalf("not rolled back: %s\n%s", k.roles(), k.order())
+	}
+	// the dual-active render on b was undone with a forced active-standby render on the (standby) b
+	last := k.renders[len(k.renders)-1]
+	if last.node != "b" || last.mode != "active-standby" || !last.force || last.wasControlActive {
+		t.Fatalf("%+v", last)
+	}
+	// a pair whose identity differs is not asked at all
+	k = newKit()
+	k.identityBad = true
+	_, failed, err = runSteps(k.modeSwitch("dual-active").Steps())
+	if err == nil || !strings.Contains(err.Error(), "different pair identity") {
+		t.Fatalf("%q %v", failed, err)
+	}
+}
+
+func TestBucketZeroFollowsTheControlRoleThroughTheSwitch(t *testing.T) {
+	k := newKit()
+	m := k.modeSwitch("dual-active")
+	steps := m.Steps()
+	var sc = func() *jobs.StepContext { return &jobs.StepContext{Context: bgCtx(), Detail: func(string) {}} }
+	for _, st := range steps[:3] { // check, render the standby, Make Active
+		if err := st.Do(sc()); err != nil {
+			t.Fatalf("%q: %v", st.Name, err)
+		}
+	}
+	if k.b[0].holder != "b" {
+		t.Fatalf("bucket 0 is on the new control node b, not %q", k.b[0].holder)
+	}
+	// the way back: after Make Active to the drained node, the old control node holds no bucket 0
+	k = dualKit()
+	m = k.modeSwitch("active-standby")
+	m.Req.NoCore = true
+	if _, failed, err := runSteps(m.Steps()); err != nil {
+		t.Fatalf("%q %v", failed, err)
+	}
+	if k.b[0].holder != "" {
+		t.Fatalf("in active-standby no bucket is held: %v", heldBy(k))
+	}
+}
+
+func TestFinalChecksNeedEligibleAndIdentity(t *testing.T) {
+	k := dualKit()
+	m := k.modeSwitch("active-standby")
+	m.Req.NoCore = true
+	if _, failed, err := runSteps(m.Steps()); err != nil {
+		t.Fatalf("%q %v", failed, err)
+	}
+	m.CheckTimeout = 5 * time.Second
+	k.identityBad = true
+	if err := m.finalAS(bgCtx(), func(string) {}); err == nil || !strings.Contains(err.Error(), "different pair identity") {
+		t.Fatalf("%v", err)
 	}
 }

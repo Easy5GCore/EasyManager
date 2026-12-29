@@ -255,6 +255,10 @@ export interface ModeNode {
   healthy: boolean;
   held: number;
   error: string;
+  /** The node's HA controller version and the mode its controller last heard from its peer. */
+  controller: string;
+  controller_stale: boolean;
+  peer_mode: string;
 }
 export interface ModeView {
   mode: string;
@@ -273,7 +277,7 @@ export function normModeView(x: unknown): ModeView {
     mode: str(o.mode) || MODE_AS,
     nodes: arr(o.nodes).map((n) => {
       const r = rec(n);
-      return { node: str(r.node), supported: r.supported === true, mode: str(r.mode) || MODE_AS, role: str(r.role), commit: str(r.commit), swu_buckets: str(r.swu_buckets), epdg_ip: str(r.epdg_ip), healthy: r.healthy === true, held: num(r.held), error: str(r.error) };
+      return { node: str(r.node), supported: r.supported === true, mode: str(r.mode) || MODE_AS, role: str(r.role), commit: str(r.commit), swu_buckets: str(r.swu_buckets), epdg_ip: str(r.epdg_ip), healthy: r.healthy === true, held: num(r.held), error: str(r.error), controller: str(r.controller), controller_stale: r.controller_stale === true, peer_mode: str(r.peer_mode) };
     }),
     buckets: arr(o.buckets).map(str),
     can_dual_active: o.can_dual_active === true,
@@ -346,4 +350,15 @@ export function serveWord(sv: BucketServing | undefined): { word: string; tone: 
   if (!sv.ready) return { word: "Not Ready", tone: "err" };
   if (sv.draining) return { word: "Draining", tone: "warn" };
   return { word: "Serving", tone: "ok" };
+}
+
+/** pairModeWords: the pair's mode as a warning line ("" when both nodes agree): the nodes run different modes while a switch runs or after one failed. */
+export function pairModeWarning(v: Pick<ModeView, "mode" | "nodes"> | undefined): string {
+  if (!v || v.mode !== "mixed") return "";
+  return `Pair Mode: Mixed (${v.nodes.map((n) => `Node ${n.node.toUpperCase()}: ${modeWord(n.mode)}`).join(", ")}). Normal while Switch Mode runs; otherwise finish or undo the switch.`;
+}
+
+/** controllerWords: "Node A: v0.6.0-aa.2" with a stale marker; "Not Reported" for a kit that does not say. */
+export function controllerWords(n: Pick<ModeNode, "node" | "controller" | "controller_stale">): string {
+  return `Node ${n.node.toUpperCase()}: ${n.controller || "Not Reported"}${n.controller_stale ? " (Restart Needed)" : ""}`;
 }

@@ -222,19 +222,3 @@ func TestRestartIsAKitJob(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
-
-func TestModeOnTheControlActiveNodeDefersTheControllerRestart(t *testing.T) {
-	k := newKit()
-	m := k.modeSwitch("dual-active")
-	var d []string
-	if err := m.setMode(context.Background(), func(s string) { d = append(d, s) }, "a", "dual-active"); err != nil { // a is the control active
-		t.Fatal(err)
-	}
-	if !m.pending["a"] {
-		t.Fatal("the restart is pending")
-	}
-	k.n["a"].role, k.n["b"].role = "standby", "active"
-	if err := m.restartPending(context.Background(), func(string) {}); err != nil || m.pending["a"] {
-		t.Fatalf("%v %v", err, m.pending)
-	}
-}

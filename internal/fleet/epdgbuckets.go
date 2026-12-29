@@ -89,6 +89,22 @@ type KitBuckets struct {
 	HoldDownUntil map[string]string     `json:"hold_down_until,omitempty"`
 	Alerts        []string              `json:"alerts,omitempty"`
 	Balance       *KitBalance           `json:"balance,omitempty"`
+	// Mode switch v2 (EasyCore-HA v0.6.0-aa.2): the peer's mode, and whether bucket 0 follows the control role while the
+	// peer is not dual-active. Retired is the kit's own word for a node that stopped serving.
+	PeerMode              string          `json:"peer_mode,omitempty"`
+	ControlActive         json.RawMessage `json:"control_active,omitempty"`
+	Bucket0FollowsControl bool            `json:"bucket0_follows_control,omitempty"`
+	Retired               json.RawMessage `json:"retired,omitempty"`
+}
+
+// bucket0 is the bucket of the ePDG address (index 0).
+func (k *KitBuckets) bucket0() *KitBucket {
+	for i := range k.Buckets {
+		if k.Buckets[i].Index == 0 {
+			return &k.Buckets[i]
+		}
+	}
+	return nil
 }
 
 // DualActive says the pair runs in dual-active mode.

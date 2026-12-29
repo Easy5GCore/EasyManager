@@ -163,6 +163,15 @@ type epdgNodeHA struct {
 		Maintenance bool   `json:"maintenance"`
 		Eligible    bool   `json:"eligible"`
 		NotEligible string `json:"not_eligible"`
+		// Peer is what this node last heard from its peer (EasyCore-HA v0.6.0-aa.2 and later send mode and identity_ok).
+		Peer struct {
+			Role       string `json:"role"`
+			Mode       string `json:"mode"`
+			Eligible   bool   `json:"eligible"`
+			CaughtUp   bool   `json:"caught_up"`
+			Released   bool   `json:"released"`
+			IdentityOK bool   `json:"identity_ok"`
+		} `json:"peer"`
 	} `json:"status"`
 	Check struct {
 		OK     bool   `json:"ok"`

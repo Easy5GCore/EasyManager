@@ -31,6 +31,9 @@ type kitNode struct {
 	jobPolls   int
 	extra      map[string]string // other site keys (the load-balancing ones)
 	applied    []string          // the restart list of each apply
+	ctlVer     string            // the HA controller's installed version ("": v0.6.0-aa.2)
+	ctlStale   bool              // the controller process runs an older binary than the installed one
+	noCtl      bool              // the kit reports no controller block (an old kit)
 }
 
 type kitBucket struct {
@@ -56,6 +59,47 @@ type fakeKit struct {
 	coreJobs   int
 	// the bucket commands are refused (409 buckets.refused)
 	refuseBuckets string
+	// mode switch v2: the HA identity differs between the nodes (the handover is refused), and the number of times the
+	// control active reads its peer as not caught up yet
+	identityBad bool
+	peerLag     int
+	// every POST /ha/mode as the kit saw it: node, mode, restart_controller, force, and whether the node was control active
+	renders []render
+}
+
+type render struct {
+	node, mode       string
+	restart, force   bool
+	wasControlActive bool
+}
+
+// follows: bucket 0 follows the control role of node n (its peer is not dual-active).
+func (k *fakeKit) follows(n string) bool { return !k.dual(peerOf(n)) }
+
+// bucket0Owner puts bucket 0 where the rules say after a role or mode change: a dual-active node that follows the control
+// role holds it when it is control active and not otherwise; with both dual-active it stays where it is.
+func (k *fakeKit) bucket0Owner() {
+	b0 := k.b[0]
+	for _, n := range []string{"a", "b"} {
+		nd := k.n[n]
+		if !k.dual(n) || !nd.ready || !k.follows(n) {
+			continue
+		}
+		if nd.role == "active" {
+			if !nd.draining {
+				b0.holder, b0.state = n, "held"
+			}
+		} else if b0.holder == n {
+			b0.holder, b0.state = "", ""
+		}
+	}
+}
+
+func (k *fakeKit) ctlOf(n string) string {
+	if v := k.n[n].ctlVer; v != "" {
+		return v
+	}
+	return "v0.6.0-aa.2"
 }
 
 func newKit() *fakeKit {
@@ -93,8 +137,11 @@ func (k *fakeKit) adopt(n string, all bool) {
 	if !k.dual(n) || !nd.ready || nd.draining {
 		return
 	}
-	for _, b := range k.b {
-		if b.holder == "" && (all || b.pref == n) {
+	for i, b := range k.b {
+		if i == 0 && k.follows(n) && nd.role != "active" {
+			continue // bucket 0 follows the control role: a standby does not take it
+		}
+		if b.holder == "" && (all || b.pref == n || (i == 0 && k.follows(n))) {
 			b.holder, b.state = n, "held"
 		}
 	}
@@ -124,7 +171,18 @@ func (k *fakeKit) kitView(asked string) map[string]any {
 		}
 		bs = append(bs, map[string]any{"index": i, "address": b.addr, "preferred": b.pref, "holder": b.holder, "state": st, "sessions": b.sessions, "calls": b.calls, "accepting": true})
 	}
-	return map[string]any{"mode": "dual-active", "node": asked, "peer": peerOf(asked), "term": 3, "serving": serving, "buckets": bs}
+	peerMode := "active-standby"
+	if k.dual(peerOf(asked)) {
+		peerMode = "dual-active"
+	}
+	ctl := ""
+	for _, n := range []string{"a", "b"} {
+		if k.n[n].role == "active" {
+			ctl = n
+		}
+	}
+	return map[string]any{"mode": "dual-active", "node": asked, "peer": peerOf(asked), "term": 3, "serving": serving, "buckets": bs,
+		"peer_mode": peerMode, "control_active": ctl, "bucket0_follows_control": k.follows(asked), "retired": false}
 }
 
 func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, out any) error {
@@ -148,7 +206,21 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 	case "GET /api/v1/status":
 		return put(map[string]any{"role": nd.role, "kit": map[string]any{"commit": nd.commit}, "units": []map[string]any{{"name": "epdg-aaa.service", "active": "active"}}})
 	case "GET /api/v1/ha":
-		return put(map[string]any{"paired": true, "status": map[string]any{"role": nd.role, "eligible": true}, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"}})
+		peerMode := ""
+		if k.dual(peerOf(letter)) {
+			peerMode = "dual-active"
+		}
+		caught := true
+		if nd.role == "active" && k.peerLag > 0 {
+			k.peerLag--
+			caught = false
+		}
+		out := map[string]any{"paired": true, "check": map[string]any{"ok": !nd.unhealthy, "output": "check failed"},
+			"status": map[string]any{"role": nd.role, "eligible": true, "peer": map[string]any{"role": other.role, "mode": peerMode, "eligible": true, "caught_up": caught, "released": false, "identity_ok": !k.identityBad}}}
+		if !nd.noCtl {
+			out["controller"] = map[string]any{"stale": nd.ctlStale, "running": true, "installed_version": k.ctlOf(letter)}
+		}
+		return put(out)
 	case "GET /api/v1/settings":
 		vals := map[string]string{"SWU_BUCKETS": nd.swu, "EPDG_IP": nd.epdgIP, "EPDG_MODE": nd.mode}
 		for kk, v := range nd.extra {
@@ -184,8 +256,14 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		return put(k.kitView(letter))
 	case "POST /api/v1/ha/mode":
 		mode, _ := body["mode"].(string)
+		rs, _ := body["restart_controller"].(bool)
+		fc, _ := body["force"].(bool)
+		k.renders = append(k.renders, render{node: letter, mode: mode, restart: rs, force: fc, wasControlActive: nd.role == "active"})
 		k.log(fmt.Sprintf("mode %s %s", letter, mode))
-		if mode != "dual-active" && !k.holdsNone(letter) && body["force"] != true {
+		if nd.role == "active" {
+			return &EpdgError{Status: 409, Code: "ha.mode_needs_standby", Detail: "this node holds the control role: Make Active to the peer first"}
+		}
+		if mode != "dual-active" && !k.holdsNone(letter) && !fc {
 			return &EpdgError{Status: 409, Code: "ha.mode_refused", Detail: "the node holds buckets"}
 		}
 		if nd.refuseMode {
@@ -199,9 +277,6 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		if mode == "dual-active" {
 			nd.mode, nd.ready = mode, true
 			k.adopt(letter, false)
-			if other.role == "active" && !k.dual(peerOf(letter)) {
-				k.b[0].holder, k.b[0].state = peerOf(letter), "held" // bucket 0 stays with the old active (active-standby)
-			}
 		} else {
 			nd.mode, nd.ready, nd.draining = "active-standby", false, false
 			for _, b := range k.b {
@@ -210,6 +285,11 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 				}
 			}
 		}
+		// the peer may now serve what the node released, and bucket 0 follows the control role while the peer is not dual
+		if k.dual(peerOf(letter)) {
+			k.adopt(peerOf(letter), mode != "dual-active")
+		}
+		k.bucket0Owner()
 		k.modeJobs++
 		return put(map[string]any{"job_id": fmt.Sprintf("m-%d", k.modeJobs), "mode": mode, "from": "x"})
 	case "POST /api/v1/ha/switchover":
@@ -217,14 +297,16 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		if k.refuseSw {
 			return put(map[string]any{"accepted": false, "reason": "the standby is not caught up"})
 		}
+		if k.identityBad {
+			return put(map[string]any{"accepted": false, "reason": "same identity false"})
+		}
 		if k.swFailsTo == peerOf(letter) {
 			return put(map[string]any{"accepted": true})
 		}
 		nd.role, other.role = "standby", "active"
-		if !k.dual(letter) {
-			k.b[0].holder, k.b[0].state = "", "" // the A-S active releases EPDG_IP
-		}
+		k.bucket0Owner()
 		k.adopt(peerOf(letter), true)
+		k.bucket0Owner()
 		return put(map[string]any{"accepted": true})
 	case "POST /api/v1/buckets/drain":
 		n, _ := body["node"].(string)

@@ -12,7 +12,7 @@ import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { ageWords } from "@/lib/cluster";
 import {
-  FORCE_WORD, answerWords, balance, forceReady, isDual, lastMoveWords, modeOffer, modeOutcome, modeSteps, modeWord, nodeActionOffer, nodeWord, normModeView, otherNode,
+  FORCE_WORD, answerWords, balance, forceReady, isDual, lastMoveWords, modeOffer, modeOutcome, controllerWords, modeSteps, modeWord, pairModeWarning, nodeActionOffer, nodeWord, normModeView, otherNode,
   pairActionOffer, rollbackText, rowMoveOffer, serveWord, stateView, type Bucket, type BucketsLive, type Letter, type ModeView,
 } from "@/lib/epdgbuckets";
 import { deviationView, shareWords } from "@/lib/epdgbalance";
@@ -95,7 +95,7 @@ export function BucketsPage() {
       )}
       {d?.supported && s && (
         <>
-          <ModeCard d={d} offer={modeOffer(modeQ.data, can)} onSwitch={() => setSwitching(true)} />
+          <ModeCard d={d} offer={modeOffer(modeQ.data, can)} onSwitch={() => setSwitching(true)} modeView={modeQ.data} />
           {isDual(s) ? (
             <>
               <div className="grid gap-4 md:grid-cols-2">
@@ -151,7 +151,8 @@ function ActionButton({ label, icon, offer, onClick }: { label: string; icon?: R
   return offer.can ? b : <Tip content={offer.why}><span>{b}</span></Tip>;
 }
 
-function ModeCard({ d, offer, onSwitch }: { d: BucketsLive; offer: { can: boolean; why: string; target: string }; onSwitch: () => void }) {
+function ModeCard({ d, offer, onSwitch, modeView }: { d: BucketsLive; offer: { can: boolean; why: string; target: string }; onSwitch: () => void; modeView?: ModeView }) {
+  const warn = pairModeWarning(modeView);
   const s = d.epdg;
   return (
     <Card>
@@ -167,6 +168,14 @@ function ModeCard({ d, offer, onSwitch }: { d: BucketsLive; offer: { can: boolea
           <ActionButton icon={<ShieldAlert className="size-4" />} label="Switch Mode" offer={offer} onClick={onSwitch} />
         }
       />
+      {modeView && modeView.nodes.length > 0 && (
+        <p className="px-4 pb-3 text-[13px] text-fg-muted" data-testid="controllers">
+          HA Controller: {modeView.nodes.map((n, i) => (
+            <span key={n.node} className={n.controller_stale ? "text-warn" : ""}>{i > 0 ? ", " : ""}{controllerWords(n)}</span>
+          ))}
+        </p>
+      )}
+      {warn && <div className="px-4 pb-3"><Callout tone="warn" title="Pair Mode: Mixed">{warn}</Callout></div>}
     </Card>
   );
 }

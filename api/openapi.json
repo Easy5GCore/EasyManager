@@ -5486,6 +5486,14 @@
           "commit": {
             "type": "string"
           },
+          "controller": {
+            "description": "The node's HA controller version",
+            "type": "string"
+          },
+          "controller_stale": {
+            "description": "The controller process runs an older binary than the one installed",
+            "type": "boolean"
+          },
           "epdg_ip": {
             "type": "string"
           },
@@ -5508,6 +5516,10 @@
             "type": "string"
           },
           "node": {
+            "type": "string"
+          },
+          "peer_mode": {
+            "description": "The mode the node's controller last heard from its peer",
             "type": "string"
           },
           "role": {

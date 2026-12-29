@@ -127,3 +127,15 @@ test("a node card says Serving in green, and why not in red or amber", () => {
   assert.equal(serveWord({ ready: false, sessions: 0, calls: 0, held: 0, draining: false }).tone, "err");
   assert.equal(serveWord(undefined).word, "Not Serving");
 });
+
+test("pair mode warning and controller words", async () => {
+  const { pairModeWarning, controllerWords, normModeView } = await import("./epdgbuckets.ts");
+  const mixed = normModeView({ mode: "mixed", nodes: [{ node: "a", mode: "dual-active", controller: "v0.6.0-aa.2" }, { node: "b", mode: "active-standby", controller: "v0.5.7", controller_stale: true, peer_mode: "dual-active" }] });
+  assert.match(pairModeWarning(mixed), /^Pair Mode: Mixed \(Node A: Dual-Active, Node B: Active-Standby\)/);
+  assert.equal(pairModeWarning(normModeView({ mode: "dual-active", nodes: [] })), "");
+  assert.equal(pairModeWarning(undefined), "");
+  assert.equal(controllerWords(mixed.nodes[0]), "Node A: v0.6.0-aa.2");
+  assert.equal(controllerWords(mixed.nodes[1]), "Node B: v0.5.7 (Restart Needed)");
+  assert.equal(controllerWords({ node: "a", controller: "", controller_stale: false }), "Node A: Not Reported");
+  assert.equal(mixed.nodes[1].peer_mode, "dual-active");
+});

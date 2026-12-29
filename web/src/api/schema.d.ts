@@ -5973,6 +5973,10 @@ export interface components {
         };
         FleetModeNode: {
             commit?: string;
+            /** @description The node's HA controller version */
+            controller?: string;
+            /** @description The controller process runs an older binary than the one installed */
+            controller_stale?: boolean;
             epdg_ip?: string;
             error?: string;
             healthy: boolean;
@@ -5985,6 +5989,8 @@ export interface components {
             /** @description The mode the node runs in: active-standby or dual-active */
             mode: string;
             node: string;
+            /** @description The mode the node's controller last heard from its peer */
+            peer_mode?: string;
             /** @description Its control role: active or standby */
             role?: string;
             /** @description Its kit has buckets (GET /api/v1/buckets answers) */

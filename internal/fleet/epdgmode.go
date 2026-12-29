@@ -14,6 +14,12 @@ package fleet
 //  6. the core plan: ims.epdg_swu = the buckets, so DNS answers every one;
 //  7. final checks.
 //
+// Mode switch v2 (contract section 12, EasyCore-HA v0.6.0-aa.2 or newer on both nodes): a mode is rendered on the control
+// standby only, always with a controller restart; every render waits for its own conditions on both nodes (the peer's
+// mode, bucket 0 following the control role, eligible, same identity); Make Active is asked only once the node that holds
+// the role sees its peer standby, eligible, caught up and with the same identity, and afterwards bucket 0 is confirmed
+// on the new control node.
+//
 // A failed step stops the job and the steps already done are rolled back in reverse (the job runner's Undo).
 //
 // Back to active-standby: the core plan loses ims.epdg_swu, the job waits for the DNS TTL and the phones' caches, drains
@@ -26,6 +32,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,7 +89,6 @@ type EpdgModeSwitch struct {
 	epdgIP  string
 	prevSWU any // ims.epdg_swu before the job (nil: none); prevKnown says it was read
 	prevSet bool
-	pending map[string]bool // nodes whose controller restart waits until they are control standby
 }
 
 // NewEpdgModeSwitch has the production timings.
@@ -129,12 +136,12 @@ func (m *EpdgModeSwitch) Steps() []jobs.Step {
 		steps := []jobs.Step{
 			st("Check both nodes and the bucket addresses", m.preflight, nil),
 			st("Render dual-active on the control standby", func(ctx context.Context, d func(string)) error {
-				return m.setMode(ctx, d, m.other, cluster.EpdgDualActive)
+				return m.renderMode(ctx, d, m.other, cluster.EpdgDualActive, false, m.settleDualFirst)
 			}, set2(m, "other", cluster.EpdgActiveStandby)),
 			st("Make Active: the control role moves to the new serving node", ctl2(m, "other"), ctl2(m, "control")),
 			st("Wait for the buckets to be held", m.waitAllHeld, nil),
 			st("Render dual-active on the old control node", func(ctx context.Context, d func(string)) error {
-				return m.setMode(ctx, d, m.control, cluster.EpdgDualActive)
+				return m.renderMode(ctx, d, m.control, cluster.EpdgDualActive, false, m.settleDualSecond)
 			}, set2(m, "control", cluster.EpdgActiveStandby)),
 			st("Hand back each bucket to its preferred node", m.handBack, nil),
 		}
@@ -150,13 +157,13 @@ func (m *EpdgModeSwitch) Steps() []jobs.Step {
 	return append(steps,
 		st("Drain the node that is not the control node", m.drainOther, m.undrainOther),
 		st("Render active-standby on the drained node", func(ctx context.Context, d func(string)) error {
-			return m.setMode(ctx, d, m.other, cluster.EpdgActiveStandby)
+			return m.renderMode(ctx, d, m.other, cluster.EpdgActiveStandby, false, m.settleASFirst)
 		}, set2(m, "other", cluster.EpdgDualActive)),
 		st("Make Active: the control role moves to the drained node", ctl2(m, "other"), ctl2(m, "control")),
 		// forced: the old control node still holds every bucket (the control move does not take them), and its tunnels were
 		// dropped by that move already
 		st("Render active-standby on the old control node", func(ctx context.Context, d func(string)) error {
-			return m.setModeForce(ctx, d, m.control, cluster.EpdgActiveStandby, true)
+			return m.renderMode(ctx, d, m.control, cluster.EpdgActiveStandby, true, m.settleASSecond)
 		}, set2(m, "control", cluster.EpdgDualActive)),
 		st("Final checks on both nodes", m.finalAS, nil),
 	)
@@ -198,6 +205,69 @@ type ModeNode struct {
 	Held        int    `json:"held" doc:"Buckets it holds now (dual-active)"`
 	Error       string `json:"error,omitempty"`
 	Maintenance bool   `json:"maintenance,omitempty"`
+	// Controller is the node's HA controller version; PeerMode is the mode its controller last heard from its peer.
+	Controller      string `json:"controller,omitempty" doc:"The node's HA controller version"`
+	ControllerStale bool   `json:"controller_stale,omitempty" doc:"The controller process runs an older binary than the one installed"`
+	PeerMode        string `json:"peer_mode,omitempty" doc:"The mode the node's controller last heard from its peer"`
+}
+
+// MinControllerVersion is the oldest HA controller that can switch the mode (the identity hash is the same in both modes).
+const MinControllerVersion = "v0.6.0-aa.2"
+
+var versionRe = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?`)
+
+// controllerAtLeast says whether version v is min or newer (semantic versions: a release is newer than its pre-releases,
+// pre-release identifiers compare field by field, numbers as numbers).
+func controllerAtLeast(v, min string) bool {
+	a, b := versionRe.FindStringSubmatch(v), versionRe.FindStringSubmatch(min)
+	if a == nil || b == nil {
+		return false
+	}
+	for i := 1; i <= 3; i++ {
+		x, _ := strconv.Atoi(a[i])
+		y, _ := strconv.Atoi(b[i])
+		if x != y {
+			return x > y
+		}
+	}
+	pa, pb := a[4], b[4]
+	switch {
+	case pa == pb:
+		return true
+	case pa == "":
+		return true
+	case pb == "":
+		return false
+	}
+	fa, fb := strings.Split(pa, "."), strings.Split(pb, ".")
+	for i := 0; i < len(fa) && i < len(fb); i++ {
+		x, ex := strconv.Atoi(fa[i])
+		y, ey := strconv.Atoi(fb[i])
+		switch {
+		case ex == nil && ey == nil && x != y:
+			return x > y
+		case ex == nil && ey != nil:
+			return false // numbers sort below words
+		case ex != nil && ey == nil:
+			return true
+		case ex != nil && ey != nil && fa[i] != fb[i]:
+			return fa[i] > fb[i]
+		}
+	}
+	return len(fa) >= len(fb)
+}
+
+// controllerBlock says why a node's HA controller cannot take part in a mode switch ("": it can).
+func controllerBlock(n ModeNode) string {
+	switch {
+	case n.Controller == "":
+		return fmt.Sprintf("Node %s does not report its HA controller version: upgrade the pair's kit first.", up(n.Node))
+	case n.ControllerStale:
+		return fmt.Sprintf("Node %s runs an older HA controller than the one installed (%s): restart its controller, or upgrade the pair, first.", up(n.Node), n.Controller)
+	case !controllerAtLeast(n.Controller, MinControllerVersion):
+		return fmt.Sprintf("Node %s runs HA controller %s: the mode switch needs %s or newer. Upgrade the pair first.", up(n.Node), n.Controller, MinControllerVersion)
+	}
+	return ""
 }
 
 // readNode reads one node: kit support and mode, role, settings, health.
@@ -235,6 +305,10 @@ func readModeNode(ctx context.Context, api EpdgCaller, u *EpdgUpgrade, n string)
 	mn.SwuBuckets, mn.EpdgIP = strings.TrimSpace(sv.Values["SWU_BUCKETS"]), strings.TrimSpace(sv.Values["EPDG_IP"])
 	if h, err := u.nodeHealthy(ctx, n); err == nil {
 		mn.Healthy, mn.Maintenance = true, h.Status.Maintenance
+		if h.Controller != nil {
+			mn.Controller, mn.ControllerStale = h.Controller.InstalledVersion, h.Controller.Stale
+		}
+		mn.PeerMode = h.Status.Peer.Mode
 	} else {
 		mn.Error = err.Error()
 	}
@@ -331,6 +405,9 @@ func (m *EpdgModeSwitch) modeBlock(nodes []ModeNode, target string, buckets *[]s
 		if n.Maintenance {
 			return fmt.Sprintf("Node %s is in maintenance: end it first.", up(n.Node))
 		}
+		if why := controllerBlock(n); why != "" {
+			return why
+		}
 		roles[n.Node] = n.Role
 	}
 	if !(roles["a"] == "active" && roles["b"] == "standby") && !(roles["b"] == "active" && roles["a"] == "standby") {
@@ -416,30 +493,33 @@ func dig(m map[string]any, keys ...string) any {
 	return cur
 }
 
-// setMode asks a node's kit to render the mode and restart its controller, and waits until the node runs in it.
+// setMode renders a mode on a node and waits until it runs in it (no extra settle conditions).
 func (m *EpdgModeSwitch) setMode(ctx context.Context, detail func(string), node, mode string) error {
-	return m.setModeForce(ctx, detail, node, mode, false)
+	return m.renderMode(ctx, detail, node, mode, false, nil)
 }
 
 // setModeForce is setMode with the kit's force flag: the way back to active-standby is refused while the node holds
 // buckets unless forced.
 func (m *EpdgModeSwitch) setModeForce(ctx context.Context, detail func(string), node, mode string, force bool) error {
+	return m.renderMode(ctx, detail, node, mode, force, nil)
+}
+
+// renderMode asks a node's kit to render the mode and restart its controller, waits for the node to run in it, then waits
+// for settle (the step's own conditions on both nodes). A mode is rendered on the CONTROL STANDBY only: the kit refuses
+// the control active ("Make Active to the peer first"), and EasyManager never asks it to.
+func (m *EpdgModeSwitch) renderMode(ctx context.Context, detail func(string), node, mode string, force bool, settle func(context.Context) error) error {
 	var r struct {
 		JobID string `json:"job_id"`
 	}
 	u := m.helper()
-	// The kit restarts the node's controller as part of the mode change, which it does only on a control standby: on the
-	// control active it renders and sets controller_restart_pending, and the controller is restarted once the node is a
-	// standby (restartPending, after a control move).
-	restart := true
-	if st, err := u.status(ctx, node); err == nil && st.Role == "active" {
-		restart = false
-		if m.pending == nil {
-			m.pending = map[string]bool{}
-		}
-		m.pending[node] = true
+	st, err := u.status(ctx, node)
+	if err != nil {
+		return fmt.Errorf("node %s: %w", up(node), err)
 	}
-	if err := m.API.EpdgCall(ctx, node, http.MethodPost, PathHAMode, map[string]any{"mode": mode, "confirm": true, "restart_controller": restart, "force": force}, &r); err != nil {
+	if st.Role == "active" {
+		return fmt.Errorf("node %s holds the control role: a mode is rendered on the control standby only (Make Active to the peer first)", up(node))
+	}
+	if err := m.API.EpdgCall(ctx, node, http.MethodPost, PathHAMode, map[string]any{"mode": mode, "confirm": true, "restart_controller": true, "force": force}, &r); err != nil {
 		return fmt.Errorf("node %s refused to switch to %s: %w", up(node), mode, err)
 	}
 	if r.JobID != "" {
@@ -472,7 +552,7 @@ func (m *EpdgModeSwitch) setModeForce(ctx context.Context, detail func(string), 
 			return fmt.Errorf("node %s: %w", up(node), err)
 		}
 	}
-	err := u.until(ctx, m.ReadyTimeout, func() error {
+	err = u.until(ctx, m.ReadyTimeout, func() error {
 		var kb KitBuckets
 		berr := m.API.EpdgCall(ctx, node, http.MethodGet, PathBuckets, nil, &kb)
 		if mode == cluster.EpdgDualActive {
@@ -488,8 +568,13 @@ func (m *EpdgModeSwitch) setModeForce(ctx context.Context, detail func(string), 
 		} else if berr == nil && kb.DualActive() {
 			return fmt.Errorf("node %s still reports dual-active", up(node))
 		}
-		_, herr := u.nodeHealthy(ctx, node)
-		return herr
+		if _, herr := u.nodeHealthy(ctx, node); herr != nil {
+			return herr
+		}
+		if settle != nil {
+			return settle(ctx)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("node %s did not come up in %s mode: %w", up(node), mode, err)
@@ -498,13 +583,166 @@ func (m *EpdgModeSwitch) setModeForce(ctx context.Context, detail func(string), 
 	return nil
 }
 
-// moveControl makes node the control node (the kit's own switchover on the node that holds it now).
+// ---- what each render waits for (contract section 12). S is the control standby that is rendered first (m.other), X the
+// control active (m.control).
+
+// dualAt reads a node's buckets and requires dual-active mode.
+func (m *EpdgModeSwitch) dualAt(ctx context.Context, node string) (*KitBuckets, error) {
+	kb, err := m.readBuckets(ctx, node)
+	if err != nil {
+		return nil, fmt.Errorf("node %s: %w", up(node), err)
+	}
+	if !kb.DualActive() {
+		return nil, fmt.Errorf("node %s reports mode %q", up(node), kb.Mode)
+	}
+	return kb, nil
+}
+
+func (m *EpdgModeSwitch) haOf(ctx context.Context, node string) (*epdgNodeHA, error) {
+	h, err := m.helper().ha(ctx, node)
+	if err != nil {
+		return nil, fmt.Errorf("node %s: %w", up(node), err)
+	}
+	return h, nil
+}
+
+// standbyReady: the node is a control standby, eligible to take over, and its identity matches its peer's.
+func (m *EpdgModeSwitch) standbyReady(ctx context.Context, node string) (*epdgNodeHA, error) {
+	h, err := m.haOf(ctx, node)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case h.Status.Role != "standby":
+		return nil, fmt.Errorf("node %s is %q, not standby", up(node), h.Status.Role)
+	case !h.Status.Eligible:
+		return nil, fmt.Errorf("node %s is not eligible to take over yet%s", up(node), reasonSuffix(h.Status.NotEligible))
+	case !h.Status.Peer.IdentityOK:
+		return nil, fmt.Errorf("node %s sees a different pair identity than its peer", up(node))
+	}
+	return h, nil
+}
+
+func reasonSuffix(r string) string {
+	if r == "" {
+		return ""
+	}
+	return " (" + r + ")"
+}
+
+// settleDualFirst: S serves, sees its peer in active-standby, bucket 0 follows the control role and S does not hold it;
+// S is a ready standby; X sees S dual-active.
+func (m *EpdgModeSwitch) settleDualFirst(ctx context.Context) error {
+	s, x := m.other, m.control
+	kb, err := m.dualAt(ctx, s)
+	if err != nil {
+		return err
+	}
+	if sv, ok := kb.Serving[s]; !ok || !sv.Ready {
+		return fmt.Errorf("node %s is not serving yet", up(s))
+	}
+	if kb.PeerMode != cluster.EpdgActiveStandby {
+		return fmt.Errorf("node %s sees its peer in mode %q, not active-standby", up(s), kb.PeerMode)
+	}
+	if !kb.Bucket0FollowsControl {
+		return fmt.Errorf("node %s does not let bucket 0 follow the control role yet", up(s))
+	}
+	if b0 := kb.bucket0(); b0 != nil && b0.Holder == s {
+		return fmt.Errorf("node %s holds bucket 0 while it is the standby", up(s))
+	}
+	if _, err := m.standbyReady(ctx, s); err != nil {
+		return err
+	}
+	hx, err := m.haOf(ctx, x)
+	if err != nil {
+		return err
+	}
+	if hx.Status.Peer.Mode != cluster.EpdgDualActive {
+		return fmt.Errorf("node %s has not heard that node %s runs dual-active", up(x), up(s))
+	}
+	return nil
+}
+
+// settleDualSecond: both see each other dual-active, bucket 0 no longer follows the control role, X serves and is a ready standby.
+func (m *EpdgModeSwitch) settleDualSecond(ctx context.Context) error {
+	for _, n := range []string{m.other, m.control} {
+		kb, err := m.dualAt(ctx, n)
+		if err != nil {
+			return err
+		}
+		if kb.PeerMode != cluster.EpdgDualActive {
+			return fmt.Errorf("node %s sees its peer in mode %q, not dual-active", up(n), kb.PeerMode)
+		}
+		if kb.Bucket0FollowsControl {
+			return fmt.Errorf("node %s still lets bucket 0 follow the control role", up(n))
+		}
+		if sv, ok := kb.Serving[n]; !ok || !sv.Ready {
+			return fmt.Errorf("node %s is not serving yet", up(n))
+		}
+	}
+	_, err := m.standbyReady(ctx, m.control)
+	return err
+}
+
+// settleASFirst: S (rendered active-standby) is a ready standby that sees X dual-active; X sees S in active-standby and
+// bucket 0 follows its control role.
+func (m *EpdgModeSwitch) settleASFirst(ctx context.Context) error {
+	h, err := m.standbyReady(ctx, m.other)
+	if err != nil {
+		return err
+	}
+	if h.Status.Peer.Mode != cluster.EpdgDualActive {
+		return fmt.Errorf("node %s sees its peer in mode %q, not dual-active", up(m.other), h.Status.Peer.Mode)
+	}
+	kb, err := m.dualAt(ctx, m.control)
+	if err != nil {
+		return err
+	}
+	if kb.PeerMode != cluster.EpdgActiveStandby {
+		return fmt.Errorf("node %s sees its peer in mode %q, not active-standby", up(m.control), kb.PeerMode)
+	}
+	if !kb.Bucket0FollowsControl {
+		return fmt.Errorf("node %s does not let bucket 0 follow the control role yet", up(m.control))
+	}
+	return nil
+}
+
+// settleASSecond: X (rendered active-standby) is a ready standby.
+func (m *EpdgModeSwitch) settleASSecond(ctx context.Context) error {
+	_, err := m.standbyReady(ctx, m.control)
+	return err
+}
+
+// moveControl makes node the control node (the kit's own switchover on the node that holds it now). The switchover is
+// asked only once the node that holds the role sees its peer standby, eligible, caught up and with the same identity;
+// afterwards the node is active, its peer standby, and bucket 0 sits where the control role is (while it follows it).
 func (m *EpdgModeSwitch) moveControl(ctx context.Context, detail func(string), to string) error {
 	u := m.helper()
 	from := peerOf(to)
 	if st, err := u.status(ctx, to); err == nil && st.Role == "active" {
 		detail(fmt.Sprintf("Node %s holds the control role already", up(to)))
 		return nil
+	}
+	err := u.until(ctx, m.SwitchTimeout, func() error {
+		h, err := m.haOf(ctx, from)
+		if err != nil {
+			return err
+		}
+		p := h.Status.Peer
+		switch {
+		case p.Role != "standby":
+			return fmt.Errorf("node %s sees node %s as %q, not standby", up(from), up(to), p.Role)
+		case !p.Eligible:
+			return fmt.Errorf("node %s sees node %s not eligible to take over", up(from), up(to))
+		case !p.CaughtUp:
+			return fmt.Errorf("node %s sees node %s not caught up yet", up(from), up(to))
+		case !p.IdentityOK:
+			return fmt.Errorf("node %s sees a different pair identity on node %s", up(from), up(to))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("node %s is not ready to hand over the control role: %w", up(from), err)
 	}
 	var r struct {
 		Accepted bool   `json:"accepted"`
@@ -516,7 +754,7 @@ func (m *EpdgModeSwitch) moveControl(ctx context.Context, detail func(string), t
 	if !r.Accepted {
 		return fmt.Errorf("node %s refused to hand over the control role: %s", up(from), r.Reason)
 	}
-	err := u.until(ctx, m.SwitchTimeout, func() error {
+	err = u.until(ctx, m.SwitchTimeout, func() error {
 		st, err := u.status(ctx, to)
 		if err != nil {
 			return fmt.Errorf("node %s: %w", up(to), err)
@@ -524,53 +762,33 @@ func (m *EpdgModeSwitch) moveControl(ctx context.Context, detail func(string), t
 		if st.Role != "active" {
 			return fmt.Errorf("node %s is still %q", up(to), st.Role)
 		}
+		if fs, err := u.status(ctx, from); err != nil {
+			return fmt.Errorf("node %s: %w", up(from), err)
+		} else if fs.Role != "standby" {
+			return fmt.Errorf("node %s is still %q", up(from), fs.Role)
+		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	detail(fmt.Sprintf("Node %s holds the control role", up(to)))
-	return m.restartPending(ctx, detail)
-}
-
-// restartPending restarts the controller of a node whose mode change left it pending and that is a standby now.
-func (m *EpdgModeSwitch) restartPending(ctx context.Context, detail func(string)) error {
-	u := m.helper()
-	for _, n := range []string{"a", "b"} {
-		if !m.pending[n] {
-			continue
-		}
-		if st, err := u.status(ctx, n); err != nil || st.Role != "standby" {
-			continue
-		}
-		var r struct {
-			JobID string `json:"job_id"`
-		}
-		if err := m.API.EpdgCall(ctx, n, http.MethodPost, "/api/v1/ha/restart-controller", map[string]any{}, &r); err != nil {
-			return fmt.Errorf("node %s did not restart its controller for the new mode: %w", up(n), err)
-		}
-		if r.JobID != "" {
-			if err := u.until(ctx, m.JobTimeout, func() error {
-				var j struct {
-					State string `json:"state"`
-					Error string `json:"error"`
-				}
-				if err := u.get(ctx, n, "/api/v1/jobs/"+r.JobID, &j); err != nil {
-					return err
-				}
-				switch j.State {
-				case "done":
-					return nil
-				case "failed":
-					return &stopError{fmt.Errorf("node %s: the controller restart failed: %s", up(n), j.Error)}
-				}
-				return errors.New("the restart job is " + j.State)
-			}); err != nil {
-				return err
+	// bucket 0 follows the control role while the peer is not dual-active: it is on the new control node, off the old one
+	err = u.until(ctx, m.MoveTimeout, func() error {
+		if kb, err := m.readBuckets(ctx, to); err == nil && kb.DualActive() && kb.Bucket0FollowsControl {
+			if b0 := kb.bucket0(); b0 == nil || b0.Holder != to {
+				return fmt.Errorf("node %s does not hold bucket 0 yet", up(to))
 			}
 		}
-		delete(m.pending, n)
-		detail(fmt.Sprintf("Node %s restarted its controller for the new mode", up(n)))
+		if kb, err := m.readBuckets(ctx, from); err == nil && kb.DualActive() && kb.Bucket0FollowsControl {
+			if b0 := kb.bucket0(); b0 != nil && b0.Holder == from {
+				return fmt.Errorf("node %s still holds bucket 0", up(from))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("bucket 0 did not follow the control role: %w", err)
 	}
 	return nil
 }
@@ -662,7 +880,8 @@ func (m *EpdgModeSwitch) finalDual(ctx context.Context, detail func(string)) err
 				return err
 			}
 		}
-		return nil
+		_, err := m.standbyReady(ctx, m.control)
+		return err
 	})
 	if err != nil {
 		return err
@@ -685,7 +904,8 @@ func (m *EpdgModeSwitch) finalAS(ctx context.Context, detail func(string)) error
 		if _, err := m.helper().adminHealth(ctx, m.other); err != nil {
 			return err
 		}
-		return nil
+		_, err := m.standbyReady(ctx, m.control)
+		return err
 	})
 	if err != nil {
 		return err
