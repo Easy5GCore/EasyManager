@@ -37,7 +37,7 @@ var ErrMMTelRunning = errors.New("an MMTel Server upgrade or rollback is running
 // ImsCaller is what the job needs from the cluster service (the Service; a fake in tests): one call to one IMS node
 // by letter with EasyManager's owner token.
 type ImsCaller interface {
-	ImsCall(ctx context.Context, letter, method, path string, in, out any) error
+	ImsNodeCall(ctx context.Context, letter, method, path string, in, out any) error
 	// ImsLetters are the IMS nodes of the cluster, a first (one for a single node).
 	ImsLetters(ctx context.Context) []string
 	// ImsRole is "active" or "standby" ("single" for an unpaired node).
@@ -171,7 +171,7 @@ func (u *MMTelJob) Steps() []jobs.Step {
 
 func (u *MMTelJob) read(ctx context.Context, node string) (*MMTelComponent, error) {
 	var c MMTelComponent
-	if err := u.API.ImsCall(ctx, node, http.MethodGet, "/api/v1/system/mmtel", nil, &c); err != nil {
+	if err := u.API.ImsNodeCall(ctx, node, http.MethodGet, "/api/v1/system/mmtel", nil, &c); err != nil {
 		return nil, err
 	}
 	return &c, nil
@@ -268,7 +268,7 @@ func (u *MMTelJob) preflight(ctx context.Context, detail func(string)) error {
 		// the tag list comes from the node that serves (any node answers the same; the first in order is the standby)
 		src := u.order[len(u.order)-1]
 		var tg MMTelTags
-		if err := u.API.ImsCall(ctx, src, http.MethodGet, "/api/v1/system/mmtel/tags", nil, &tg); err != nil {
+		if err := u.API.ImsNodeCall(ctx, src, http.MethodGet, "/api/v1/system/mmtel/tags", nil, &tg); err != nil {
 			return fmt.Errorf("the tags of %s cannot be listed through IMS node %s: %w", MMTelRepo, up(src), err)
 		}
 		var hit *MMTelTag
@@ -320,14 +320,14 @@ func (u *MMTelJob) changeOne(ctx context.Context, detail func(string), node stri
 	var r struct {
 		JobID json.RawMessage `json:"job_id"`
 	}
-	if err := u.API.ImsCall(ctx, node, http.MethodPost, path, body, &r); err != nil {
+	if err := u.API.ImsNodeCall(ctx, node, http.MethodPost, path, body, &r); err != nil {
 		return fmt.Errorf("IMS node %s refused: %w", up(node), err)
 	}
 	id := strings.Trim(string(r.JobID), `"`)
 	detail(fmt.Sprintf("IMS node %s: job %s started", up(node), id))
 	err := u.until(ctx, u.JobTimeout, func() error {
 		var j mmtelJobRead
-		if err := u.API.ImsCall(ctx, node, http.MethodGet, "/api/v1/jobs/"+id, nil, &j); err != nil {
+		if err := u.API.ImsNodeCall(ctx, node, http.MethodGet, "/api/v1/jobs/"+id, nil, &j); err != nil {
 			var ne *NodeError
 			if errors.As(err, &ne) && (ne.Status == http.StatusForbidden || ne.Status == http.StatusNotFound || ne.Status == http.StatusMethodNotAllowed) {
 				// a standby serves the component's own operations but not necessarily the job list: the component reports its job
@@ -404,8 +404,8 @@ func (u *MMTelJob) finalChecks(ctx context.Context, detail func(string)) error {
 
 // ---- the Service side
 
-// ImsCall calls one IMS node by letter with EasyManager's owner token.
-func (s *Service) ImsCall(ctx context.Context, letter, method, path string, in, out any) error {
+// ImsNodeCall calls one IMS node by letter with EasyManager's owner token.
+func (s *Service) ImsNodeCall(ctx context.Context, letter, method, path string, in, out any) error {
 	return (&productNodes{s: s, kind: "ims"}).do(ctx, letter, method, path, in, out)
 }
 
@@ -417,7 +417,7 @@ func (s *Service) ImsLetters(context.Context) []string {
 // ImsRole reads the node's HA role.
 func (s *Service) ImsRole(ctx context.Context, letter string) (string, error) {
 	var h haStatusRead
-	if err := s.ImsCall(ctx, letter, http.MethodGet, "/api/v1/ha/status", nil, &h); err != nil {
+	if err := s.ImsNodeCall(ctx, letter, http.MethodGet, "/api/v1/ha/status", nil, &h); err != nil {
 		return "", err
 	}
 	if !h.Paired {
@@ -446,7 +446,7 @@ func (s *Service) MMTelView(ctx context.Context) *MMTelView {
 			nv.Role = r
 		}
 		var c MMTelComponent
-		if err := s.ImsCall(ctx, n, http.MethodGet, "/api/v1/system/mmtel", nil, &c); err != nil {
+		if err := s.ImsNodeCall(ctx, n, http.MethodGet, "/api/v1/system/mmtel", nil, &c); err != nil {
 			nv.Error = err.Error()
 		} else {
 			nv.MMTelComponent = c
@@ -472,7 +472,7 @@ func (s *Service) mmtelTagList(ctx context.Context, node string) (*MMTelTags, st
 		return c.tags, ""
 	}
 	var t MMTelTags
-	if err := s.ImsCall(ctx, node, http.MethodGet, "/api/v1/system/mmtel/tags", nil, &t); err != nil {
+	if err := s.ImsNodeCall(ctx, node, http.MethodGet, "/api/v1/system/mmtel/tags", nil, &t); err != nil {
 		return c.tags, err.Error()
 	}
 	c.tags, c.at = &t, now

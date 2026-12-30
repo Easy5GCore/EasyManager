@@ -55,7 +55,7 @@ func (f *fakeMMTelIms) ImsRole(_ context.Context, l string) (string, error) {
 	return f.nodes[l].role, nil
 }
 
-func (f *fakeMMTelIms) ImsCall(_ context.Context, l, method, path string, in, out any) error {
+func (f *fakeMMTelIms) ImsNodeCall(_ context.Context, l, method, path string, in, out any) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	n := f.nodes[l]
