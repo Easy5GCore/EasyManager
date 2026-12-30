@@ -366,38 +366,65 @@ func (u *MMTelJob) changeOne(ctx context.Context, detail func(string), node stri
 	return u.verify(ctx, node)
 }
 
-// verify: the daemon runs the target commit and its service is active.
+// verify: the node has the target build installed and, where the service
+// runs, the daemon runs it. easyims-mmtel runs on the active node only (it
+// is one of the IMS pair's active-only units): a standby's service is
+// inactive, so its installed build is what is checked there.
 func (u *MMTelJob) verify(ctx context.Context, node string) error {
+	_, err := u.checkNode(ctx, node)
+	return err
+}
+
+// checkNode waits until verify's conditions hold; running says whether the
+// daemon runs on the node.
+func (u *MMTelJob) checkNode(ctx context.Context, node string) (running bool, err error) {
 	want := u.want[node]
-	err := u.until(ctx, u.CheckTimeout, func() error {
+	err = u.until(ctx, u.CheckTimeout, func() error {
 		c, err := u.read(ctx, node)
 		if err != nil {
 			return fmt.Errorf("does not answer yet: %w", err)
 		}
-		if c.Running == nil || c.Running.Commit != want {
+		if c.Installed == nil || c.Installed.Commit != want {
 			got := "nothing"
-			if c.Running != nil {
-				got = short(c.Running.Commit)
+			if c.Installed != nil {
+				got = short(c.Installed.Commit)
 			}
-			return fmt.Errorf("the daemon runs %s, not %s", got, short(want))
+			return fmt.Errorf("%s is installed, not %s", got, short(want))
 		}
-		if c.Service != "active" {
+		switch c.Service {
+		case "active":
+			if c.Running == nil || c.Running.Commit != want {
+				got := "nothing"
+				if c.Running != nil {
+					got = short(c.Running.Commit)
+				}
+				return fmt.Errorf("the daemon runs %s, not %s", got, short(want))
+			}
+			running = true
+		case "inactive":
+			running = false // the standby: the active node runs the service
+		default:
 			return fmt.Errorf("easyims-mmtel.service is %s", orStr(c.Service, "unknown"))
 		}
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("IMS node %s: %w", up(node), err)
+		return false, fmt.Errorf("IMS node %s: %w", up(node), err)
 	}
-	return nil
+	return running, nil
 }
 
 func (u *MMTelJob) finalChecks(ctx context.Context, detail func(string)) error {
 	for _, n := range u.order {
-		if err := u.verify(ctx, n); err != nil {
+		running, err := u.checkNode(ctx, n)
+		if err != nil {
 			return err
 		}
-		detail(fmt.Sprintf("IMS node %s runs %s", up(n), short(u.want[n])))
+		if running {
+			detail(fmt.Sprintf("IMS node %s runs %s", up(n), short(u.want[n])))
+		} else {
+			detail(fmt.Sprintf("IMS node %s has %s installed (the MMTel Server runs on the active node only)", up(n), short(u.want[n])))
+		}
 	}
 	return nil
 }

@@ -42,7 +42,7 @@ func newFakeMMTelIms() *fakeMMTelIms {
 	return &fakeMMTelIms{clk: &fakeClock{t: time.Unix(1000, 0)}, letters: []string{"a", "b"},
 		nodes: map[string]*fakeMMTelNode{
 			"a": {role: "active", running: mmOld, previous: "cccccccccccccccccccccccccccccccccccccccc", service: "active"},
-			"b": {role: "standby", running: mmOld, previous: "cccccccccccccccccccccccccccccccccccccccc", service: "active"},
+			"b": {role: "standby", running: mmOld, previous: "cccccccccccccccccccccccccccccccccccccccc", service: "inactive"},
 		},
 		tags: []MMTelTag{{Tag: "v0.1.1", Commit: mmNew, Schema: 1, Compatible: true}, {Tag: "v0.2.0", Commit: mmNew, Schema: 2}, {Tag: "v0.1.0", Commit: mmOld, Schema: 1, Compatible: true}}}
 }
@@ -81,9 +81,14 @@ func (f *fakeMMTelIms) ImsNodeCall(_ context.Context, l, method, path string, in
 		if !n.noPrevious {
 			prev = map[string]any{"tag": "v0.1.0", "commit": n.previous, "schema": 1}
 		}
+		// n.running is the installed build; the daemon runs it only where the service is active (the active node)
+		var run any
+		if n.service == "active" {
+			run = map[string]any{"version": "x", "commit": n.running}
+		}
 		return put(map[string]any{"installed": map[string]any{"tag": "v0.1.0", "commit": n.running, "schema": 1}, "previous": prev,
 			"pinned":  map[string]any{"repo": MMTelRepo, "tag": "v0.1.0", "commit": mmOld, "schema": 1},
-			"running": map[string]any{"version": "x", "commit": n.running}, "service": n.service, "job": job})
+			"running": run, "service": n.service, "job": job})
 	case "GET /api/v1/system/mmtel/tags":
 		return put(map[string]any{"repo": MMTelRepo, "fetched_at": "x", "tags": f.tags})
 	case "POST /api/v1/system/mmtel/upgrade", "POST /api/v1/system/mmtel/rollback":
@@ -244,3 +249,25 @@ func TestMMTelWrongCommitAfterJobFails(t *testing.T) {
 }
 
 var _ = http.StatusOK
+
+// easyims-mmtel runs on the active node only: a stopped standby passes on its
+// installed build; where the service runs, the running daemon must be the target.
+func TestMMTelStandbyIsCheckedOnItsInstalledBuild(t *testing.T) {
+	f := newFakeMMTelIms()
+	u := NewMMTelJob(f, false, "v0.1.1", mmNew)
+	u.CheckTimeout = 0
+	u.Clock = f.clk
+	u.want = map[string]string{"a": mmNew, "b": mmNew}
+	f.nodes["a"].running, f.nodes["b"].running = mmNew, mmNew
+	if running, err := u.checkNode(context.Background(), "b"); err != nil || running {
+		t.Fatalf("stopped standby: running %v, %v", running, err)
+	}
+	if running, err := u.checkNode(context.Background(), "a"); err != nil || !running {
+		t.Fatalf("active: running %v, %v", running, err)
+	}
+	// a standby with the old build installed fails, stopped or not
+	f.nodes["b"].running = mmOld
+	if _, err := u.checkNode(context.Background(), "b"); err == nil || !strings.Contains(err.Error(), "is installed, not") {
+		t.Fatalf("old build on the standby: %v", err)
+	}
+}
