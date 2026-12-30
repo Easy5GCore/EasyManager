@@ -260,7 +260,10 @@ function CallsList({ f, offset, setOffset, onWho }: { f: HFilter; offset: number
                 <tr key={c.id}>
                   <Td>{when(c.start_at)}</Td>
                   <Td>{c.end_at ? lengthWords(c.duration_s) : <Badge tone="ok">In Progress</Badge>}</Td>
-                  <Td>{c.kind === "video" ? "Video" : "Voice"}</Td>
+                  <Td title={c.detected === "media" ? "Found by its media: the call ran on the default bearer (Wi-Fi QoS off in EasyIMS)" : `QCI ${c.qci} bearer`}>
+                    {c.kind === "video" ? "Video" : "Voice"}
+                    {c.detected === "media" && <span className="text-fg-muted"> (No Bearer)</span>}
+                  </Td>
                   <Td><ImsiLink imsi={c.imsi} msisdn={c.msisdn} onWho={onWho} /></Td>
                   <Td className="mono">{c.from}</Td>
                   <Td className="mono">{c.to}</Td>

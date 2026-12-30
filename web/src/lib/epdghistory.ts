@@ -28,6 +28,8 @@ export interface HCall {
   ebi: number;
   qci: number;
   kind: string;
+  /** bearer: a QCI 1 or 2 bearer; media: voice media on the default bearer (no QoS on Wi-Fi) */
+  detected: string;
   start_at: string;
   end_at: string;
   duration_s: number | null;
@@ -92,6 +94,7 @@ export function normCall(x: unknown): HCall {
   const o = rec(x);
   return {
     id: num(o.id), node: str(o.node), imsi: str(o.imsi), msisdn: str(o.msisdn), address: str(o.address), ebi: num(o.ebi), qci: num(o.qci), kind: str(o.kind) || (num(o.qci) === 2 ? "video" : "voice"),
+    detected: str(o.detected) || (num(o.ebi) === 0 ? "media" : "bearer"),
     start_at: str(o.start_at), end_at: str(o.end_at), duration_s: numOrNull(o.duration_s), cause: str(o.cause), inferred: o.inferred === true, from: str(o.from), to: str(o.to),
     result: str(o.result), ims_call_id: str(o.ims_call_id), correlated: str(o.correlated) || "pending",
   };
@@ -131,7 +134,7 @@ export function causeWords(cause: string, inferred = false): string {
   if (!cause) return "";
   const m: Record<string, string> = {
     ue: "Phone Left", dpd: "Phone Stopped Answering", epdg: "ePDG Released", release: "Released By Operator", move: "Bucket Moved", failover: "Failover", restart: "ePDG Restarted",
-    pgw: "Bearer Released", tunnel_down: "Tunnel Ended",
+    pgw: "Bearer Released", tunnel_down: "Tunnel Ended", media_end: "Media Stopped", bearer: "Bearer Took Over",
   };
   if (cause.includes("(inferred)")) return cause.startsWith("node failure") ? "Node Failure (Inferred)" : "Restart (Inferred)";
   return (m[cause] ?? title(cause)) + (inferred ? " (Inferred)" : "");

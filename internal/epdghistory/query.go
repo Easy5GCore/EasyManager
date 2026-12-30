@@ -23,7 +23,8 @@ type HistorySession struct {
 	Inferred  bool       `json:"inferred" doc:"The end was not seen: the node failed or restarted and EasyManager closed the row"`
 }
 
-// HistoryCall is one voice or video bearer on a tunnel, matched with EasyIMS's call record.
+// HistoryCall is one call on a tunnel, matched with EasyIMS's call record: a voice or video bearer (QCI 1 or 2), or
+// voice media on the default bearer (EBI 0: the IMS asked for no QoS on Wi-Fi, so the call got no bearer of its own).
 type HistoryCall struct {
 	ID         int64      `json:"id"`
 	Node       string     `json:"node"`
@@ -33,6 +34,7 @@ type HistoryCall struct {
 	EBI        int        `json:"ebi"`
 	QCI        int        `json:"qci" doc:"1 voice, 2 video"`
 	Kind       string     `json:"kind" enum:"voice,video"`
+	Detected   string     `json:"detected" enum:"bearer,media" doc:"bearer: a QCI 1 or 2 bearer; media: voice media on the default bearer, found by its ESP rate (no dedicated bearer)"`
 	StartAt    time.Time  `json:"start_at"`
 	EndAt      *time.Time `json:"end_at,omitempty" required:"false"`
 	DurationS  *int64     `json:"duration_s,omitempty" required:"false"`
@@ -195,9 +197,12 @@ func scanCall(r interface{ Scan(...any) error }) (HistoryCall, error) {
 		return x, err
 	}
 	x.StartAt, x.EndAt, x.DurationS, x.Inferred = tm(st), tmp(end), i64p(dur), inf != 0
-	x.Kind = "voice"
+	x.Kind, x.Detected = "voice", "bearer"
 	if x.QCI == 2 {
 		x.Kind = "video"
+	}
+	if x.EBI == 0 {
+		x.Detected = "media"
 	}
 	x.Correlated = [...]string{"pending", "matched", "none"}[min(max(corr, 0), 2)]
 	return x, nil

@@ -6,6 +6,9 @@ test("normalizers fill gaps", () => {
   assert.equal(normSession(null).imsi, "");
   assert.equal(normCall({ qci: 2 }).kind, "video");
   assert.equal(normCall({}).correlated, "pending");
+  assert.equal(normCall({ ebi: 0 }).detected, "media");
+  assert.equal(normCall({ ebi: 5, qci: 1 }).detected, "bearer");
+  assert.equal(causeWords("media_end"), "Media Stopped");
   assert.deepEqual(normList({ items: [{ id: 3 }], total: 9 }, normSession).total, 9);
   assert.equal(normList(undefined, normSession).items.length, 0);
   assert.equal(normStatus({}).retention.days, 30);

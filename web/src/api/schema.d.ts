@@ -4835,7 +4835,7 @@ export interface components {
             actual_share: number;
             /**
              * Format: int64
-             * @description Sessions with a voice bearer (QCI 1 or 2)
+             * @description Sessions in a call: a voice or video bearer (QCI 1 or 2), or voice media on the default bearer
              */
             calls: number;
             /** @description The node is drained: it holds none and takes none */
@@ -6548,6 +6548,11 @@ export interface components {
              * @enum {string}
              */
             correlated: "pending" | "matched" | "none";
+            /**
+             * @description bearer: a QCI 1 or 2 bearer; media: voice media on the default bearer, found by its ESP rate (no dedicated bearer)
+             * @enum {string}
+             */
+            detected: "bearer" | "media";
             /** Format: int64 */
             duration_s?: number;
             /** Format: int64 */

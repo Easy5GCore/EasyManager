@@ -2922,7 +2922,7 @@
             "type": "number"
           },
           "calls": {
-            "description": "Sessions with a voice bearer (QCI 1 or 2)",
+            "description": "Sessions in a call: a voice or video bearer (QCI 1 or 2), or voice media on the default bearer",
             "format": "int64",
             "type": "integer"
           },
@@ -6888,6 +6888,14 @@
             ],
             "type": "string"
           },
+          "detected": {
+            "description": "bearer: a QCI 1 or 2 bearer; media: voice media on the default bearer, found by its ESP rate (no dedicated bearer)",
+            "enum": [
+              "bearer",
+              "media"
+            ],
+            "type": "string"
+          },
           "duration_s": {
             "format": "int64",
             "type": "integer"
@@ -6957,6 +6965,7 @@
           "ebi",
           "qci",
           "kind",
+          "detected",
           "start_at",
           "cause",
           "inferred",

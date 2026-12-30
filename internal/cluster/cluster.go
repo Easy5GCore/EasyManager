@@ -128,7 +128,7 @@ type EpdgState struct {
 type EpdgServing struct {
 	Ready       bool    `json:"ready" doc:"The node's ePDG daemon is up and bound on every bucket address"`
 	Sessions    int     `json:"sessions" doc:"IKE sessions on the node"`
-	Calls       int     `json:"calls" doc:"Sessions with a voice bearer (QCI 1 or 2)"`
+	Calls       int     `json:"calls" doc:"Sessions in a call: a voice or video bearer (QCI 1 or 2), or voice media on the default bearer"`
 	Held        int     `json:"held" doc:"Buckets the node holds"`
 	Draining    bool    `json:"draining" doc:"The node is drained: it holds none and takes none"`
 	Weight      int     `json:"weight" doc:"The node's load-balancing weight (0-100)"`
