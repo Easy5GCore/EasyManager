@@ -6,7 +6,7 @@ routes: [/c/epdg/$, /c/$product, /c/$product/$]
 tags: [console, proxy, embed, iframe, SSO, Open, nav, node A, node B, ePDG, Wi-Fi Calling, one console, vCenter]
 ---
 
-Anything a product's own web UI can do, you can do in EasyManager. The sidebar has a group for each subsystem (**Packet Core**, **IMS**, **DNS**, **ePDG**); a product's group lists its own sections and pages, read from the product itself, so a page added to a product shows up here by itself. Selecting one opens the product's page inside EasyManager, with the product's own sidebar and top bar left out.
+Anything a product's own web UI can do, you can do in EasyManager. The sidebar has a group for each subsystem (**Packet Core**, **IMS**, **DNS**, **ePDG**); a product's group lists its own sections and pages, read from the product itself, so a page added to a product shows up here by itself. Selecting one opens the product's page inside EasyManager, with the product's own sidebar and top bar left out. The IMS group's System section also has EasyManager's own **MMTel Server** page, which installs, upgrades or rolls back the MMTel daemon alone on both IMS nodes (see [Upgrades](/upgrades)). The daemon runs on the active node only.
 
 ## How it works
 
