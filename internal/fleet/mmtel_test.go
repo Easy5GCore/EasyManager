@@ -82,7 +82,7 @@ func (f *fakeMMTelIms) ImsNodeCall(_ context.Context, l, method, path string, in
 			prev = map[string]any{"tag": "v0.1.0", "commit": n.previous, "schema": 1}
 		}
 		return put(map[string]any{"installed": map[string]any{"tag": "v0.1.0", "commit": n.running, "schema": 1}, "previous": prev,
-			"pinned": map[string]any{"repo": MMTelRepo, "tag": "v0.1.0", "commit": mmOld, "schema": 1},
+			"pinned":  map[string]any{"repo": MMTelRepo, "tag": "v0.1.0", "commit": mmOld, "schema": 1},
 			"running": map[string]any{"version": "x", "commit": n.running}, "service": n.service, "job": job})
 	case "GET /api/v1/system/mmtel/tags":
 		return put(map[string]any{"repo": MMTelRepo, "fetched_at": "x", "tags": f.tags})
