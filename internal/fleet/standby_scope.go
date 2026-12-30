@@ -42,6 +42,9 @@ var standbyScope = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/upgrade$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/upgrade$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/upgrade/rollback$`)},
+	// The MMTel Server component of an IMS node (EasyIMS standbyScopeOps): EasyManager upgrades the standby node first.
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/system/mmtel(/tags)?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/system/mmtel/(upgrade|rollback)$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/services$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/action$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/services/[A-Za-z0-9@_.:-]{1,128}/logs$`)},

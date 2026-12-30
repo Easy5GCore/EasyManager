@@ -350,6 +350,7 @@ func (s *Server) handler() http.Handler {
 		s.registerReleases()
 		s.registerSystemUpgrade()
 		s.registerEpdgUpgrade()
+		s.registerMMTel()
 		s.registerEpdgBootstrap()
 	})
 

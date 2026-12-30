@@ -4689,6 +4689,241 @@
         ],
         "type": "object"
       },
+      "FleetMMTelBuild": {
+        "additionalProperties": false,
+        "properties": {
+          "built_at": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "commit",
+          "schema"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelNodeJob": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelNodeView": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why the node could not be read",
+            "type": "string"
+          },
+          "installed": {
+            "$ref": "#/components/schemas/FleetMMTelBuild"
+          },
+          "job": {
+            "$ref": "#/components/schemas/FleetMMTelNodeJob"
+          },
+          "node": {
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "pinned": {
+            "$ref": "#/components/schemas/FleetMMTelPin"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/FleetMMTelBuild"
+          },
+          "role": {
+            "enum": [
+              "active",
+              "standby",
+              "single",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "running": {
+            "$ref": "#/components/schemas/FleetMMTelRunning"
+          },
+          "service": {
+            "description": "The systemd ActiveState of easyims-mmtel.service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "role",
+          "installed",
+          "previous",
+          "pinned",
+          "running",
+          "service",
+          "job"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelPin": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "tag",
+          "commit",
+          "schema"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelRunning": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "commit"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelTag": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "compatible": {
+            "description": "The tag's schema equals the pinned schema of the node",
+            "type": "boolean"
+          },
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "commit",
+          "schema",
+          "compatible"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelTags": {
+        "additionalProperties": false,
+        "properties": {
+          "fetched_at": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/FleetMMTelTag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "repo",
+          "fetched_at",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "FleetMMTelView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetMMTelView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetMMTelNodeView"
+            },
+            "type": "array"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "running_job": {
+            "description": "The EasyManager job that is running: GET /jobs/{id}, or the websocket topic job:\u003cid\u003e",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "single": {
+            "description": "One IMS node by design: the component is upgraded on that node alone",
+            "type": "boolean"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/FleetMMTelTags",
+            "description": "The tags of the repository as the active node lists them (cached for a minute)"
+          },
+          "tags_error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "nodes",
+          "single"
+        ],
+        "type": "object"
+      },
       "FleetManager": {
         "additionalProperties": false,
         "properties": {
@@ -7685,6 +7920,90 @@
           "methods",
           "passkey_hosts",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "MMTelRollbackBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelRollbackBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true: each node goes back to the build it had before its last upgrade",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "MMTelStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelStarted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job to follow: GET /jobs/{id}, or the websocket topic job:\u003cid\u003e",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "MMTelUpgradeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/MMTelUpgradeBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true: the daemon restarts on each node (about a second; calls in progress are not touched)",
+            "type": "boolean"
+          },
+          "expected_commit": {
+            "description": "The full commit the tag must resolve to; the nodes refuse when it resolves elsewhere",
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "ref": {
+            "description": "The tag of github.com/Easy5GCore/EasyCore-MMTel the IMS nodes build. It must be listed as compatible in the view's tags",
+            "examples": [
+              "v0.1.1"
+            ],
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "expected_commit",
+          "confirm"
         ],
         "type": "object"
       },
@@ -16589,6 +16908,125 @@
         ],
         "x-permission": "",
         "x-permission-conditional": "users.manage"
+      }
+    },
+    "/ims/mmtel": {
+      "get": {
+        "description": "Each IMS node's installed, previous, pinned and running build and the service state (the node's GET /system/mmtel), its role, and the tags of github.com/Easy5GCore/EasyCore-MMTel as the active node lists them (cached for a minute; tags_error says when they cannot be listed). running_job is the EasyManager job that is running, if any.",
+        "operationId": "getImsMMTel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetMMTelView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The MMTel Server on both IMS nodes and the tags that can be installed",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.read"
+      }
+    },
+    "/ims/mmtel/rollback": {
+      "post": {
+        "description": "The same order as the upgrade with each node's own rollback; afterwards each daemon must run the commit its node listed as previous. A node without a previous build refuses the job before anything changes. One job runs at a time (409). Audited as ims.mmtel.rollback.",
+        "operationId": "rollbackImsMMTel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMTelRollbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Put the previous MMTel Server build back on the IMS nodes, standby first, as one job",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/ims/mmtel/upgrade": {
+      "post": {
+        "description": "Steps: check every node and that the tag is compatible and resolves to expected_commit; upgrade the standby node and check that its daemon runs the commit; the same on the active node, in place (no Make Active: an MMTel restart takes about a second and does not touch calls in progress); final checks. A failed standby step stops the job and the active node is not touched. A single IMS node is just that node. One job runs at a time (409). Audited as ims.mmtel.upgrade.",
+        "operationId": "upgradeImsMMTel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MMTelUpgradeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MMTelStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upgrade the MMTel Server on the IMS nodes, standby first, as one job",
+        "tags": [
+          "cluster"
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/jobs": {

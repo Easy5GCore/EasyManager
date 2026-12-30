@@ -42,6 +42,9 @@ func TestClusterOperations(t *testing.T) {
 		{"/cluster/alerts", "get", "listClusterAlerts", "cluster.read"},
 		{"/epdg/upgrade", "get", "getEpdgUpgrade", "cluster.read"},
 		{"/epdg/upgrade", "post", "upgradeEpdgPair", "cluster.control"},
+		{"/ims/mmtel", "get", "getImsMMTel", "cluster.read"},
+		{"/ims/mmtel/upgrade", "post", "upgradeImsMMTel", "cluster.control"},
+		{"/ims/mmtel/rollback", "post", "rollbackImsMMTel", "cluster.control"},
 		{"/cluster/pairs/epdg/bootstrap", "get", "getEpdgBootstrap", "cluster.read"},
 		{"/cluster/pairs/epdg/bootstrap", "post", "bootstrapEpdgPair", "cluster.control"},
 	} {

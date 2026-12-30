@@ -5,6 +5,7 @@ import { useMe } from "@/lib/auth";
 import { CLUSTER_READ } from "@/lib/permissions";
 import { useCan } from "@/lib/auth";
 import { withRawFiles } from "@/lib/rawfiles";
+import { withMMTel } from "@/lib/mmtel";
 import { CONSOLE_PRODUCTS, filterManifest, mappedRole, nodeSeg, ownedFor, parseManifest, type NavManifest, type NavSection, type ProductKey } from "@/lib/console";
 import type { FleetViewLike } from "@/lib/fleet";
 import { useCluster } from "@/components/cluster/useCluster";
@@ -45,7 +46,9 @@ export function useProductNav(key: ProductKey, node: "a" | "b" | "" = "") {
   const role = mappedRole(me?.roles);
   const own = filterManifest(q.data, role);
   // EasyManager's own raw view of the node's rendered files, next to the product's pages (once its tree is known)
-  const sections: NavSection[] = own.length > 0 ? withRawFiles(own) : own;
+  // EasyManager's own MMTel Server page joins the IMS tree
+  const withPages = key === "ims" && own.length > 0 ? withMMTel(own) : own;
+  const sections: NavSection[] = withPages.length > 0 ? withRawFiles(withPages) : withPages;
   return { sections, manifest: q.data, loading: q.isLoading, error: q.error as Error | null, owned: enabled, role, v };
 }
 

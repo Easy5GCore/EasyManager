@@ -116,6 +116,9 @@ type Service struct {
 	// the ePDG pair bootstrap (guarded by upgradeMu too)
 	bootstrapJob uint64
 	latest       latestCache
+	// the IMS MMTel Server component job (guarded by upgradeMu too) and the cached tag list
+	mmtelJob  uint64
+	mmtelTags mmtelTagCache
 	// clusterSum is the hash of what the cluster pages show, as last published.
 	clusterSum [32]byte
 }

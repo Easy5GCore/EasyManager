@@ -1820,6 +1820,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ims/mmtel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The MMTel Server on both IMS nodes and the tags that can be installed
+         * @description Each IMS node's installed, previous, pinned and running build and the service state (the node's GET /system/mmtel), its role, and the tags of github.com/Easy5GCore/EasyCore-MMTel as the active node lists them (cached for a minute; tags_error says when they cannot be listed). running_job is the EasyManager job that is running, if any.
+         */
+        get: operations["getImsMMTel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/mmtel/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put the previous MMTel Server build back on the IMS nodes, standby first, as one job
+         * @description The same order as the upgrade with each node's own rollback; afterwards each daemon must run the commit its node listed as previous. A node without a previous build refuses the job before anything changes. One job runs at a time (409). Audited as ims.mmtel.rollback.
+         */
+        post: operations["rollbackImsMMTel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ims/mmtel/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade the MMTel Server on the IMS nodes, standby first, as one job
+         * @description Steps: check every node and that the tag is compatible and resolves to expected_commit; upgrade the standby node and check that its daemon runs the commit; the same on the active node, in place (no Make Active: an MMTel restart takes about a second and does not touch calls in progress); final checks. A failed standby step stops the job and the active node is not touched. A single IMS node is just that node. One job runs at a time (409). Audited as ims.mmtel.upgrade.
+         */
+        post: operations["upgradeImsMMTel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs": {
         parameters: {
             query?: never;
@@ -5280,6 +5340,77 @@ export interface components {
              */
             sessions: number;
         };
+        FleetMMTelBuild: {
+            built_at?: string;
+            commit: string;
+            /** Format: int64 */
+            schema: number;
+            tag: string;
+        };
+        FleetMMTelNodeJob: {
+            id: string;
+            kind: string;
+            state: string;
+        };
+        FleetMMTelNodeView: {
+            /** @description Why the node could not be read */
+            error?: string;
+            installed: components["schemas"]["FleetMMTelBuild"];
+            job: components["schemas"]["FleetMMTelNodeJob"];
+            /** @enum {string} */
+            node: "a" | "b";
+            pinned: components["schemas"]["FleetMMTelPin"];
+            previous: components["schemas"]["FleetMMTelBuild"];
+            /** @enum {string} */
+            role: "active" | "standby" | "single" | "unknown";
+            running: components["schemas"]["FleetMMTelRunning"];
+            /** @description The systemd ActiveState of easyims-mmtel.service */
+            service: string;
+        };
+        FleetMMTelPin: {
+            commit: string;
+            repo: string;
+            /** Format: int64 */
+            schema: number;
+            tag: string;
+        };
+        FleetMMTelRunning: {
+            commit: string;
+            version: string;
+        };
+        FleetMMTelTag: {
+            commit: string;
+            /** @description The tag's schema equals the pinned schema of the node */
+            compatible: boolean;
+            /** Format: int64 */
+            schema: number;
+            tag: string;
+        };
+        FleetMMTelTags: {
+            fetched_at: string;
+            repo: string;
+            tags: components["schemas"]["FleetMMTelTag"][];
+        };
+        FleetMMTelView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetMMTelView.json
+             */
+            readonly $schema?: string;
+            nodes: components["schemas"]["FleetMMTelNodeView"][];
+            repo: string;
+            /**
+             * Format: int64
+             * @description The EasyManager job that is running: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            running_job?: number;
+            /** @description One IMS node by design: the component is upgraded on that node alone */
+            single: boolean;
+            /** @description The tags of the repository as the active node lists them (cached for a minute) */
+            tags?: components["schemas"]["FleetMMTelTags"];
+            tags_error?: string;
+        };
         FleetManager: {
             /** @description Its service /32, as it tells the products (owner.address, else the L3 network's service address); empty in management-only mode */
             address?: string;
@@ -6468,6 +6599,46 @@ export interface components {
             passkey_hosts: string[];
             /** @description Redeem with a passkey or a one-time code */
             ticket: string;
+        };
+        MMTelRollbackBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelRollbackBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: each node goes back to the build it had before its last upgrade */
+            confirm: boolean;
+        };
+        MMTelStarted: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelStarted.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job to follow: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
+        MMTelUpgradeBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/MMTelUpgradeBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true: the daemon restarts on each node (about a second; calls in progress are not touched) */
+            confirm: boolean;
+            /** @description The full commit the tag must resolve to; the nodes refuse when it resolves elsewhere */
+            expected_commit: string;
+            /**
+             * @description The tag of github.com/Easy5GCore/EasyCore-MMTel the IMS nodes build. It must be listed as compatible in the view's tags
+             * @example v0.1.1
+             */
+            ref: string;
         };
         Manifest: {
             /** Format: date-time */
@@ -11593,6 +11764,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryRollbackResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getImsMMTel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetMMTelView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rollbackImsMMTel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMTelRollbackBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    upgradeImsMMTel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MMTelUpgradeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MMTelStarted"];
                 };
             };
             /** @description Error */
