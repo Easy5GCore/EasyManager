@@ -15,7 +15,7 @@ func (k *fakeKit) upgrade() *EpdgUpgrade {
 
 func TestDualUpgradeOrder(t *testing.T) {
 	k := dualKit() // node a holds the control role
-	_, failed, err := runSteps(k.upgrade().Steps())
+	details, failed, err := runSteps(k.upgrade().Steps())
 	if err != nil {
 		t.Fatalf("failed at %q: %v\n%s", failed, err, k.order())
 	}
@@ -39,6 +39,16 @@ func TestDualUpgradeOrder(t *testing.T) {
 	}
 	if got := heldBy(k); got != "a,b,a,b" {
 		t.Fatalf("buckets are back at their preferred nodes: %s", got)
+	}
+	// the final check names the node that holds the control role at the end (b, after the switchover), not a
+	final := ""
+	for _, d := range details {
+		if strings.HasPrefix(d, "Final checks on both nodes: ") {
+			final = d
+		}
+	}
+	if !strings.Contains(final, "Node B holds the control role") {
+		t.Fatalf("final check: %q (roles a=%s b=%s)", final, k.n["a"].role, k.n["b"].role)
 	}
 }
 

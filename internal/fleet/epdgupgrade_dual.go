@@ -326,11 +326,16 @@ func (u *EpdgUpgrade) handBackSoft(ctx context.Context, detail func(string), nod
 }
 
 func (u *EpdgUpgrade) finalDual(ctx context.Context, detail func(string)) error {
+	ctl := ""
 	err := u.until(ctx, u.CheckTimeout, func() error {
+		ctl = ""
 		for _, n := range []string{"a", "b"} {
 			st, err := u.status(ctx, n)
 			if err != nil {
 				return fmt.Errorf("node %s: %w", up(n), err)
+			}
+			if st.Role == "active" {
+				ctl = n // the control role (the AAA) moved with the switchover: read it, not the start's
 			}
 			if st.Kit.Commit != u.Commit {
 				return fmt.Errorf("node %s is at %s, not %s", up(n), short(st.Kit.Commit), u.Commit[:12])
@@ -351,6 +356,10 @@ func (u *EpdgUpgrade) finalDual(ctx context.Context, detail func(string)) error 
 	if err != nil {
 		return err
 	}
-	detail(fmt.Sprintf("Both nodes run %s and serve; Node %s holds the control role", u.Commit[:12], up(u.ctl)))
+	if ctl == "" {
+		detail(fmt.Sprintf("Both nodes run %s and serve", u.Commit[:12]))
+		return nil
+	}
+	detail(fmt.Sprintf("Both nodes run %s and serve; Node %s holds the control role", u.Commit[:12], up(ctl)))
 	return nil
 }
