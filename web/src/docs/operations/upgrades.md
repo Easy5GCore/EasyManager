@@ -3,7 +3,7 @@ title: Upgrades
 summary: Upload a release once, upgrade each product pair standby-first by API, and upgrade EasyManager itself.
 order: 8
 routes: [/upgrades]
-tags: [upgrade, release, rollback, standby, make active, bundle, signature, sha-256, maintenance, cluster.control, hostjob]
+tags: [mmtel, upgrade, release, rollback, standby, make active, bundle, signature, sha-256, maintenance, cluster.control, hostjob]
 ---
 
 EasyManager upgrades every product pair, and itself, by API: you upload a release once, it is verified, pushed to both nodes (they need no internet), the standby is upgraded first, Make Active moves the service, and the other node is upgraded. Nothing is run on a node by hand. The page is [Upgrades](/upgrades) in the EasyManager sidebar; every step is also an API call (see the end).
@@ -51,6 +51,29 @@ The ePDG kit is a git checkout, so an ePDG release is a **bundle**: `make bundle
 - **Single EasyManager**: upgraded in place. The web UI is unavailable for about a minute; the cluster keeps running (EasyManager is never in its data path).
 - **EasyManager pair**: the standby is upgraded first (through its token-gated `/system/releases` and `/system/upgrade`), then Make Active. The old active node is a read-only standby after that and cannot carry the job, so **the job ends at the switch** and says which node is left: run the upgrade again, on the new active node, to upgrade it. Because the other node is reached by API, give a bearer token, or `peer_token` (a service account with `system.write`; the database is replicated, so it is valid on the standby too). The token is used for this job only and never stored.
 
+## The MMTel Server alone
+
+The MMTel server (`easyims-mmtel`) is a component of EasyIMS with its own repository, [EasyCore-MMTel](https://github.com/Easy5GCore/EasyCore-MMTel). A new tag of it can be installed without an EasyIMS release. It runs on the **active** IMS node only, as one of the pair's active-only units; the standby has the build installed and the service stopped.
+
+On **IMS**, **MMTel Server** shows each node's installed, running, previous and pinned build (tag, commit, schema), the service state and a picker of the tags of the repository. Tags of another schema are marked and cannot be picked: they arrive with an EasyIMS upgrade, because the schema is the one of `mmtel.yaml` and the store (`v0.N.x` reads schema N, a patch never changes it).
+
+| Call | Does |
+|---|---|
+| `GET /api/v1/ims/mmtel` | Both nodes' installed, previous, pinned and running build, the service state, each node's role, and the tags (each marked `compatible` or not) |
+| `POST /api/v1/ims/mmtel/upgrade {ref, expected_commit, confirm: true}` | Upgrade to a tag, as a job (`202 {job_id}`) |
+| `POST /api/v1/ims/mmtel/rollback {confirm: true}` | Back to each node's previous build, as a job |
+
+Follow the job at `GET /api/v1/jobs/{id}`. One job runs at a time (`409 cluster.mmtel_running`); `confirm` must be true (`422`). The upgrade runs in this order:
+
+1. **Check every node and the tag**: both nodes are read and healthy, the tag is compatible, and its commit equals `expected_commit`.
+2. **The standby first**: it builds the tag from the repository (about 30 s) and installs it. The service is stopped there, so nothing restarts.
+3. **The active node, in place**: it builds and installs, and its MMTel service restarts once, for about 1 s. There is no Make Active. Calls in progress are not touched, because the TAS asks the server at call setup.
+4. **Final checks**: each node reports the new build, and the active node's service is running.
+
+A failure on the standby stops the job and leaves the active node untouched. A node whose restart fails switches back to its previous build by itself. Rollback uses the same order and takes a few seconds, because it only switches links.
+
+Each node builds with the pinned Go toolchain and needs to reach github.com, go.dev and proxy.golang.org. An EasyManager component upgrade always builds from the repository; only an EasyIMS release install uses the build bundled in the release.
+
 ## Trusting keys
 
 Put each trusted release public key in `/etc/easymanager/release-keys.d/` (one file per key). Each product node and the ePDG verify an uploaded release against their own key directory too (the ePDG: `/etc/easycore-epdg/release-keys.d`), so install the same public key there. `easymanagerctl release manifest|sign` writes `release.json` and `release.sig` for a tree (`make dist` runs the first).
@@ -64,4 +87,5 @@ Put each trusted release public key in `/etc/easymanager/release-keys.d/` (one f
 | `POST /api/v1/cluster/upgrade` | Upgrade a product, as a job (`202 {job_id}`; one at a time, `409` otherwise) |
 | `POST /api/v1/cluster/upgrade/rollback` | Roll a product back, as a job |
 | `GET/POST /api/v1/system/upgrade`, `POST /api/v1/system/upgrade/rollback` | This EasyManager node's own install and rollback |
+| `GET /api/v1/ims/mmtel`, `POST /api/v1/ims/mmtel/upgrade`, `POST /api/v1/ims/mmtel/rollback` | The MMTel server of the IMS pair, alone |
 | `POST /api/v1/epdg/upgrade {release \| ref+expected_commit, confirm}` | The ePDG pair, from a bundle or a git ref |

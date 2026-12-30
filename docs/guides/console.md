@@ -6,7 +6,7 @@ product's UI can do, EasyManager can do, and a page added to a product appears i
 | Sidebar group | Comes from |
 |---|---|
 | Packet Core | the core's own pages, `/p/core/...` |
-| IMS | EasyIMS's own pages, `/p/ims/...` |
+| IMS | EasyIMS's own pages, `/p/ims/...`, and, in its System section, EasyManager's own **MMTel Server** page: install, upgrade or roll back the MMTel daemon alone, on both nodes (see [Upgrades](upgrades.md#the-mmtel-server-alone)) |
 | DNS | EasyDNS's own pages, `/p/dns/...`, opened with its own owner SSO once EasyManager owns it, through the core before |
 | ePDG | the ePDG has no web UI of its own: EasyManager's own ePDG pages over the kit's management API, in the same second-column menu as the other products: Monitoring (Overview with Make Active, Subscribers, Sessions, Data Plane, Logs), Configuration (ePDG Settings, AAA Settings, Site Settings, Certificates), System (Services, Backups, High Availability, Upgrade) |
 
