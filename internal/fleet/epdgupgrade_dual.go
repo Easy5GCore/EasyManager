@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 )
@@ -218,25 +219,41 @@ func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node
 	return nil
 }
 
-// handBackSoft asks for Hand Back Now and waits for the node to hold its preferred buckets; calls and the hold-down time
-// are a soft failure (the pair hands them back by itself).
+// handBackSoft asks for Hand Back Now and waits for the node to hold its preferred buckets. The upgraded node's
+// controller restarts its serving daemon right after the upgrade (a drained restart) and does not answer meanwhile (the
+// lab, 2026-12-30, jobs 50 and 52: "the bucket manager does not answer ... terminated"), so the hand-back is asked again
+// every handBackRetry until the buckets are home; that restart also hands them back by itself. Calls and the hold-down
+// time are a soft failure (the pair hands them back by itself).
 func (u *EpdgUpgrade) handBackSoft(ctx context.Context, detail func(string), node string) error {
-	var r BucketResult
-	if err := u.API.EpdgCall(ctx, node, http.MethodPost, PathBuckets+"/handback", map[string]any{}, &r); err != nil {
-		return jobs.Soft(jobs.StepFailed, "Hand back was refused: "+err.Error())
-	}
+	var last time.Time
+	reason := ""
 	err := u.until(ctx, u.BalanceTimeout, func() error {
 		kb, err := u.readBuckets(ctx, node)
+		if err == nil && kb.balanced() {
+			return nil
+		}
+		if now := u.Clock.Now(); last.IsZero() || now.Sub(last) >= handBackRetry {
+			last = now
+			var r BucketResult
+			if err := u.API.EpdgCall(ctx, node, http.MethodPost, PathBuckets+"/handback", map[string]any{}, &r); err != nil {
+				reason = "hand back was refused: " + err.Error()
+			} else if !r.Accepted {
+				reason = "hand back was not accepted: " + r.Reason
+			} else {
+				reason = ""
+			}
+		}
 		if err != nil {
 			return err
 		}
-		if !kb.balanced() {
-			return errors.New("the buckets are not at their preferred nodes yet")
-		}
-		return nil
+		return errors.New("the buckets are not at their preferred nodes yet")
 	})
 	if err != nil {
-		return jobs.Soft(jobs.StepFailed, fmt.Sprintf("Node %s is undrained but the buckets are not all at their preferred node yet (calls or the hold-down time): the pair hands them back by itself", up(node)))
+		msg := fmt.Sprintf("Node %s is undrained but the buckets are not all at their preferred node yet (calls or the hold-down time): the pair hands them back by itself", up(node))
+		if reason != "" {
+			msg += " (" + reason + ")"
+		}
+		return jobs.Soft(jobs.StepFailed, msg)
 	}
 	detail("Every bucket is at its preferred node")
 	return nil
