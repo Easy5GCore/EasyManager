@@ -124,7 +124,8 @@ func (k *KitBuckets) held(node string) int {
 // allHeld: every bucket has a holder and is in the state held.
 func (k *KitBuckets) allHeld() bool {
 	for _, b := range k.Buckets {
-		if b.Holder == "" || b.State != "held" {
+		// pinned: the flap guard keeps it at its holder for a while; it is held and serves
+		if b.Holder == "" || (b.State != "held" && b.State != "pinned") {
 			return false
 		}
 	}

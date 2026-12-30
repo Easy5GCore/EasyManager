@@ -401,6 +401,9 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		}
 		return put(map[string]any{"state": "done"})
 	}
+	if path == "/api/v1/jobs/r-1" {
+		return put(map[string]any{"state": "done"})
+	}
 	if strings.HasPrefix(path, "/api/v1/jobs/m-") {
 		return put(map[string]any{"state": "done"})
 	}

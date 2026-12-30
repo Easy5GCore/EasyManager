@@ -222,3 +222,14 @@ func TestRestartIsAKitJob(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func TestAPinnedBucketIsHeld(t *testing.T) {
+	k := &KitBuckets{Buckets: []KitBucket{{Holder: "a", Preferred: "a", State: "pinned"}, {Holder: "b", Preferred: "b", State: "held"}}}
+	if !k.allHeld() || !k.balanced() {
+		t.Fatal("a bucket the flap guard pinned at its holder is held")
+	}
+	k.Buckets[1].State = "moving"
+	if k.allHeld() {
+		t.Fatal("a moving bucket is not held yet")
+	}
+}

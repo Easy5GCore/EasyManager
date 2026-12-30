@@ -211,10 +211,19 @@ func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node
 		if img != want {
 			if !restarted && img != "" {
 				restarted = true
-				if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/epdg/restart", map[string]any{"node": node}, nil); err != nil {
+				var r struct {
+					JobID string `json:"job_id"`
+				}
+				if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/epdg/restart", map[string]any{"node": node}, &r); err != nil {
 					return fmt.Errorf("node %s runs %s, not %s, and refused the restart: %w", up(node), img, want, err)
 				}
 				detail(fmt.Sprintf("Node %s ran %s: restarting it on %s", up(node), img, want))
+				// the controller is busy until its drained restart is done: nothing else is asked of it before
+				if r.JobID != "" {
+					if err := u.waitKitJob(ctx, node, r.JobID, "the drained restart"); err != nil {
+						return err
+					}
+				}
 			}
 			return fmt.Errorf("node %s runs the ePDG image %q, not %s", up(node), img, want)
 		}
@@ -235,6 +244,26 @@ func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node
 	}
 	detail(fmt.Sprintf("Node %s: kit %s, healthy, serving", up(node), u.Commit[:12]))
 	return nil
+}
+
+// waitKitJob waits for a kit job on node to end; a failed job stops the step.
+func (u *EpdgUpgrade) waitKitJob(ctx context.Context, node, id, what string) error {
+	return u.until(ctx, u.JobTimeout, func() error {
+		var j struct {
+			State string `json:"state"`
+			Error string `json:"error"`
+		}
+		if err := u.get(ctx, node, "/api/v1/jobs/"+id, &j); err != nil {
+			return err
+		}
+		switch j.State {
+		case "done":
+			return nil
+		case "failed":
+			return &stopError{fmt.Errorf("node %s: %s failed: %s", up(node), what, j.Error)}
+		}
+		return fmt.Errorf("node %s: %s is %s", up(node), what, j.State)
+	})
 }
 
 // servingImage is the image of the node's running ePDG container ("" when none runs).
