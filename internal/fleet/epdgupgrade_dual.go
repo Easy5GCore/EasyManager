@@ -189,6 +189,7 @@ func busyRefusal(err error) bool {
 
 // waitServing waits until the upgraded node is at the target commit, healthy and serving in dual-active mode.
 func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node string) error {
+	restarted := false
 	err := u.until(ctx, u.ReadyTimeout, func() error {
 		st, err := u.status(ctx, node)
 		if err != nil {
@@ -199,6 +200,23 @@ func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node
 		}
 		if _, err := u.nodeHealthy(ctx, node); err != nil {
 			return err
+		}
+		// The ePDG daemon must run the kit's image: a kit before 8de64cc upgrades the files without restarting it.
+		// The node is drained here, so a drained restart moves nothing; it is asked once.
+		want := "easycore-epdg:" + u.Commit[:12]
+		img, err := u.servingImage(ctx, node)
+		if err != nil {
+			return fmt.Errorf("node %s: %w", up(node), err)
+		}
+		if img != want {
+			if !restarted && img != "" {
+				restarted = true
+				if err := u.API.EpdgCall(ctx, node, http.MethodPost, "/api/v1/epdg/restart", map[string]any{"node": node}, nil); err != nil {
+					return fmt.Errorf("node %s runs %s, not %s, and refused the restart: %w", up(node), img, want, err)
+				}
+				detail(fmt.Sprintf("Node %s ran %s: restarting it on %s", up(node), img, want))
+			}
+			return fmt.Errorf("node %s runs the ePDG image %q, not %s", up(node), img, want)
 		}
 		kb, err := u.readBuckets(ctx, node)
 		if err != nil {
@@ -217,6 +235,25 @@ func (u *EpdgUpgrade) waitServing(ctx context.Context, detail func(string), node
 	}
 	detail(fmt.Sprintf("Node %s: kit %s, healthy, serving", up(node), u.Commit[:12]))
 	return nil
+}
+
+// servingImage is the image of the node's running ePDG container ("" when none runs).
+func (u *EpdgUpgrade) servingImage(ctx context.Context, node string) (string, error) {
+	var r struct {
+		Containers []struct {
+			Image string `json:"image"`
+			State string `json:"state"`
+		} `json:"containers"`
+	}
+	if err := u.API.EpdgCall(ctx, node, http.MethodGet, "/api/v1/services", nil, &r); err != nil {
+		return "", err
+	}
+	for _, c := range r.Containers {
+		if strings.HasPrefix(c.Image, "easycore-epdg:") && c.State == "running" {
+			return c.Image, nil
+		}
+	}
+	return "", nil
 }
 
 // handBackSoft asks for Hand Back Now and waits for the node to hold its preferred buckets. The upgraded node's

@@ -623,7 +623,11 @@ func (u *EpdgUpgrade) switchover(ctx context.Context, detail func(string)) error
 		}
 		return fmt.Errorf("%w (node %s is now %s: check the pair on the ePDG Overview before doing anything else)", err, up(u.first), role)
 	}
-	detail(fmt.Sprintf("Node %s is active on the new image", up(u.second)))
+	if u.Dual { // the switchover moves the control role (the AAA): the daemon serves on both nodes
+		detail(fmt.Sprintf("Node %s holds the control role", up(u.second)))
+	} else {
+		detail(fmt.Sprintf("Node %s is active on the new image", up(u.second)))
+	}
 	return nil
 }
 

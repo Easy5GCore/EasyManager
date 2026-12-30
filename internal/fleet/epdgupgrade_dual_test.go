@@ -150,3 +150,27 @@ func TestDualUpgradeWaitsOutABusyController(t *testing.T) {
 		t.Fatalf("no note of the kit's failure: %v", details)
 	}
 }
+
+func TestDualUpgradeRestartsADaemonLeftOnTheOldImage(t *testing.T) {
+	k := dualKit()
+	k.n["a"].staleImage, k.n["b"].staleImage = true, true
+	_, failed, err := runSteps(k.upgrade().Steps())
+	if err != nil {
+		t.Fatalf("failed at %q: %v\n%s", failed, err, k.order())
+	}
+	if k.n["a"].restarts != 1 || k.n["b"].restarts != 1 {
+		t.Fatalf("restarts a=%d b=%d, want one each:\n%s", k.n["a"].restarts, k.n["b"].restarts, k.order())
+	}
+	// each restart comes while the node is drained, before its undrain
+	o := k.calls
+	for _, n := range []string{"b", "a"} {
+		if i, j := idx(o, "restart "+n), idx(o, "undrain "+n); i < 0 || j < 0 || i > j {
+			t.Fatalf("restart %s not before its undrain:\n%s", n, k.order())
+		}
+	}
+	// a kit that restarts by itself is not restarted again
+	k2 := dualKit()
+	if _, _, err := runSteps(k2.upgrade().Steps()); err != nil || k2.n["a"].restarts+k2.n["b"].restarts != 0 {
+		t.Fatalf("current kits: %v, restarts %d", err, k2.n["a"].restarts+k2.n["b"].restarts)
+	}
+}

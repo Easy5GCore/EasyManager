@@ -36,6 +36,8 @@ type kitNode struct {
 	ctlVer          string            // the HA controller's installed version ("": v0.6.0-aa.2)
 	ctlStale        bool              // the controller process runs an older binary than the installed one
 	noCtl           bool              // the kit reports no controller block (an old kit)
+	staleImage      bool              // the ePDG daemon still runs the old image after the upgrade (a kit before 8de64cc)
+	restarts        int               // drained restarts asked of this node
 }
 
 type kitBucket struct {
@@ -375,7 +377,15 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 		return put(map[string]any{"accepted": true, "moved": []string{fmt.Sprint(body["address"])}})
 	case "POST /api/v1/epdg/restart":
 		k.log(fmt.Sprintf("restart %v", body["node"]))
+		nd.restarts++
+		nd.staleImage = false
 		return put(map[string]any{"job_id": "r-1", "mode": "dual-active"})
+	case "GET /api/v1/services":
+		img := "easycore-epdg:" + nd.commit[:12]
+		if nd.staleImage && nd.commit == newCommit {
+			img = "easycore-epdg:0ld000000000"
+		}
+		return put(map[string]any{"containers": []map[string]any{{"name": "epdg-epdg-1", "image": img, "state": "running"}}})
 	case "POST /api/v1/upgrade":
 		k.log("upgrade " + letter)
 		nd.jobPolls = 0
