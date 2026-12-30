@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
 )
@@ -154,12 +155,35 @@ func (u *EpdgUpgrade) drain(ctx context.Context, detail func(string), node strin
 }
 
 func (u *EpdgUpgrade) undrain(ctx context.Context, detail func(string), node string) error {
-	var r BucketResult
-	if err := u.API.EpdgCall(ctx, peerOf(node), http.MethodPost, PathBuckets+"/undrain", map[string]any{"node": node}, &r); err != nil {
+	// A controller refuses commands as busy while a job of its own runs, such as the drained restart of the serving
+	// daemon that new files start right after an upgrade (the lab, 2026-12-30, job 48): ask again until it is free.
+	err := u.until(ctx, u.CheckTimeout, func() error {
+		var r BucketResult
+		err := u.API.EpdgCall(ctx, peerOf(node), http.MethodPost, PathBuckets+"/undrain", map[string]any{"node": node}, &r)
+		if err != nil && !busyRefusal(err) {
+			return &stopError{err}
+		}
+		return err
+	})
+	var stop *stopError
+	if errors.As(err, &stop) {
+		err = stop.err
+	}
+	if err != nil {
 		return fmt.Errorf("undrain of node %s failed: %w", up(node), err)
 	}
 	detail(fmt.Sprintf("Node %s is undrained", up(node)))
 	return nil
+}
+
+// busyRefusal: the node or its controller is busy with a job of its own (kit 429 busy, or a controller refusal that
+// starts with "busy"): asking again later can work.
+func busyRefusal(err error) bool {
+	var ee *EpdgError
+	if !errors.As(err, &ee) {
+		return false
+	}
+	return ee.Status == http.StatusTooManyRequests || strings.HasPrefix(ee.Detail, "busy")
 }
 
 // waitServing waits until the upgraded node is at the target commit, healthy and serving in dual-active mode.

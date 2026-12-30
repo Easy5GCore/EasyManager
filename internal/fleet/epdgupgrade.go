@@ -465,6 +465,16 @@ func (u *EpdgUpgrade) upgradeNode(ctx context.Context, detail func(string), node
 	switch {
 	case errors.As(err, &stop) && errors.Is(stop.err, errJobLost):
 		// fall through to the commit check below
+	case errors.As(err, &stop) && u.Dual:
+		// In dual-active the kit drains and undrains the node around its own upgrade; this job drained it before
+		// and undrains it after it serves. A kit job that failed after the new kit went in (its undrain refused
+		// while the controller restarted the daemon, the lab 2026-12-30) is an upgrade that finished: the commit
+		// check below and the next steps decide.
+		st, serr := u.status(ctx, node)
+		if serr != nil || st.Kit.Commit != u.Commit {
+			return stop.err
+		}
+		detail(fmt.Sprintf("Node %s is at %s; its kit reported: %s (this job undrains the node once it serves)", up(node), u.Commit[:12], stop.err))
 	case errors.As(err, &stop):
 		return stop.err
 	case err != nil:

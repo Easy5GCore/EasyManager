@@ -124,3 +124,29 @@ func TestDualUpgradeActiveStandbyKeepsTheOldPath(t *testing.T) {
 		t.Fatalf("%v", names)
 	}
 }
+
+// The lab, 2026-12-30 (job 48): the new files make the node's controller restart the serving daemon right after the
+// upgrade; the kit's own undrain was refused as busy and its job failed although the new kit was in, and this job's
+// undrain was refused the same way. The kit's failure after the commit is no failure here, and the undrain waits.
+func TestDualUpgradeWaitsOutABusyController(t *testing.T) {
+	k := dualKit()
+	k.n["b"].kitUndrainFails = true
+	k.undrainBusy = 2
+	details, failed, err := runSteps(k.upgrade().Steps())
+	if err != nil {
+		t.Fatalf("failed at %q: %v\n%s", failed, err, k.order())
+	}
+	if k.n["a"].commit != newCommit || k.n["b"].commit != newCommit || k.n["a"].draining || k.n["b"].draining {
+		t.Fatalf("not upgraded and undrained:\n%s", k.order())
+	}
+	if n := strings.Count(k.order(), "undrain b"); n < 3 {
+		t.Fatalf("the undrain of b is asked again while busy (%d asks):\n%s", n, k.order())
+	}
+	note := false
+	for _, d := range details {
+		note = note || strings.Contains(d, "this job undrains the node once it serves")
+	}
+	if !note {
+		t.Fatalf("no note of the kit's failure: %v", details)
+	}
+}

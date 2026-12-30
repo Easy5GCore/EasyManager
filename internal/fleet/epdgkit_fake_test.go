@@ -29,11 +29,13 @@ type kitNode struct {
 	swu        string
 	epdgIP     string
 	jobPolls   int
-	extra      map[string]string // other site keys (the load-balancing ones)
-	applied    []string          // the restart list of each apply
-	ctlVer     string            // the HA controller's installed version ("": v0.6.0-aa.2)
-	ctlStale   bool              // the controller process runs an older binary than the installed one
-	noCtl      bool              // the kit reports no controller block (an old kit)
+	// kitUndrainFails: the kit job fails after the new kit went in (its own undrain was refused as busy)
+	kitUndrainFails bool
+	extra           map[string]string // other site keys (the load-balancing ones)
+	applied         []string          // the restart list of each apply
+	ctlVer          string            // the HA controller's installed version ("": v0.6.0-aa.2)
+	ctlStale        bool              // the controller process runs an older binary than the installed one
+	noCtl           bool              // the kit reports no controller block (an old kit)
 }
 
 type kitBucket struct {
@@ -48,6 +50,7 @@ type fakeKit struct {
 	b               []*kitBucket
 	calls           []string
 	refuseSw        bool
+	undrainBusy     int // undrain requests refused as busy (the controller restarts the serving daemon)
 	handbackIgnored int // Hand Back Now requests that move nothing (the preferred node is not taking yet)
 	modeJobs        int
 	swFailsTo       string // a switchover to this node is accepted but the role never moves
@@ -329,6 +332,10 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 	case "POST /api/v1/buckets/undrain":
 		n, _ := body["node"].(string)
 		k.log("undrain " + n)
+		if k.undrainBusy > 0 {
+			k.undrainBusy--
+			return &EpdgError{Status: 409, Code: "buckets.refused", Detail: "busy on " + n + ": restart (files changed) in progress"}
+		}
 		k.n[n].draining = false
 		return put(map[string]any{"accepted": true})
 	case "POST /api/v1/ha/restart-controller":
@@ -379,6 +386,9 @@ func (k *fakeKit) EpdgCall(_ context.Context, letter, method, path string, in, o
 			return put(map[string]any{"state": "running"})
 		}
 		nd.commit = newCommit
+		if nd.kitUndrainFails {
+			return put(map[string]any{"state": "failed", "error": "the upgrade finished but this node could not be undrained: busy: restart (files changed) in progress"})
+		}
 		return put(map[string]any{"state": "done"})
 	}
 	if strings.HasPrefix(path, "/api/v1/jobs/m-") {
