@@ -122,6 +122,9 @@ type Service struct {
 	epdgNoBuckets time.Time
 	// the ePDG mode switch job (guarded by upgradeMu too)
 	modeJob uint64
+	// the IMS MMTel Server component job (guarded by upgradeMu too) and the cached tag list
+	mmtelJob  uint64
+	mmtelTags mmtelTagCache
 	// clusterSum is the hash of what the cluster pages show, as last published.
 	clusterSum [32]byte
 }
