@@ -39,6 +39,9 @@ type fakeAgwNode struct {
 	reviewed               string
 	applied                string
 	noSwitch               bool
+	typed                  bool
+	live                   map[string]any // a typed node's doc
+	planned                map[string]any
 }
 
 func newFakeAgw() *fakeAgw {
@@ -199,6 +202,36 @@ func (f *fakeAgw) AgwCall(_ context.Context, l, method, path string, in, out any
 		return roundTrip(map[string]any{"state": "done"}, out)
 	case method == http.MethodGet && path == "/api/v1/upgrade":
 		return roundTrip(map[string]any{"installed": map[string]any{"commit": n.commit}, "previous": map[string]any{"commit": n.previous}, "rollback_possible": n.previous != ""}, out)
+	case path == "/api/v1/twag/live" || path == "/api/v1/twag/live/plan":
+		if !n.typed {
+			return &AgwError{Status: 404, Detail: "not found"}
+		}
+		switch method {
+		case http.MethodGet:
+			return roundTrip(map[string]any{"doc": n.live, "site": []map[string]any{{"key": "access.default_mode", "value": "auth_only", "setting": "ACCESS_MODE"}}, "editable": []string{"ssids", "ap_groups"}, "hash": "t-" + l, "restart_required": []string{}}, out)
+		case http.MethodPost:
+			n.planned = m["doc"].(map[string]any)
+			_, timers := n.planned["timers"]
+			rr := []string{}
+			if timers {
+				rr = []string{"timers.s2a"}
+			}
+			return roundTrip(map[string]any{"valid": true, "diff": "-x\n+y", "restart_required": rr, "plan_id": "tplan-" + l}, out)
+		case http.MethodPut:
+			if m["plan_id"] != "tplan-"+l {
+				return &AgwError{Status: 409, Code: "config.not_reviewed", Detail: "not reviewed"}
+			}
+			for k, v := range m["doc"].(map[string]any) {
+				if k == "ap_groups" { // the node keeps the secrets and answers secret_set
+					for _, g := range v.([]any) {
+						delete(g.(map[string]any), "secret")
+						g.(map[string]any)["secret_set"] = true
+					}
+				}
+				n.live[k] = v
+			}
+			return roundTrip(map[string]any{"valid": true}, out)
+		}
 	case method == http.MethodGet && path == "/api/v1/twag/config?redact=0":
 		return roundTrip(map[string]any{"yaml": n.yaml, "hash": fmt.Sprintf("y%d", len(n.yaml)), "live_key_prefixes": []string{"ssids", "radius.clients"}, "restart_required": []string{}}, out)
 	case method == http.MethodPost && path == "/api/v1/twag/config/review":
@@ -569,4 +602,97 @@ func TestPasspointChecks(t *testing.T) {
 	}
 }
 
+func TestPasspointSection(t *testing.T) {
+	p := DefaultPasspoint()
+	p.OperatorName, p.VenueName, p.ExtraRealms, p.EAPAKA, p.EAPAKAPrime = "Example", "Lobby", []string{"example.net"}, true, true
+	sec := passpointSection(p, "001", "01")
+	realms := sec["nai_realms"].([]map[string]any)
+	if len(realms) != 2 || realms[0]["realm"] != "wlan.mnc001.mcc001.3gppnetwork.org" || fmt.Sprint(realms[1]["eap_methods"]) != "[23 50]" {
+		t.Fatalf("realms %+v", realms)
+	}
+	if n := sec["operator_friendly_names"].([]map[string]string); len(n) != 1 || n[0]["text"] != "Example" {
+		t.Fatalf("names %+v", n)
+	}
+	p.ExtraRealms = nil
+	if r := passpointSection(p, "001", "01")["nai_realms"].([]map[string]any); len(r) != 0 {
+		t.Fatal("without extra realms the node derives them")
+	}
+}
+
 func t0() time.Time { return time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC) }
+
+func TestAgwConfigTypedAndFileNodes(t *testing.T) {
+	f := newFakeAgw()
+	// Node A has the typed live API, node B only the file API.
+	f.nodes["a"].typed = true
+	f.nodes["a"].live = map[string]any{
+		"ssids":     []any{map[string]any{"ssid": "*", "apn": "wifi", "wifi_mode": "internet_via_epdg"}},
+		"ap_groups": []any{map[string]any{"name": "lobby", "source": "10.10.1.0/24", "secret_set": true, "access_mode": "auth_only"}},
+		"dhcp":      map[string]any{"pcscf_option_120": false},
+		"logging":   map[string]any{"level": "info"},
+		"timers":    map[string]any{"s2a": map[string]any{"control_echo": map[string]any{"enabled": true, "interval_seconds": 60, "timeout_seconds": 5, "max_failures": 3}, "user_echo": map[string]any{}}},
+	}
+	c := agwConf{f}
+	v, err := c.config(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Typed || v.Node != "a" || len(v.Clients) != 1 || !v.Clients[0].SecretSet || v.Timers == nil || v.Timers.S2a.ControlEcho.IntervalSeconds != 60 || len(v.SiteKeys) != 1 {
+		t.Fatalf("typed view %+v", v)
+	}
+	if len(v.Nodes) != 2 || v.Nodes[1].Error != "" || v.Nodes[1].Differs {
+		t.Fatalf("nodes %+v", v.Nodes)
+	}
+	in := v.AgwLive
+	in.Level = "debug"
+	in.Clients = append(in.Clients, AgwClient{Name: "hall", Source: "10.10.2.0/24", Secret: "hall-secret"})
+	// A new group without a secret is refused before any node is asked.
+	bad := in
+	bad.Clients = append(append([]AgwClient{}, in.Clients...), AgwClient{Name: "x", Source: "10.10.3.0/24"})
+	if _, err := c.review(context.Background(), bad); err == nil {
+		t.Fatal("a group without a secret was accepted")
+	}
+	r, err := c.review(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Valid || r.ReviewID == "" || len(r.Nodes) != 2 || !r.Nodes[0].Changed {
+		t.Fatalf("review %+v", r)
+	}
+	if _, ok := f.nodes["a"].planned["timers"]; ok {
+		t.Fatal("unchanged timers were sent")
+	}
+	if g := f.nodes["a"].planned["ap_groups"].([]any); len(g) != 2 || g[0].(map[string]any)["secret"] != nil || g[1].(map[string]any)["secret"] != "hall-secret" {
+		t.Fatalf("groups planned %+v", g)
+	}
+	res, err := c.apply(context.Background(), r.ReviewID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The standby (b, a file node) first, then the serving one.
+	if len(res) != 2 || res[0].Node != "b" || !res[0].Applied || res[1].Node != "a" || !res[1].Applied {
+		t.Fatalf("apply %+v", res)
+	}
+	if !strings.Contains(f.nodes["b"].yaml, "level: debug") || !strings.Contains(f.nodes["b"].yaml, "hall-secret") || !strings.Contains(f.nodes["b"].yaml, "secret: lobby-secret") {
+		t.Fatalf("file node: %q", f.nodes["b"].yaml)
+	}
+	if f.nodes["a"].live["logging"].(map[string]any)["level"] != "debug" {
+		t.Fatalf("typed node %+v", f.nodes["a"].live)
+	}
+	if _, err := c.apply(context.Background(), r.ReviewID, false); err == nil {
+		t.Fatal("a review applied twice")
+	}
+	// A timer change is sent, and the node says it needs a restart.
+	in2 := in
+	tm := *v.Timers
+	tm.S2a.ControlEcho.IntervalSeconds = 30
+	in2.Timers = &tm
+	in2.Clients = in.Clients[:1]
+	if r, err = c.review(context.Background(), in2); err != nil || len(r.Nodes[0].RestartRequired) != 1 {
+		t.Fatalf("timer review %+v %v", r, err)
+	}
+	tm.S2a.UserEcho = AgwEcho{Enabled: true}
+	if _, err := c.review(context.Background(), in2); err == nil {
+		t.Fatal("an echo without an interval was accepted")
+	}
+}

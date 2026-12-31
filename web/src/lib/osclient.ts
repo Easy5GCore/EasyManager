@@ -338,7 +338,7 @@ export interface OsClient {
   /** A cache key: panels of different nodes never share data. */
   id: string;
   /** "manager" is EasyManager's own node; "epdg" is an ePDG node through EasyManager. */
-  scope: "manager" | "epdg";
+  scope: "manager" | "epdg" | "agw";
   /** The ePDG's confirm of a re-addressing travels through EasyManager, so the browser may stay where it is. */
   confirmFromHere: boolean;
   host(): Promise<OsHostModel>;
@@ -436,7 +436,13 @@ function kindOfJob(kind: string): ConfirmKind | null {
 
 /** epdgOsClient is one ePDG node: /api/v1/epdg/{node}/api/v1/system/... */
 export function epdgOsClient(node: "a" | "b"): OsClient {
-  const f = <T = unknown,>(path: string, init?: { method?: string; body?: unknown }) => osFetch<T>(`/api/v1/epdg/${node}/api/v1`, path, init);
+  return kitOsClient("epdg", node);
+}
+
+/** kitOsClient is one node of a kit-based product EasyManager forwards to (the ePDG, the Wi-Fi gateway): the same
+ * management API shape under /api/v1/<product>/{node}/api/v1/system/... */
+export function kitOsClient(product: "epdg" | "agw", node: "a" | "b"): OsClient {
+  const f = <T = unknown,>(path: string, init?: { method?: string; body?: unknown }) => osFetch<T>(`/api/v1/${product}/${node}/api/v1`, path, init);
   const change = async (path: string, method: string, body?: unknown, kind = ""): Promise<JobRef> => normalizeRef(await f(path, { method, body }), kind);
   const pendingOf = async (kind: ConfirmKind): Promise<OsJob | null> => {
     const v = obj(await f(CONFIRM_PATH[kind]));
@@ -445,8 +451,8 @@ export function epdgOsClient(node: "a" | "b"): OsClient {
     return id ? await client.job(id) : null;
   };
   const client: OsClient = {
-    id: `epdg-${node}`,
-    scope: "epdg",
+    id: `${product}-${node}`,
+    scope: product,
     confirmFromHere: true,
     host: async () => normHost(await f("/system/host")),
     putHost: (h) => change("/system/host", "PUT", h, "os.host"),

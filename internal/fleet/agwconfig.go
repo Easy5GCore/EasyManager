@@ -1,11 +1,13 @@
 package fleet
 
-// The gateway daemon's live settings (the keys its own config API owns: logging.level, radius.clients, ssids,
-// access.dhcp.pcscf_option_120) as a typed model. The pages edit the model; EasyManager writes it into each node's
-// own config file (its comments and every other key kept), has each node review the result (POST
-// /api/v1/twag/config/review: validation, a diff with the secrets masked, what needs a restart), and applies the
-// reviewed text with the node's plan id (PUT /api/v1/twag/config), the standby first. A secret never reaches the
-// browser: the model says whether one is set, an empty secret in an edit keeps the one the node has.
+// The gateway daemon's live settings (the keys its own config API owns: logging.level, radius.clients (the access
+// point groups), ssids, access.dhcp.pcscf_option_120 and the S2a echo timers) as a typed model. The pages edit the
+// model. A node with the typed live API (GET/POST plan/PUT /api/v1/twag/live) plans and applies it itself; on an older
+// node EasyManager writes the model into the node's config file (its comments and every other key kept), has the node
+// review the result (POST /api/v1/twag/config/review) and applies the reviewed text (PUT /api/v1/twag/config). Either
+// way each node answers the validation, a diff with the secrets masked and what needs a restart, and the change goes
+// with the node's plan id, the standby first. A secret never reaches the browser: the model says whether one is set,
+// an empty secret in an edit keeps the one the node has.
 
 import (
 	"context"
@@ -51,6 +53,122 @@ type AgwLive struct {
 	PCSCF120 bool        `json:"pcscf_option_120" doc:"Send the P-CSCF in DHCP option 120 on the access side (VLAN and tunnel modes)"`
 	Clients  []AgwClient `json:"clients" nullable:"false"`
 	SSIDs    []AgwSSID   `json:"ssids" nullable:"false"`
+	Timers   *AgwTimers  `json:"timers,omitempty" required:"false" doc:"The S2a GTP echo timers (nodes with the typed live API only); a change restarts the daemon"`
+}
+
+// AgwTimers are the daemon's S2a echo timers (timers.s2a of the typed live API).
+type AgwTimers struct {
+	S2a struct {
+		ControlEcho AgwEcho `json:"control_echo" doc:"GTPv2-C Echo to the PGW (S2a control)"`
+		UserEcho    AgwEcho `json:"user_echo" doc:"GTP-U Echo to the PGW's user plane"`
+	} `json:"s2a"`
+}
+
+// AgwEcho is one echo timer.
+type AgwEcho struct {
+	Enabled         bool `json:"enabled" doc:"Send the echo"`
+	IntervalSeconds int  `json:"interval_seconds" minimum:"0" doc:"Seconds between echoes"`
+	TimeoutSeconds  int  `json:"timeout_seconds" minimum:"0" doc:"Seconds to wait for the answer"`
+	MaxFailures     int  `json:"max_failures" minimum:"0" doc:"Unanswered echoes before the peer counts as down"`
+}
+
+// AgwSiteKey is a key of the daemon's file the site file owns: read only here, changed on Site Settings.
+type AgwSiteKey struct {
+	Key     string `json:"key" doc:"The daemon file's key"`
+	Value   any    `json:"value" doc:"Its value"`
+	Setting string `json:"setting" doc:"The site setting that owns it"`
+	Note    string `json:"note,omitempty" required:"false"`
+}
+
+// agwTypedLive is the node's GET /api/v1/twag/live.
+type agwTypedLive struct {
+	Doc struct {
+		SSIDs    []AgwSSID   `json:"ssids"`
+		APGroups []AgwClient `json:"ap_groups"`
+		DHCP     struct {
+			PCSCF120 bool `json:"pcscf_option_120"`
+		} `json:"dhcp"`
+		Logging struct {
+			Level string `json:"level"`
+		} `json:"logging"`
+		Timers *AgwTimers `json:"timers"`
+	} `json:"doc"`
+	Site     []AgwSiteKey `json:"site"`
+	Editable []string     `json:"editable"`
+	Hash     string       `json:"hash"`
+	Restart  []string     `json:"restart_required"`
+}
+
+func (t *agwTypedLive) live() AgwLive {
+	return AgwLive{Level: t.Doc.Logging.Level, PCSCF120: t.Doc.DHCP.PCSCF120, Clients: nonNil(t.Doc.APGroups), SSIDs: nonNil(t.Doc.SSIDs), Timers: t.Doc.Timers}
+}
+
+// secrets: the group names with a secret set (a typed node keeps a group's secret by its name).
+func (t *agwTypedLive) secrets() map[string]string {
+	m := map[string]string{}
+	for _, g := range t.Doc.APGroups {
+		if g.SecretSet {
+			m[g.Name] = "set"
+		}
+	}
+	return m
+}
+
+// typedDoc is the plan document of a model: the sections the model holds (timers only when they change).
+func typedDoc(in AgwLive, cur *agwTypedLive) map[string]any {
+	groups := make([]map[string]any, 0, len(in.Clients))
+	for _, c := range in.Clients {
+		g := map[string]any{"name": c.Name, "source": c.Source, "access_mode": c.AccessMode}
+		if c.Secret != "" {
+			g["secret"] = c.Secret
+		}
+		groups = append(groups, g)
+	}
+	doc := map[string]any{"ssids": nonNil(in.SSIDs), "ap_groups": groups, "dhcp": map[string]any{"pcscf_option_120": in.PCSCF120}}
+	if in.Level != "" {
+		doc["logging"] = map[string]any{"level": in.Level}
+	}
+	if in.Timers != nil && (cur == nil || cur.Doc.Timers == nil || agwJSONOf(in.Timers) != agwJSONOf(cur.Doc.Timers)) {
+		doc["timers"] = in.Timers
+	}
+	return doc
+}
+
+// agwConf is the live-settings work over any caller (the Service, a test's fake).
+type agwConf struct{ AgwCaller }
+
+// AgwConfig reads the live model from the serving node and compares the other node's.
+func (s *Service) AgwConfig(ctx context.Context) (*AgwConfigView, error) {
+	return agwConf{s}.config(ctx)
+}
+
+// AgwReviewConfig has every held node review a model edit.
+func (s *Service) AgwReviewConfig(ctx context.Context, in AgwLive) (*AgwReview, error) {
+	return agwConf{s}.review(ctx, in)
+}
+
+// AgwApplyConfig applies a review, the standby first.
+func (s *Service) AgwApplyConfig(ctx context.Context, reviewID string, restart bool) ([]AgwApplyNode, error) {
+	return agwConf{s}.apply(ctx, reviewID, restart)
+}
+
+func (s *Service) agwServing() (string, error) { return agwConf{s}.agwServing() }
+
+func (s *Service) agwRawConfig(ctx context.Context, node string) (*agwRawConfig, error) {
+	return agwConf{s}.agwRawConfig(ctx, node)
+}
+
+// agwTyped reads the node's typed live configuration; ok is false when the node has no typed API (404/405).
+func (s agwConf) agwTyped(ctx context.Context, node string) (*agwTypedLive, bool, error) {
+	var t agwTypedLive
+	err := s.AgwCall(ctx, node, http.MethodGet, "/api/v1/twag/live", nil, &t)
+	if err != nil {
+		if agwStatusIs(err, http.StatusNotFound) || agwStatusIs(err, http.StatusMethodNotAllowed) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return &t, true, nil
 }
 
 // AgwConfigView is GET /agw/config.
@@ -63,6 +181,8 @@ type AgwConfigView struct {
 	LivePrefixes    []string          `json:"live_key_prefixes"`
 	Nodes           []AgwConfigNode   `json:"nodes"`
 	Site            map[string]string `json:"site" doc:"The serving node's site values the pages show beside the model (no secrets)"`
+	Typed           bool              `json:"typed" doc:"The serving node has the typed live API (the S2a echo timers can be edited)"`
+	SiteKeys        []AgwSiteKey      `json:"site_keys" nullable:"false" doc:"The daemon file's keys the site file owns, read only here (typed nodes)"`
 }
 
 // AgwConfigNode is one node's file as compared with the serving node's.
@@ -166,7 +286,7 @@ func checkAgwLive(in AgwLive, have map[string]string) error {
 			return fmt.Errorf("two access point groups have the source %s", c.Source)
 		}
 		seen[c.Source] = true
-		if c.Secret == "" && have[c.Source] == "" {
+		if c.Secret == "" && have[c.Source] == "" && have["name:"+c.Name] == "" {
 			return fmt.Errorf("%s (%s) needs a RADIUS secret", n, c.Source)
 		}
 		if !validAccessMode(c.AccessMode) {
@@ -199,7 +319,23 @@ func checkAgwLive(in AgwLive, have map[string]string) error {
 			return fmt.Errorf("SSID %q: the AMBR is 0 or more", s.SSID)
 		}
 	}
+	if t := in.Timers; t != nil {
+		for name, e := range map[string]AgwEcho{"S2a control echo": t.S2a.ControlEcho, "S2a user echo": t.S2a.UserEcho} {
+			if e.Enabled && (e.IntervalSeconds < 1 || e.TimeoutSeconds < 1 || e.MaxFailures < 1) {
+				return fmt.Errorf("the %s needs an interval, a timeout and a failure count of 1 or more", name)
+			}
+		}
+	}
 	return nil
+}
+
+// typedHave is the secrets map checkAgwLive reads for a typed node: group names with a secret set.
+func typedHave(t *agwTypedLive) map[string]string {
+	m := map[string]string{}
+	for k := range t.secrets() {
+		m["name:"+k] = "set"
+	}
+	return m
 }
 
 // patchAgwLive writes the model into the daemon file text: the four live keys are replaced (or added), the rest of the
@@ -292,7 +428,7 @@ func yamlSet(af *ast.File, parent, key string, val any) error {
 
 // ---- the service
 
-func (s *Service) agwRawConfig(ctx context.Context, node string) (*agwRawConfig, error) {
+func (s agwConf) agwRawConfig(ctx context.Context, node string) (*agwRawConfig, error) {
 	var c agwRawConfig
 	if err := s.AgwCall(ctx, node, http.MethodGet, "/api/v1/twag/config?redact=0", nil, &c); err != nil {
 		return nil, err
@@ -301,7 +437,7 @@ func (s *Service) agwRawConfig(ctx context.Context, node string) (*agwRawConfig,
 }
 
 // agwServing is the node the pages read from: the active one, else the first held.
-func (s *Service) agwServing() (string, error) {
+func (s agwConf) agwServing() (string, error) {
 	owned := s.AgwOwnedNodes()
 	if len(owned) == 0 {
 		return "", ErrAgwNodeNotOwned
@@ -317,20 +453,33 @@ func (s *Service) agwServing() (string, error) {
 }
 
 // AgwConfig reads the live model from the serving node and compares the other node's.
-func (s *Service) AgwConfig(ctx context.Context) (*AgwConfigView, error) {
+func (s agwConf) config(ctx context.Context) (*AgwConfigView, error) {
 	node, err := s.agwServing()
 	if err != nil {
 		return nil, err
 	}
-	raw, err := s.agwRawConfig(ctx, node)
+	var v *AgwConfigView
+	var live AgwLive
+	typed, isTyped, err := s.agwTyped(ctx, node)
 	if err != nil {
 		return nil, err
 	}
-	live, _, dm, err := parseAgwLive(raw.YAML)
-	if err != nil {
-		return nil, err
+	var raw *agwRawConfig
+	if isTyped {
+		live = typed.live()
+		v = &AgwConfigView{AgwLive: live, Node: node, Hash: typed.Hash, RestartRequired: orEmpty(typed.Restart), LivePrefixes: orEmpty(typed.Editable), Nodes: []AgwConfigNode{}, Site: map[string]string{}, Typed: true, SiteKeys: nonNil(typed.Site)}
+	} else {
+		raw, err = s.agwRawConfig(ctx, node)
+		if err != nil {
+			return nil, err
+		}
+		var dm string
+		live, _, dm, err = parseAgwLive(raw.YAML)
+		if err != nil {
+			return nil, err
+		}
+		v = &AgwConfigView{AgwLive: live, Node: node, Hash: raw.Hash, DefaultMode: dm, RestartRequired: orEmpty(raw.Restart), LivePrefixes: orEmpty(raw.Live), Nodes: []AgwConfigNode{}, Site: map[string]string{}, SiteKeys: []AgwSiteKey{}}
 	}
-	v := &AgwConfigView{AgwLive: live, Node: node, Hash: raw.Hash, DefaultMode: dm, RestartRequired: orEmpty(raw.Restart), LivePrefixes: orEmpty(raw.Live), Nodes: []AgwConfigNode{}, Site: map[string]string{}}
 	var sv settingsView
 	if s.AgwCall(ctx, node, http.MethodGet, "/api/v1/settings", nil, &sv) == nil {
 		for _, k := range []string{"ACCESS_MODE", "TWAG_IP", "AP_SUBNETS", "MCC", "MNC", "DEFAULT_APN", "RADSEC_ENABLED", "TUNNEL_ENABLED", "ACCESS_VLAN", "TUNNEL_LOCAL_IP", "AAA_IP"} {
@@ -345,7 +494,11 @@ func (s *Service) AgwConfig(ctx context.Context) (*AgwConfigView, error) {
 	for _, n := range s.AgwOwnedNodes() {
 		cn := AgwConfigNode{Node: n}
 		if n == node {
-			cn.Hash = raw.Hash
+			cn.Hash = v.Hash
+		} else if t, ok, err := s.agwTyped(ctx, n); err != nil {
+			cn.Error = err.Error()
+		} else if ok {
+			cn.Hash, cn.Differs = t.Hash, !sameLive(liveNoTimers(live), liveNoTimers(t.live()))
 		} else if r, err := s.agwRawConfig(ctx, n); err != nil {
 			cn.Error = err.Error()
 		} else {
@@ -353,7 +506,7 @@ func (s *Service) AgwConfig(ctx context.Context) (*AgwConfigView, error) {
 			if l, _, _, err := parseAgwLive(r.YAML); err != nil {
 				cn.Error = err.Error()
 			} else {
-				cn.Differs = !sameLive(live, l)
+				cn.Differs = !sameLive(liveNoTimers(live), l)
 			}
 		}
 		v.Nodes = append(v.Nodes, cn)
@@ -361,6 +514,10 @@ func (s *Service) AgwConfig(ctx context.Context) (*AgwConfigView, error) {
 	return v, nil
 }
 
+func liveNoTimers(l AgwLive) AgwLive {
+	l.Timers = nil
+	return l
+}
 
 // AgwReviewNode is one node's review of a model edit.
 type AgwReviewNode struct {
@@ -389,6 +546,7 @@ type agwPlanned struct {
 
 type agwPlannedNode struct {
 	yaml, planID string
+	doc          map[string]any // a typed node's plan document (yaml is empty then)
 	restart      bool
 }
 
@@ -432,7 +590,7 @@ func (r *agwReviews) take(id string) (agwPlanned, bool) {
 var agwPending agwReviews
 
 // AgwReviewConfig writes the model into every held node's file and has each node review it.
-func (s *Service) AgwReviewConfig(ctx context.Context, in AgwLive) (*AgwReview, error) {
+func (s agwConf) review(ctx context.Context, in AgwLive) (*AgwReview, error) {
 	owned := s.AgwOwnedNodes()
 	if len(owned) == 0 {
 		return nil, ErrAgwNodeNotOwned
@@ -441,6 +599,44 @@ func (s *Service) AgwReviewConfig(ctx context.Context, in AgwLive) (*AgwReview, 
 	plan := agwPlanned{at: time.Now(), nodes: map[string]agwPlannedNode{}}
 	for _, n := range owned {
 		rn := AgwReviewNode{Node: n, Errors: []string{}, RestartRequired: []string{}}
+		typed, isTyped, err := s.agwTyped(ctx, n)
+		if err != nil {
+			rn.Error, out.Valid = err.Error(), false
+			out.Nodes = append(out.Nodes, rn)
+			continue
+		}
+		if isTyped {
+			if err := checkAgwLive(in, typedHave(typed)); err != nil {
+				return nil, &InputError{err.Error()}
+			}
+			doc := typedDoc(in, typed)
+			var r struct {
+				Valid           bool     `json:"valid"`
+				Error           string   `json:"error"`
+				Diff            string   `json:"diff"`
+				Live            []string `json:"live"`
+				RestartRequired []string `json:"restart_required"`
+				PlanID          string   `json:"plan_id"`
+			}
+			if err := s.AgwCall(ctx, n, http.MethodPost, "/api/v1/twag/live/plan", map[string]any{"doc": doc}, &r); err != nil {
+				rn.Error, out.Valid = err.Error(), false
+				out.Nodes = append(out.Nodes, rn)
+				continue
+			}
+			rn.Valid, rn.Diff, rn.Changed = r.Valid, r.Diff, strings.TrimSpace(r.Diff) != ""
+			rn.SecretsChanged = strings.Contains(r.Diff, "secret")
+			if r.Error != "" {
+				rn.Errors = []string{r.Error}
+			}
+			rn.RestartRequired = orEmpty(r.RestartRequired)
+			out.Valid = out.Valid && r.Valid
+			out.Changed = out.Changed || rn.Changed
+			if r.Valid && r.PlanID != "" {
+				plan.nodes[n] = agwPlannedNode{doc: doc, planID: r.PlanID, restart: len(r.RestartRequired) > 0}
+			}
+			out.Nodes = append(out.Nodes, rn)
+			continue
+		}
 		raw, err := s.agwRawConfig(ctx, n)
 		if err != nil {
 			rn.Error, out.Valid = err.Error(), false
@@ -497,7 +693,7 @@ type AgwApplyNode struct {
 
 // AgwApplyConfig applies a review: the standby node first, then the serving one. A node whose file changed since the
 // review refuses (409 config.not_reviewed): review again.
-func (s *Service) AgwApplyConfig(ctx context.Context, reviewID string, restart bool) ([]AgwApplyNode, error) {
+func (s agwConf) apply(ctx context.Context, reviewID string, restart bool) ([]AgwApplyNode, error) {
 	p, ok := agwPending.take(reviewID)
 	if !ok {
 		return nil, &InputError{"this review is unknown or older than 30 minutes: review the change again"}
@@ -520,7 +716,11 @@ func (s *Service) AgwApplyConfig(ctx context.Context, reviewID string, restart b
 		var r struct {
 			RestartJobID string `json:"restart_job_id"`
 		}
-		if err := s.AgwCall(ctx, n, http.MethodPut, "/api/v1/twag/config", map[string]any{"yaml": pn.yaml, "plan_id": pn.planID, "restart": restart}, &r); err != nil {
+		path, body := "/api/v1/twag/config", map[string]any{"yaml": pn.yaml, "plan_id": pn.planID, "restart": restart}
+		if pn.doc != nil {
+			path, body = "/api/v1/twag/live", map[string]any{"doc": pn.doc, "plan_id": pn.planID, "restart": restart}
+		}
+		if err := s.AgwCall(ctx, n, http.MethodPut, path, body, &r); err != nil {
 			an.Error = err.Error()
 			out = append(out, an)
 			// stop at the first refusal: the next node keeps its file, the review tells what differs
@@ -530,4 +730,12 @@ func (s *Service) AgwApplyConfig(ctx context.Context, reviewID string, restart b
 		out = append(out, an)
 	}
 	return out, nil
+}
+
+// nonNil is a list never null in JSON.
+func nonNil[T any](v []T) []T {
+	if v == nil {
+		return []T{}
+	}
+	return v
 }

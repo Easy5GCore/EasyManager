@@ -32,6 +32,7 @@ const ClusterDashboardsPage = page(() => import("@/routes/cluster-dashboards"), 
 const AlertsPage = page(() => import("@/routes/alerts"), (m) => m.AlertsPage);
 const ConsolePage = page(() => import("@/components/console/ConsolePage"), (m) => m.ConsolePage);
 const EpdgPage = page(() => import("@/components/console/EpdgPage"), (m) => m.EpdgPage);
+const AgwPage = page(() => import("@/components/console/AgwPage"), (m) => m.AgwPage);
 const AdoptPage = page(() => import("@/routes/adopt"), (m) => m.AdoptPage);
 const JobsPage = page(() => import("@/routes/jobs"), (m) => m.JobsPage);
 const JobPage = page(() => import("@/routes/jobs"), (m) => m.JobPage);
@@ -177,6 +178,13 @@ export function makeRouter(qc: QueryClient) {
           const to = legacyEpdgPath(search.tab);
           if (to) throw redirect({ to, search: (search.node ? { node: search.node } : {}) as never, replace: true });
         },
+      }),
+      // /c/agw and /c/agw/<page>: the Wi-Fi gateway (EasyAGW), native like the ePDG
+      createRoute({
+        getParentRoute: () => app,
+        path: "/c/agw/$",
+        component: () => <AgwPage />,
+        validateSearch: validateEpdgSearch,
       }),
       route("/backups", () => <BackupsPage />),
       route("/logs", () => <LogsPage />),

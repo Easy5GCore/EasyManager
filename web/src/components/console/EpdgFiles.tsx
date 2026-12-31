@@ -1,7 +1,8 @@
-// The ePDG kit's managed files of one node: the files deploy/ wrote, which were edited by hand, a Monaco editor for
+// A kit node's managed files (the ePDG, the Wi-Fi gateway): the files deploy/ wrote, which were edited by hand, a Monaco editor for
 // the few that are safe to edit, the newer rendering the kit kept next to an edited file, and the two answers that
 // resolve it (adopt the kit's version, or discard it and keep the edit). A re-render never overwrites a hand edit.
 import { useEffect, useState } from "react";
+import { useKit } from "@/components/console/KitContext";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Segmented, Spinner, Table, Td, Th } from "@/components/ui";
@@ -9,7 +10,7 @@ import { DiffViewer, RawEditor } from "@/components/monaco/editors";
 import { errorMessage } from "@/lib/api";
 import { useCan } from "@/lib/auth";
 import { CLUSTER_CONTROL } from "@/lib/permissions";
-import { epdgFetch, type EpdgNode } from "@/lib/epdg";
+import { kitFetch, type EpdgNode } from "@/lib/epdg";
 import { fileState, filePath, keptCount, keptPath, type EpdgFileContent, type EpdgFileList } from "@/lib/epdgfiles";
 import { monacoLanguage } from "@/lib/rawfiles";
 
@@ -17,9 +18,10 @@ type View = "edit" | "base" | "new";
 
 /** EpdgFileEditor opens one file: edit (when writable), against the kit's last version, against the kept new one. */
 export function EpdgFileEditor({ node, path, onChanged, readOnlyView }: { node: EpdgNode; path: string; onChanged?: () => void; readOnlyView?: boolean }) {
+  const kit = useKit();
   const control = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["epdg-file", node, path], queryFn: () => epdgFetch<EpdgFileContent>(node, filePath(path)), retry: false });
+  const q = useQuery({ queryKey: [kit + "-file", node, path], queryFn: () => kitFetch<EpdgFileContent>(kit, node, filePath(path)), retry: false });
   const [text, setText] = useState<string | null>(null);
   const [view, setView] = useState<View>("edit");
   const [ask, setAsk] = useState<"adopt" | "discard" | null>(null);
@@ -29,12 +31,12 @@ export function EpdgFileEditor({ node, path, onChanged, readOnlyView }: { node: 
   }, [node, path]);
   const d = q.data;
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["epdg-file", node, path] });
-    void qc.invalidateQueries({ queryKey: ["epdg-files", node] });
+    void qc.invalidateQueries({ queryKey: [kit + "-file", node, path] });
+    void qc.invalidateQueries({ queryKey: [kit + "-files", node] });
     onChanged?.();
   };
   const save = useMutation({
-    mutationFn: () => epdgFetch(node, filePath(path), { method: "PUT", body: { content: text ?? "", hash: d?.sha256 } }),
+    mutationFn: () => kitFetch(kit, node, filePath(path), { method: "PUT", body: { content: text ?? "", hash: d?.sha256 } }),
     onSuccess: () => {
       toast.success("Saved as a hand edit: a re-render keeps it. Restart the service for it to take effect.");
       setText(null);
@@ -42,7 +44,7 @@ export function EpdgFileEditor({ node, path, onChanged, readOnlyView }: { node: 
     },
   });
   const resolve = useMutation({
-    mutationFn: (action: "adopt" | "discard") => epdgFetch(node, keptPath(path), { method: "POST", body: { action, hash: d?.new_sha256 } }),
+    mutationFn: (action: "adopt" | "discard") => kitFetch(kit, node, keptPath(path), { method: "POST", body: { action, hash: d?.new_sha256 } }),
     onSuccess: () => {
       setAsk(null);
       setText(null);
@@ -114,7 +116,8 @@ export function EpdgFileEditor({ node, path, onChanged, readOnlyView }: { node: 
 
 /** FilesTab is the Managed Files page of one node. */
 export function FilesTab({ node }: { node: EpdgNode }) {
-  const q = useQuery({ queryKey: ["epdg-files", node], queryFn: () => epdgFetch<EpdgFileList>(node, "/api/v1/files"), refetchInterval: 15000, retry: false });
+  const kit = useKit();
+  const q = useQuery({ queryKey: [kit + "-files", node], queryFn: () => kitFetch<EpdgFileList>(kit, node, "/api/v1/files"), refetchInterval: 15000, retry: false });
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => setPicked(null), [node]);
   const files = q.data?.files ?? [];

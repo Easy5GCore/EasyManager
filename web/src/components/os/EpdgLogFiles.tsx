@@ -1,18 +1,20 @@
 // An ePDG node's own log files: the build log of its images and the management API's audit log.
 import { useState } from "react";
+import { useKit } from "@/components/console/KitContext";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { Button, Card, CardHeader, ErrorBox, Field, Input, Segmented } from "@/components/ui";
-import { epdgFetch, type EpdgNode } from "@/lib/epdg";
+import { kitFetch, type EpdgNode } from "@/lib/epdg";
 
 type Which = "build" | "audit";
 
 export function EpdgLogFiles({ node }: { node: EpdgNode }) {
+  const kit = useKit();
   const [which, setWhich] = useState<Which>("audit");
   const [lines, setLines] = useState("200");
   const q = useQuery({
-    queryKey: ["epdg-logfile", node, which, lines],
-    queryFn: () => epdgFetch<string>(node, `/api/v1/logs/files/${which}?lines=${Math.min(2000, Math.max(1, Number(lines) || 200))}`, { text: true }),
+    queryKey: [kit + "-logfile", node, which, lines],
+    queryFn: () => kitFetch<string>(kit, node, `/api/v1/logs/files/${which}?lines=${Math.min(2000, Math.max(1, Number(lines) || 200))}`, { text: true }),
     retry: false,
   });
   return (

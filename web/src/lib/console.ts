@@ -2,7 +2,7 @@
 // EasyManager's shell through its proxy (/p/<product>), with the product's
 // nav tree read from its manifest. Pure (tested in console.test.ts).
 
-export type ProductKey = "core" | "ims" | "dns" | "epdg";
+export type ProductKey = "core" | "ims" | "dns" | "epdg" | "agw";
 export type NavScope = "pair" | "node";
 
 /** The three products with a node UI, in sidebar order. */
@@ -240,7 +240,7 @@ export function standbyText(letter: string): string {
 
 /** The main sidebar's subsystem entries: one each, with an ownership chip, linking to the console. */
 export interface SubsystemEntry {
-  key: "core" | "ims" | "dns" | "epdg";
+  key: "core" | "ims" | "dns" | "epdg" | "agw";
   title: string;
   to: string;
   chip: { text: string; tone: "ok" | "neutral" | "info" | "warn" };
@@ -258,5 +258,13 @@ export function subsystemEntries(ownership: { product: string; state: string }[]
     // EasyDNS: Owned once EasyManager claimed it; until then the core's relay opens it.
     { key: "dns", title: "DNS", to: "/c/dns", chip: owned("dns") ? chip(true) : owned("core") ? { text: "Through Core", tone: "info" } : chip(false) },
     { key: "epdg", title: "ePDG", to: "/c/epdg", chip: epdgChip },
+    // EasyAGW, the Wi-Fi gateway: EasyManager owns its nodes directly (it has no node UI and no core relay)
+    { key: "agw", title: "Wi-Fi Gateway", to: "/c/agw", chip: agwChip(ownership) },
   ];
+}
+
+/** agwChip is the Wi-Fi gateway's ownership chip: Owned, Partly Owned or Not Owned. */
+export function agwChip(ownership: { product: string; state: string }[] | null | undefined): SubsystemEntry["chip"] {
+  const st = (ownership ?? []).find((o) => o.product === "agw")?.state;
+  return st === "owned" ? { text: "Owned", tone: "ok" } : st === "partly_owned" ? { text: "Partly Owned", tone: "warn" } : { text: "Not Owned", tone: "neutral" };
 }

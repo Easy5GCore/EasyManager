@@ -362,7 +362,6 @@ func promHisto(ss []promSample, name string) Histo {
 	return h
 }
 
-
 // AgwAuthView is the Authentication page's live view.
 type AgwAuthView struct {
 	Node      string             `json:"node"`

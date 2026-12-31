@@ -20,7 +20,8 @@ import { OwnershipCard } from "@/components/cluster/Ownership";
 import { clusterKey, followSwitchover, useCluster, useNow } from "@/components/cluster/useCluster";
 
 /** useActions is Make Active's wiring for the diagram: the user's permission, and the call through EasyManager (it throws the server's error; the pair's refusal comes back as accepted false). */
-function useActions(canControl: boolean, managerRole: (node: "a" | "b") => string | undefined): ClusterActions {
+/** useClusterActions is the shared diagram's Make Active wiring (any pair, through EasyManager), used by every page that draws it. */
+export function useClusterActions(canControl: boolean, managerRole: (node: "a" | "b") => string | undefined): ClusterActions {
   const qc = useQueryClient();
   return useMemo(
     () => ({
@@ -67,7 +68,7 @@ function ClusterView() {
   const v = q.data as FleetViewLike | undefined;
   const nodes = v?.manager.nodes;
   const managerRole = useCallback((node: "a" | "b") => nodes?.find((n) => n.id === node)?.role, [nodes]);
-  const actions = useActions(can(CLUSTER_CONTROL), managerRole);
+  const actions = useClusterActions(can(CLUSTER_CONTROL), managerRole);
   const rows = useMemo(() => nodeRows(v), [v]);
   const picked = search.node === "manager" ? undefined : findNode(rows, search.node);
   const pick = (key: string) => void navigate({ to: "/cluster", search: key === "core-a" ? {} : { node: key }, replace: true });

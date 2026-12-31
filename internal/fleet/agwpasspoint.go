@@ -111,6 +111,14 @@ type PasspointView struct {
 	Profile PasspointProfile `json:"profile"`
 	Context PasspointContext `json:"context"`
 	SavedAt *time.Time       `json:"saved_at,omitempty"`
+	Nodes   []PasspointNode  `json:"nodes,omitempty" required:"false" doc:"After a save: each gateway node's copy of the Passpoint data (the gateway does not enforce it; it serves it to tools that read it from the node)"`
+}
+
+// PasspointNode is one node's copy of the profile's Passpoint section (PUT /api/v1/twag/passpoint).
+type PasspointNode struct {
+	Node   string `json:"node"`
+	Synced bool   `json:"synced"`
+	Note   string `json:"note,omitempty" required:"false" doc:"Why it was not written (an older node without the Passpoint data API, or its refusal)"`
 }
 
 const passpointSetting = "agw.passpoint.profile"
@@ -219,7 +227,69 @@ func (s *Service) SavePasspoint(ctx context.Context, p PasspointProfile) (*Passp
 	if _, err := s.o.DB.ExecContext(ctx, `INSERT INTO app_settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)`, passpointSetting, string(b)); err != nil {
 		return nil, err
 	}
-	return s.Passpoint(ctx)
+	v, err := s.Passpoint(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The nodes keep a copy (their Passpoint data API): best effort, EasyManager's copy is the one the generators use.
+	sec := passpointSection(p, v.Context.MCC, v.Context.MNC)
+	for _, n := range s.AgwOwnedNodes() {
+		pn := PasspointNode{Node: n}
+		if err := s.AgwCall(ctx, n, http.MethodPut, "/api/v1/twag/passpoint", sec, nil); err != nil {
+			if agwStatusIs(err, http.StatusNotFound) || agwStatusIs(err, http.StatusMethodNotAllowed) {
+				pn.Note = "This node's kit has no Passpoint data API yet: upgrade it to keep a copy there."
+			} else {
+				pn.Note = err.Error()
+			}
+		} else {
+			pn.Synced = true
+		}
+		v.Nodes = append(v.Nodes, pn)
+	}
+	return v, nil
+}
+
+// passpointSection is the profile in the gateway's passpoint section: operator name, domains, HESSID, roaming
+// consortium, venue, and the NAI realms when the profile adds realms (the node derives the 3GPP realm otherwise).
+func passpointSection(p PasspointProfile, mcc, mnc string) map[string]any {
+	lang := p.VenueLang
+	if lang == "" {
+		lang = "eng"
+	}
+	names := []map[string]string{}
+	if p.OperatorName != "" {
+		names = append(names, map[string]string{"lang": lang, "text": p.OperatorName})
+	}
+	venueNames := []map[string]string{}
+	if p.VenueName != "" {
+		venueNames = append(venueNames, map[string]string{"lang": lang, "text": p.VenueName})
+	}
+	methods := []int{}
+	if p.EAPAKA {
+		methods = append(methods, 23)
+	}
+	if p.EAPAKAPrime {
+		methods = append(methods, 50)
+	}
+	realms := []map[string]any{}
+	if len(p.ExtraRealms) > 0 && mcc != "" && mnc != "" {
+		m3 := mnc
+		if len(m3) == 2 {
+			m3 = "0" + m3
+		}
+		realms = append(realms, map[string]any{"realm": "wlan.mnc" + m3 + ".mcc" + mcc + ".3gppnetwork.org", "eap_methods": methods})
+		for _, r := range p.ExtraRealms {
+			realms = append(realms, map[string]any{"realm": r, "eap_methods": methods})
+		}
+	}
+	return map[string]any{
+		"operator_friendly_names": names,
+		"domains":                 nonNil(p.Domains),
+		"hessid":                  p.HESSID,
+		"roaming_consortium":      nonNil(p.RoamingOIs),
+		"venue":                   map[string]any{"group": p.VenueGroup, "type": p.VenueType, "names": venueNames},
+		"nai_realms":              realms,
+	}
 }
 
 // Passpoint reads the profile and the gateway's facts.
@@ -241,7 +311,14 @@ func (s *Service) Passpoint(ctx context.Context) (*PasspointView, error) {
 		return v, nil
 	}
 	fillPasspointContext(&v.Context, sv.Values)
-	if raw, err := s.agwRawConfig(ctx, node); err == nil {
+	if t, ok, err := (agwConf{s}).agwTyped(ctx, node); err == nil && ok {
+		for _, c := range t.Doc.APGroups {
+			v.Context.Clients = append(v.Context.Clients, PasspointClient{Name: c.Name, Source: c.Source, AccessMode: c.AccessMode})
+		}
+		for _, x := range t.Doc.SSIDs {
+			v.Context.SSIDs = append(v.Context.SSIDs, PasspointSSIDMode{SSID: x.SSID, AccessMode: x.AccessMode, VLANID: x.VLANID})
+		}
+	} else if raw, err := s.agwRawConfig(ctx, node); err == nil {
 		if live, _, _, err := parseAgwLive(raw.YAML); err == nil {
 			for _, c := range live.Clients {
 				v.Context.Clients = append(v.Context.Clients, PasspointClient{Name: c.Name, Source: c.Source, AccessMode: c.AccessMode})

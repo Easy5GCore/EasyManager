@@ -160,6 +160,7 @@ test("the sidebar lists one entry per subsystem, with its ownership", () => {
     ["IMS", "/c/ims", "Not Owned"],
     ["DNS", "/c/dns", "Through Core"],
     ["ePDG", "/c/epdg", "Through Core"],
+    ["Wi-Fi Gateway", "/c/agw", "Not Owned"],
   ]);
   assert.equal(e[0].chip.tone, "ok");
   assert.equal(e[1].chip.tone, "neutral");
@@ -174,6 +175,14 @@ test("the ePDG entry says Owned, Partly Owned or Through Core", () => {
   assert.deepEqual(chip("partly_owned"), { text: "Partly Owned", tone: "warn" });
   assert.deepEqual(chip("through_core"), { text: "Through Core", tone: "info" });
   assert.deepEqual(chip(), { text: "Through Core", tone: "info" });
+});
+
+test("the Wi-Fi gateway entry says Owned, Partly Owned or Not Owned", () => {
+  const chip = (state?: string) => subsystemEntries(state ? [{ product: "agw", state }] : []).find((x) => x.key === "agw")!.chip;
+  assert.deepEqual(chip("owned"), { text: "Owned", tone: "ok" });
+  assert.deepEqual(chip("partly_owned"), { text: "Partly Owned", tone: "warn" });
+  assert.deepEqual(chip("not_owned"), { text: "Not Owned", tone: "neutral" });
+  assert.deepEqual(chip(), { text: "Not Owned", tone: "neutral" });
 });
 
 test("a standby is named in the node switch and explained by a card", () => {

@@ -4284,6 +4284,12 @@ export interface components {
             ssids: string[];
             subscriber: string;
         };
+        AgwTimersS2aStruct: {
+            /** @description GTPv2-C Echo to the PGW (S2a control) */
+            control_echo: components["schemas"]["FleetAgwEcho"];
+            /** @description GTP-U Echo to the PGW's user plane */
+            user_echo: components["schemas"]["FleetAgwEcho"];
+        };
         AgwUpgradeBody: {
             /**
              * Format: uri
@@ -6245,7 +6251,32 @@ export interface components {
             site: {
                 [key: string]: string;
             };
+            /** @description The daemon file's keys the site file owns, read only here (typed nodes) */
+            site_keys: components["schemas"]["FleetAgwSiteKey"][];
             ssids: components["schemas"]["FleetAgwSSID"][];
+            /** @description The S2a GTP echo timers (nodes with the typed live API only); a change restarts the daemon */
+            timers?: components["schemas"]["FleetAgwTimers"];
+            /** @description The serving node has the typed live API (the S2a echo timers can be edited) */
+            typed: boolean;
+        };
+        FleetAgwEcho: {
+            /** @description Send the echo */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Seconds between echoes
+             */
+            interval_seconds: number;
+            /**
+             * Format: int64
+             * @description Unanswered echoes before the peer counts as down
+             */
+            max_failures: number;
+            /**
+             * Format: int64
+             * @description Seconds to wait for the answer
+             */
+            timeout_seconds: number;
         };
         FleetAgwLive: {
             /**
@@ -6263,6 +6294,8 @@ export interface components {
             /** @description Send the P-CSCF in DHCP option 120 on the access side (VLAN and tunnel modes) */
             pcscf_option_120: boolean;
             ssids: components["schemas"]["FleetAgwSSID"][];
+            /** @description The S2a GTP echo timers (nodes with the typed live API only); a change restarts the daemon */
+            timers?: components["schemas"]["FleetAgwTimers"];
         };
         FleetAgwNodeKit: {
             commit?: string;
@@ -6332,6 +6365,18 @@ export interface components {
              * @enum {string}
              */
             wifi_mode: "internet_via_epdg" | "native_ims";
+        };
+        FleetAgwSiteKey: {
+            /** @description The daemon file's key */
+            key: string;
+            note?: string;
+            /** @description The site setting that owns it */
+            setting: string;
+            /** @description Its value */
+            value: unknown;
+        };
+        FleetAgwTimers: {
+            s2a: components["schemas"]["AgwTimersS2aStruct"];
         };
         FleetAgwUpgradeView: {
             /**
@@ -7038,6 +7083,12 @@ export interface components {
             ssids: components["schemas"]["FleetPasspointSSIDMode"][];
             tunnel: components["schemas"]["FleetPasspointTunnel"];
         };
+        FleetPasspointNode: {
+            node: string;
+            /** @description Why it was not written (an older node without the Passpoint data API, or its refusal) */
+            note?: string;
+            synced: boolean;
+        };
         FleetPasspointPLMN: {
             mcc: string;
             mnc: string;
@@ -7118,6 +7169,8 @@ export interface components {
              */
             readonly $schema?: string;
             context: components["schemas"]["FleetPasspointContext"];
+            /** @description After a save: each gateway node's copy of the Passpoint data (the gateway does not enforce it; it serves it to tools that read it from the node) */
+            nodes?: components["schemas"]["FleetPasspointNode"][];
             profile: components["schemas"]["FleetPasspointProfile"];
             /** Format: date-time */
             saved_at?: string;

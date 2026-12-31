@@ -235,7 +235,7 @@ function AlertsBadge() {
   );
 }
 
-/** SubsystemGroup lists the four subsystems, one entry each with its ownership chip; a click opens the console, whose own side list holds the whole menu. */
+/** SubsystemGroup lists the subsystems, one entry each with its ownership chip; a click opens the console, whose own side list holds the whole menu. */
 function SubsystemGroup({ title, open, onToggle }: { title: string; open: boolean; onToggle: () => void }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const cluster = useCluster();

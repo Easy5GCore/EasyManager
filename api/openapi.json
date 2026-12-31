@@ -885,6 +885,24 @@
         ],
         "type": "object"
       },
+      "AgwTimersS2aStruct": {
+        "additionalProperties": false,
+        "properties": {
+          "control_echo": {
+            "$ref": "#/components/schemas/FleetAgwEcho",
+            "description": "GTPv2-C Echo to the PGW (S2a control)"
+          },
+          "user_echo": {
+            "$ref": "#/components/schemas/FleetAgwEcho",
+            "description": "GTP-U Echo to the PGW's user plane"
+          }
+        },
+        "required": [
+          "control_echo",
+          "user_echo"
+        ],
+        "type": "object"
+      },
       "AgwUpgradeBody": {
         "additionalProperties": false,
         "properties": {
@@ -5344,11 +5362,26 @@
             "description": "The serving node's site values the pages show beside the model (no secrets)",
             "type": "object"
           },
+          "site_keys": {
+            "description": "The daemon file's keys the site file owns, read only here (typed nodes)",
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwSiteKey"
+            },
+            "type": "array"
+          },
           "ssids": {
             "items": {
               "$ref": "#/components/schemas/FleetAgwSSID"
             },
             "type": "array"
+          },
+          "timers": {
+            "$ref": "#/components/schemas/FleetAgwTimers",
+            "description": "The S2a GTP echo timers (nodes with the typed live API only); a change restarts the daemon"
+          },
+          "typed": {
+            "description": "The serving node has the typed live API (the S2a echo timers can be edited)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5359,10 +5392,46 @@
           "live_key_prefixes",
           "nodes",
           "site",
+          "typed",
+          "site_keys",
           "level",
           "pcscf_option_120",
           "clients",
           "ssids"
+        ],
+        "type": "object"
+      },
+      "FleetAgwEcho": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "Send the echo",
+            "type": "boolean"
+          },
+          "interval_seconds": {
+            "description": "Seconds between echoes",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_failures": {
+            "description": "Unanswered echoes before the peer counts as down",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timeout_seconds": {
+            "description": "Seconds to wait for the answer",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "interval_seconds",
+          "timeout_seconds",
+          "max_failures"
         ],
         "type": "object"
       },
@@ -5403,6 +5472,10 @@
               "$ref": "#/components/schemas/FleetAgwSSID"
             },
             "type": "array"
+          },
+          "timers": {
+            "$ref": "#/components/schemas/FleetAgwTimers",
+            "description": "The S2a GTP echo timers (nodes with the typed live API only); a change restarts the daemon"
           }
         },
         "required": [
@@ -5591,6 +5664,43 @@
           "access_mode",
           "ambr_uplink_kbps",
           "ambr_downlink_kbps"
+        ],
+        "type": "object"
+      },
+      "FleetAgwSiteKey": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The daemon file's key",
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "setting": {
+            "description": "The site setting that owns it",
+            "type": "string"
+          },
+          "value": {
+            "description": "Its value"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "setting"
+        ],
+        "type": "object"
+      },
+      "FleetAgwTimers": {
+        "additionalProperties": false,
+        "properties": {
+          "s2a": {
+            "$ref": "#/components/schemas/AgwTimersS2aStruct"
+          }
+        },
+        "required": [
+          "s2a"
         ],
         "type": "object"
       },
@@ -7315,6 +7425,26 @@
         ],
         "type": "object"
       },
+      "FleetPasspointNode": {
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Why it was not written (an older node without the Passpoint data API, or its refusal)",
+            "type": "string"
+          },
+          "synced": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "node",
+          "synced"
+        ],
+        "type": "object"
+      },
       "FleetPasspointPLMN": {
         "additionalProperties": false,
         "properties": {
@@ -7585,6 +7715,13 @@
           },
           "context": {
             "$ref": "#/components/schemas/FleetPasspointContext"
+          },
+          "nodes": {
+            "description": "After a save: each gateway node's copy of the Passpoint data (the gateway does not enforce it; it serves it to tools that read it from the node)",
+            "items": {
+              "$ref": "#/components/schemas/FleetPasspointNode"
+            },
+            "type": "array"
           },
           "profile": {
             "$ref": "#/components/schemas/FleetPasspointProfile"
@@ -15318,7 +15455,8 @@
         "summary": "The gateway daemon's live settings: access point groups, SSID policies, log level, DHCP option 120",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       }
     },
     "/agw/config/apply": {
@@ -15360,7 +15498,8 @@
         "summary": "Apply a reviewed change of the live settings: the standby node first, then the serving one",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/config/review": {
@@ -15402,7 +15541,8 @@
         "summary": "Review a change of the live settings on every gateway node (nothing is applied)",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/core-twag": {
@@ -15433,7 +15573,8 @@
         "summary": "The packet core's trusted Wi-Fi side (twag) compared with the gateway's S2a sources",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       },
       "post": {
         "description": "Through the core's plan path: the plan in force is read, changed, previewed and deployed with the preview's expect. Audited as agw.core.",
@@ -15473,7 +15614,8 @@
         "summary": "Give the packet core the gateway's S2a sources (twag.nodes) and switch its TWAG side on, as one job",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/history/events": {
@@ -15612,7 +15754,8 @@
         "summary": "The gateway's stored events (authentications, sessions, recoveries, admin, HA, config), newest first",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       }
     },
     "/agw/history/retention": {
@@ -15654,7 +15797,8 @@
         "summary": "Change how long and how much the gateway history keeps",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/history/status": {
@@ -15685,7 +15829,8 @@
         "summary": "The gateway history's size, retention and last read",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       }
     },
     "/agw/history/timeline": {
@@ -15746,7 +15891,8 @@
         "summary": "One subscriber's timeline: its events oldest first, with the access points, SSIDs and MAC addresses it used",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       }
     },
     "/agw/passpoint": {
@@ -15777,7 +15923,8 @@
         "summary": "The Passpoint profile and the gateway facts the access point and phone files are made from (no secret)",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       },
       "put": {
         "description": "Audited as agw.passpoint.save.",
@@ -15817,7 +15964,8 @@
         "summary": "Save the Passpoint profile",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/passpoint/secret": {
@@ -15859,7 +16007,8 @@
         "summary": "Reveal a RADIUS shared secret for an access point's configuration",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/passpoint/share": {
@@ -15901,7 +16050,8 @@
         "summary": "Make a 15-minute link a phone opens to install the Passpoint profile",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/upgrade": {
@@ -15932,7 +16082,8 @@
         "summary": "The gateway nodes' kits, the newest commit of the kit's main branch, and what a rollback returns to",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       },
       "post": {
         "description": "Each node fetches the ref and installs it only when it resolves to commit (POST /api/v1/upgrade on the node, ref and expected_commit). A single node is upgraded in place (Wi-Fi access stops while its daemon restarts). Audited as agw.upgrade.",
@@ -15972,7 +16123,8 @@
         "summary": "Upgrade the gateway kit by ref: the standby node first, then Make Active, then the other node",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/agw/upgrade/rollback": {
@@ -16014,7 +16166,8 @@
         "summary": "Return every gateway node to its previous kit: the standby node first",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/alerts/ack": {
@@ -18560,7 +18713,8 @@
         "summary": "Whether two single gateway nodes can be paired, and what they are",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.read"
       },
       "post": {
         "description": "The kit's HA order (the ePDG kit's): the controller on both nodes, the pair key from A to B encrypted, the pair settings, the single-node gateway stopped, the files rendered (apply, then confirm), init, the HA check, the controller started on A then B, B a standby that can take over. EasyManager switches the pair itself, so no key goes to the core. Wi-Fi access stops from the stop step until the pair starts: confirm must be true. Audited as agw.bootstrap.",
@@ -18600,7 +18754,8 @@
         "summary": "Pair two single gateway nodes through their management APIs, as one job",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/cluster/pairs/agw/setup": {
@@ -18642,7 +18797,8 @@
         "summary": "Add Product: set up the Wi-Fi gateway on the node(s) EasyManager holds, as one job",
         "tags": [
           "wi-fi gateway"
-        ]
+        ],
+        "x-permission": "cluster.control"
       }
     },
     "/cluster/pairs/epdg/bootstrap": {

@@ -4,6 +4,7 @@
 // (easycore-epdg-api) through /api/v1/epdg/{node}/..., and writes run there
 // as audited jobs that these pages follow.
 import { useEffect, useState } from "react";
+import { useKit } from "@/components/console/KitContext";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
@@ -12,7 +13,7 @@ import { CLUSTER_CONTROL } from "@/lib/permissions";
 import { PairUpgrade } from "@/components/console/EpdgUpgrade";
 import { PairActions, PairBootstrap } from "@/components/console/EpdgHA";
 import type { CertsView, HAView, JobView, NodeStatus, ServicesView, SettingsView, VersionView } from "@/lib/epdgnorm";
-import { epdgDownload, epdgFetch, groupFields, GROUP_TITLES, changedValues, kitCommitShort, looksLikeCommit, secondsLeft, touchesNetwork, type EpdgNode } from "@/lib/epdg";
+import { kitDownload, kitFetch, groupFields, GROUP_TITLES, changedValues, kitCommitShort, looksLikeCommit, secondsLeft, touchesNetwork, type EpdgNode } from "@/lib/epdg";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Field, Input, PageActionBar, Select, Spinner, Switch, Table, Td, Th } from "@/components/ui";
 
 /** NodePicker chooses among the ePDG nodes EasyManager holds. */
@@ -34,9 +35,10 @@ export function NodePicker({ nodes, value, onChange }: { nodes: EpdgNode[]; valu
 
 /** JobTail follows a job on the node until it ends and shows its log tail. */
 export function JobTail({ node, id, onDone }: { node: EpdgNode; id: string; onDone?: (j: JobView) => void }) {
+  const kit = useKit();
   const q = useQuery({
-    queryKey: ["epdg-job", node, id],
-    queryFn: () => epdgFetch<JobView>(node, `/api/v1/jobs/${id}`),
+    queryKey: [kit + "-job", node, id],
+    queryFn: () => kitFetch<JobView>(kit, node, `/api/v1/jobs/${id}`),
     refetchInterval: (s) => (s.state.data && (s.state.data.state === "done" || s.state.data.state === "failed") ? false : 1500),
     retry: true,
   });
@@ -68,7 +70,8 @@ function Section({ title, description, actions, children }: { title: React.React
 }
 
 function useNodeQuery<T>(node: EpdgNode, path: string, refetchMs?: number) {
-  return useQuery({ queryKey: ["epdg", node, path], queryFn: () => epdgFetch<T>(node, path), refetchInterval: refetchMs, retry: false });
+  const kit = useKit();
+  return useQuery({ queryKey: [kit, node, path], queryFn: () => kitFetch<T>(kit, node, path), refetchInterval: refetchMs, retry: false });
 }
 
 // ---------------------------------------------------------------- overview
@@ -118,6 +121,7 @@ export function OwnedOverview({ node }: { node: EpdgNode }) {
 // ---------------------------------------------------------------- settings
 
 export function SettingsTab({ node }: { node: EpdgNode }) {
+  const kit = useKit();
   const qc = useQueryClient();
   const can = useCan()(CLUSTER_CONTROL);
   const q = useNodeQuery<SettingsView>(node, "/api/v1/settings", 5000);
@@ -127,11 +131,11 @@ export function SettingsTab({ node }: { node: EpdgNode }) {
   const [review, setReview] = useState(false);
   const v = q.data;
   useEffect(() => setEdit({}), [node, v?.hash]);
-  const refresh = () => void qc.invalidateQueries({ queryKey: ["epdg", node] });
+  const refresh = () => void qc.invalidateQueries({ queryKey: [kit, node] });
   const changed = v ? changedValues(v.values, { ...v.values, ...edit }) : {};
   const nChanged = Object.keys(changed).length;
   const save = useMutation({
-    mutationFn: () => epdgFetch<{ changed: string[] }>(node, "/api/v1/settings", { method: "PUT", body: { values: changed, hash: v!.hash, accept_hand_edits: accept } }),
+    mutationFn: () => kitFetch<{ changed: string[] }>(kit, node, "/api/v1/settings", { method: "PUT", body: { values: changed, hash: v!.hash, accept_hand_edits: accept } }),
     onSuccess: (r) => {
       toast.success(r.changed.length ? `Saved ${r.changed.length} setting(s): review and apply them` : "Nothing changed");
       setEdit({});
@@ -139,14 +143,14 @@ export function SettingsTab({ node }: { node: EpdgNode }) {
     },
   });
   const apply = useMutation({
-    mutationFn: (dry: boolean) => epdgFetch<{ job_id: string }>(node, "/api/v1/settings/apply", { method: "POST", body: { dry_run: dry } }),
+    mutationFn: (dry: boolean) => kitFetch<{ job_id: string }>(kit, node, "/api/v1/settings/apply", { method: "POST", body: { dry_run: dry } }),
     onSuccess: (r) => {
       setJob(r.job_id);
       setReview(false);
     },
   });
   const confirm = useMutation({
-    mutationFn: (what: "confirm" | "revert") => epdgFetch(node, `/api/v1/settings/${what}`, { method: "POST", body: {} }),
+    mutationFn: (what: "confirm" | "revert") => kitFetch(kit, node, `/api/v1/settings/${what}`, { method: "POST", body: {} }),
     onSuccess: (_r, what) => {
       toast.success(what === "confirm" ? "Network change confirmed" : "Reverting to the previous settings");
       refresh();
@@ -236,6 +240,7 @@ export function SettingsTab({ node }: { node: EpdgNode }) {
 // ---------------------------------------------------------------- services and logs
 
 export function ServicesTab({ node }: { node: EpdgNode }) {
+  const kit = useKit();
   const can = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
   const q = useNodeQuery<ServicesView>(node, "/api/v1/services", 8000);
@@ -243,14 +248,14 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
   const [job, setJob] = useState<string | null>(null);
   const [act, setAct] = useState<{ name: string; action: string } | null>(null);
   const unitAction = useMutation({
-    mutationFn: (a: { name: string; action: string }) => epdgFetch<{ job_id: string }>(node, `/api/v1/services/${encodeURIComponent(a.name)}/${a.action}`, { method: "POST", body: {} }),
+    mutationFn: (a: { name: string; action: string }) => kitFetch<{ job_id: string }>(kit, node, `/api/v1/services/${encodeURIComponent(a.name)}/${a.action}`, { method: "POST", body: {} }),
     onSuccess: (r) => {
       setAct(null);
       setJob(r.job_id);
     },
   });
   const restart = useMutation({
-    mutationFn: (name: string) => epdgFetch<{ job_id: string }>(node, `/api/v1/services/${encodeURIComponent(name)}/restart`, { method: "POST", body: {} }),
+    mutationFn: (name: string) => kitFetch<{ job_id: string }>(kit, node, `/api/v1/services/${encodeURIComponent(name)}/restart`, { method: "POST", body: {} }),
     onSuccess: (r) => {
       setAsk(null);
       setJob(r.job_id);
@@ -332,7 +337,7 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
       </Section>
       {job && (
         <Section title="Restart">
-          <JobTail node={node} id={job} onDone={() => void qc.invalidateQueries({ queryKey: ["epdg", node] })} />
+          <JobTail node={node} id={job} onDone={() => void qc.invalidateQueries({ queryKey: [kit, node] })} />
         </Section>
       )}
       <Confirm
@@ -344,11 +349,11 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
         loading={unitAction.isPending}
         onConfirm={() => act && unitAction.mutate(act)}
       >
-        Only the kit's own units can be started, stopped, enabled or disabled. Stopping the ePDG or the AAA drops the sessions they hold.
+        Only the kit's own units can be started, stopped, enabled or disabled. {kit === "agw" ? "Stopping the gateway daemon drops the Wi-Fi sessions it holds." : "Stopping the ePDG or the AAA drops the sessions they hold."}
         <ErrorBox error={unitAction.error ? errorMessage(unitAction.error) : undefined} className="mt-3" />
       </Confirm>
       <Confirm open={!!ask} onOpenChange={(o) => !o && setAsk(null)} title={`Restart ${ask ?? ""}?`} confirmLabel="Restart" loading={restart.isPending} onConfirm={() => ask && restart.mutate(ask)}>
-        Only the kit's own units and containers can be restarted. Restarting the ePDG or the AAA drops the sessions they hold.
+        Only the kit's own units and containers can be restarted. {kit === "agw" ? "Restarting the gateway daemon drops the Wi-Fi sessions it holds." : "Restarting the ePDG or the AAA drops the sessions they hold."}
         <ErrorBox error={restart.error ? errorMessage(restart.error) : undefined} className="mt-3" />
       </Confirm>
     </div>
@@ -356,24 +361,25 @@ export function ServicesTab({ node }: { node: EpdgNode }) {
 }
 
 export function LogsTab({ node }: { node: EpdgNode }) {
+  const kit = useKit();
   const sv = useNodeQuery<ServicesView>(node, "/api/v1/services");
   const [src, setSrc] = useState("unit:epdg-main.service");
   const [lines, setLines] = useState("200");
   const [since, setSince] = useState("");
   const logs = useQuery({
-    queryKey: ["epdg-logs", node, src, lines, since],
+    queryKey: [kit + "-logs", node, src, lines, since],
     queryFn: () => {
       const [kind, name] = [src.split(":")[0], src.slice(src.indexOf(":") + 1)];
       const qs = new URLSearchParams({ [kind]: name, lines });
       if (since) qs.set("since", since);
-      return epdgFetch<string>(node, `/api/v1/logs?${qs.toString()}`, { text: true });
+      return kitFetch<string>(kit, node, `/api/v1/logs?${qs.toString()}`, { text: true });
     },
     retry: false,
   });
   return (
     <Section
       title="Logs"
-      description="journald for the kit's units and the compose containers, including the ePDG and the AAA."
+      description={kit === "agw" ? "journald for the kit's units, including the gateway daemon (easyagw) and its management API." : "journald for the kit's units and the compose containers, including the ePDG and the AAA."}
       actions={
         <Button size="sm" onClick={() => void logs.refetch()} loading={logs.isFetching}>
           Refresh
@@ -411,6 +417,7 @@ export function LogsTab({ node }: { node: EpdgNode }) {
 // ---------------------------------------------------------------- backups
 
 export function BackupsTab({ node }: { node: EpdgNode }) {
+  const kit = useKit();
   const can = useCan()(CLUSTER_CONTROL);
   const [pass, setPass] = useState("");
   const [rpass, setRpass] = useState("");
@@ -419,7 +426,7 @@ export function BackupsTab({ node }: { node: EpdgNode }) {
   const [job, setJob] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const backup = useMutation({
-    mutationFn: () => epdgDownload(node, "/api/v1/backups/full", { passphrase: pass }),
+    mutationFn: () => kitDownload(kit, node, "/api/v1/backups/full", { passphrase: pass }),
     onSuccess: (r) => {
       setPass("");
       setDone(`${r.name}, ${r.bytes} bytes, sha256 ${r.sha256}`);
@@ -432,7 +439,7 @@ export function BackupsTab({ node }: { node: EpdgNode }) {
       f.set("passphrase", rpass);
       if (force) f.set("force", "true");
       if (dry) f.set("dry_run", "true");
-      return epdgFetch<{ job_id: string }>(node, "/api/v1/restore", { method: "POST", form: f });
+      return kitFetch<{ job_id: string }>(kit, node, "/api/v1/restore", { method: "POST", form: f });
     },
     onSuccess: (r) => {
       setRpass("");
@@ -489,14 +496,15 @@ export function BackupsTab({ node }: { node: EpdgNode }) {
 // ---------------------------------------------------------------- HA
 
 export function HATab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] }) {
+  const kit = useKit();
   const can = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
   const q = useNodeQuery<HAView>(node, "/api/v1/ha", 8000);
   const peer = nodes.find((n) => n !== node);
   const pq = useNodeQuery<HAView>(peer ?? node, "/api/v1/ha", 8000);
   const maint = useMutation({
-    mutationFn: (on: boolean) => epdgFetch(node, "/api/v1/ha/maintenance", { method: "POST", body: { on } }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["epdg", node] }),
+    mutationFn: (on: boolean) => kitFetch(kit, node, "/api/v1/ha/maintenance", { method: "POST", body: { on } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [kit, node] }),
   });
   if (q.isLoading) return <Spinner className="m-4" />;
   if (q.error) return <ErrorBox error={q.error} />;
@@ -536,13 +544,14 @@ export function HATab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] }) {
 // ---------------------------------------------------------------- certificates
 
 export function CertsTab({ node }: { node: EpdgNode }) {
+  const kit = useKit();
   const can = useCan()(CLUSTER_CONTROL);
   const qc = useQueryClient();
   const q = useNodeQuery<CertsView>(node, "/api/v1/certs");
   const [ask, setAsk] = useState(false);
   const [job, setJob] = useState<string | null>(null);
   const regen = useMutation({
-    mutationFn: () => epdgFetch<{ job_id: string }>(node, "/api/v1/certs/regenerate", { method: "POST", body: { confirm: true } }),
+    mutationFn: () => kitFetch<{ job_id: string }>(kit, node, "/api/v1/certs/regenerate", { method: "POST", body: { confirm: true } }),
     onSuccess: (r) => {
       setAsk(false);
       setJob(r.job_id);
@@ -589,7 +598,7 @@ export function CertsTab({ node }: { node: EpdgNode }) {
       </Section>
       {job && (
         <Section title="New Certificates">
-          <JobTail node={node} id={job} onDone={() => void qc.invalidateQueries({ queryKey: ["epdg", node] })} />
+          <JobTail node={node} id={job} onDone={() => void qc.invalidateQueries({ queryKey: [kit, node] })} />
         </Section>
       )}
       <Confirm open={ask} onOpenChange={setAsk} title="Make New ePDG Certificates?" danger confirmLabel="Make New" loading={regen.isPending} onConfirm={() => regen.mutate()}>
@@ -603,6 +612,7 @@ export function CertsTab({ node }: { node: EpdgNode }) {
 // ---------------------------------------------------------------- upgrade
 
 export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] }) {
+  const kit = useKit();
   const can = useCan()(CLUSTER_CONTROL);
   const q = useNodeQuery<VersionView>(node, "/api/v1/version");
   const [ref, setRef] = useState("");
@@ -620,9 +630,9 @@ export function UpgradeTab({ node, nodes }: { node: EpdgNode; nodes: EpdgNode[] 
         f.set("ref", ref.trim());
         if (commit.trim()) f.set("expected_commit", commit.trim());
         if (dry) f.set("dry_run", "true");
-        return epdgFetch<{ job_id: string }>(node, "/api/v1/upgrade", { method: "POST", form: f });
+        return kitFetch<{ job_id: string }>(kit, node, "/api/v1/upgrade", { method: "POST", form: f });
       }
-      return epdgFetch<{ job_id: string }>(node, "/api/v1/upgrade", { method: "POST", body: { ref: ref.trim(), expected_commit: commit.trim() || undefined, dry_run: dry } });
+      return kitFetch<{ job_id: string }>(kit, node, "/api/v1/upgrade", { method: "POST", body: { ref: ref.trim(), expected_commit: commit.trim() || undefined, dry_run: dry } });
     },
     onSuccess: (r) => {
       setAsk(null);

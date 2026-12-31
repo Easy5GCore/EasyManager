@@ -5,8 +5,17 @@ import { normalizeEpdg } from "./epdgnorm.ts";
 
 export type EpdgNode = "a" | "b";
 
+/** KitProduct is a product built from a kit EasyManager forwards to node by node: the ePDG, the Wi-Fi gateway (EasyAGW). */
+export type KitProduct = "epdg" | "agw";
+
 /** epdgFetch calls an ePDG node's management API through EasyManager. JSON in, JSON out; a problem becomes an ApiError. */
-export async function epdgFetch<T>(node: EpdgNode, path: string, init?: { method?: string; body?: unknown; form?: FormData; text?: boolean }): Promise<T> {
+export function epdgFetch<T>(node: EpdgNode, path: string, init?: { method?: string; body?: unknown; form?: FormData; text?: boolean }): Promise<T> {
+  return kitFetch<T>("epdg", node, path, init);
+}
+
+/** kitFetch calls a kit node's management API through EasyManager (/api/v1/<product>/{node}/...); the kits share the
+ * API's shape, so a read passes through the same typed normalizer. */
+export async function kitFetch<T>(product: KitProduct, node: EpdgNode, path: string, init?: { method?: string; body?: unknown; form?: FormData; text?: boolean }): Promise<T> {
   const method = init?.method ?? "GET";
   const headers = new Headers({ Accept: init?.text ? "text/plain" : "application/json" });
   appHeaders(method, headers);
@@ -16,7 +25,7 @@ export async function epdgFetch<T>(node: EpdgNode, path: string, init?: { method
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(init.body);
   }
-  const r = await fetch(`/api/v1/epdg/${node}/${path.replace(/^\//, "")}`, { method, headers, body, credentials: "same-origin" });
+  const r = await fetch(`/api/v1/${product}/${node}/${path.replace(/^\//, "")}`, { method, headers, body, credentials: "same-origin" });
   if (!r.ok) {
     let detail = r.statusText || `HTTP ${r.status}`;
     let code = "";
@@ -36,10 +45,15 @@ export async function epdgFetch<T>(node: EpdgNode, path: string, init?: { method
 }
 
 /** epdgDownload runs a POST that answers a file and hands it to the browser; it returns the file's name and sha256. */
-export async function epdgDownload(node: EpdgNode, path: string, body: unknown): Promise<{ name: string; sha256: string; bytes: number }> {
+export function epdgDownload(node: EpdgNode, path: string, body: unknown): Promise<{ name: string; sha256: string; bytes: number }> {
+  return kitDownload("epdg", node, path, body);
+}
+
+/** kitDownload is epdgDownload for any kit product. */
+export async function kitDownload(product: KitProduct, node: EpdgNode, path: string, body: unknown): Promise<{ name: string; sha256: string; bytes: number }> {
   const headers = new Headers({ "Content-Type": "application/json" });
   appHeaders("POST", headers);
-  const r = await fetch(`/api/v1/epdg/${node}/${path.replace(/^\//, "")}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "same-origin" });
+  const r = await fetch(`/api/v1/${product}/${node}/${path.replace(/^\//, "")}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "same-origin" });
   if (!r.ok) {
     let detail = r.statusText;
     try {
@@ -50,7 +64,7 @@ export async function epdgDownload(node: EpdgNode, path: string, body: unknown):
     throw new ApiError(r.status, detail);
   }
   const blob = await r.blob();
-  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "epdg-backup.age";
+  const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? `${product === "agw" ? "easyagw" : "epdg"}-backup.age`;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
