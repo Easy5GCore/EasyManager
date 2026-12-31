@@ -102,6 +102,14 @@ type Service struct {
 	alerts    Alerts
 	firstSeen map[string]time.Time
 	kick      chan struct{}
+	// netReconcile keeps the owned pool-routing products (EasyDNS, EasyIMS)
+	// tracking the core's UE pools. netMu serialises one reconcile pass;
+	// netReconcileAt/netPoolHash throttle it; netLast is the per-product
+	// result the Cluster page shows (guarded by mu).
+	netMu          sync.Mutex
+	netReconcileAt time.Time
+	netPoolHash    string
+	netLast        map[string]*NetReconcileState
 	// svc is the Radio and Voice card as last read (svcMu serialises the reads).
 	svcMu  sync.Mutex
 	svc    *ServiceOverview
@@ -555,6 +563,7 @@ func (s *Service) Poll(ctx context.Context) {
 		}
 	}
 	s.syncOwners(ctx)
+	s.reconcileNetwork(ctx)
 	s.publish()
 }
 

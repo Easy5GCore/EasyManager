@@ -618,6 +618,11 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 		s.finishPreseed(context.WithoutCancel(ctx), in.Product)
 	}
 	res.Ownership = s.ownershipOf(ctx, pair)
+	if in.Product == cluster.KindDNS || in.Product == cluster.KindIMS {
+		// A newly-owned pool-routing product reconciles its UE pools at once,
+		// rather than waiting the full reconcile period.
+		s.kickNetReconcile()
+	}
 	s.publish()
 	return res, nil
 }

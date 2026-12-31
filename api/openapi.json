@@ -7052,6 +7052,56 @@
         ],
         "type": "object"
       },
+      "FleetNetReconcileState": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "What the last pass added (empty: already in step)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "mechanism": {
+            "description": "How the product tracks pools: routes (ue_pool routes, EasyIMS), accept (custom import accept list, EasyDNS) or none (EM could not tell)",
+            "enum": [
+              "routes",
+              "accept",
+              "none"
+            ],
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "pools": {
+            "description": "The core's current UE pools EM keeps the product accepting",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "product": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "at",
+          "mechanism",
+          "pools",
+          "added",
+          "ok"
+        ],
+        "type": "object"
+      },
       "FleetNode": {
         "additionalProperties": false,
         "properties": {
@@ -8284,6 +8334,30 @@
           "manager",
           "core",
           "ownership"
+        ],
+        "type": "object"
+      },
+      "GetNetworkReconcileResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/GetNetworkReconcileResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/FleetNetReconcileState"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "products"
         ],
         "type": "object"
       },
@@ -18462,6 +18536,38 @@
           "cluster"
         ],
         "x-permission": "cluster.write"
+      }
+    },
+    "/cluster/network-reconcile": {
+      "get": {
+        "description": "EasyManager treats the packet core's data networks (DNNs) as the single source of truth for the UE address pools and keeps every owned pool-routing product (EasyDNS, EasyIMS) accepting and routing to all of them. This reports, per product, the pools EasyManager expects, how that product tracks them (routes: ue_pool routes, EasyIMS; accept: a custom import accept list, EasyDNS), what the last reconcile added, and any error. The reconcile is additive and runs every poll (it acts when the pools change or a product drifts); it never removes an operator's own entries.",
+        "operationId": "getNetworkReconcile",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetNetworkReconcileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How EasyManager is tracking the core's UE pools into the pool-routing products",
+        "tags": [
+          "cluster"
+        ]
       }
     },
     "/cluster/open": {

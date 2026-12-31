@@ -1095,6 +1095,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cluster/network-reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How EasyManager is tracking the core's UE pools into the pool-routing products
+         * @description EasyManager treats the packet core's data networks (DNNs) as the single source of truth for the UE address pools and keeps every owned pool-routing product (EasyDNS, EasyIMS) accepting and routing to all of them. This reports, per product, the pools EasyManager expects, how that product tracks them (routes: ue_pool routes, EasyIMS; accept: a custom import accept list, EasyDNS), what the last reconcile added, and any error. The reconcile is additive and runs every poll (it acts when the pools change or a product drifts); it never removes an operator's own entries.
+         */
+        get: operations["getNetworkReconcile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cluster/open": {
         parameters: {
             query?: never;
@@ -6928,6 +6948,22 @@ export interface components {
             /** @description Its site file's SWU_BUCKETS */
             swu_buckets?: string;
         };
+        FleetNetReconcileState: {
+            /** @description What the last pass added (empty: already in step) */
+            added: string[];
+            /** Format: date-time */
+            at: string;
+            error?: string;
+            /**
+             * @description How the product tracks pools: routes (ue_pool routes, EasyIMS), accept (custom import accept list, EasyDNS) or none (EM could not tell)
+             * @enum {string}
+             */
+            mechanism: "routes" | "accept" | "none";
+            ok: boolean;
+            /** @description The core's current UE pools EM keeps the product accepting */
+            pools: string[];
+            product: string;
+        };
         FleetNode: {
             /**
              * @description Its product API's base URL: the adoption URL for the core node it was adopted from, otherwise the product's default port on its management address
@@ -7394,6 +7430,15 @@ export interface components {
             ownership: components["schemas"]["FleetOwnership"][];
             /** @description The stored pairs, always in this order when adopted: core, ims, epdg, dns (one entry per kind, also when it is not set up); empty when none is adopted */
             pairs: components["schemas"]["FleetPair"][];
+        };
+        GetNetworkReconcileResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/GetNetworkReconcileResponse.json
+             */
+            readonly $schema?: string;
+            products: components["schemas"]["FleetNetReconcileState"][];
         };
         HADefaults: {
             hostname: string;
@@ -12387,6 +12432,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoreNodeResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getNetworkReconcile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetNetworkReconcileResponse"];
                 };
             };
             /** @description Error */

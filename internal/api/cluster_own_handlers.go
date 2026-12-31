@@ -134,6 +134,37 @@ func (s *Server) registerClusterOwn() {
 			return &struct{ Body OwnResult }{Body: OwnResult{Status: "owned", JobID: res.JobID, Ownership: res.Ownership, TokenInUse: res.TokenInUse, RecordError: res.RecordError}}, nil
 		})
 
+	huma.Register(s.api, huma.Operation{OperationID: "getNetworkReconcile", Method: http.MethodGet, Path: "/cluster/network-reconcile",
+		Summary: "How EasyManager is tracking the core's UE pools into the pool-routing products",
+		Description: "EasyManager treats the packet core's data networks (DNNs) as the single source of truth for the UE address pools and keeps every " +
+			"owned pool-routing product (EasyDNS, EasyIMS) accepting and routing to all of them. This reports, per product, the pools EasyManager " +
+			"expects, how that product tracks them (routes: ue_pool routes, EasyIMS; accept: a custom import accept list, EasyDNS), what the last " +
+			"reconcile added, and any error. The reconcile is additive and runs every poll (it acts when the pools change or a product drifts); it " +
+			"never removes an operator's own entries.",
+		Tags: tags},
+		func(ctx context.Context, _ *struct{}) (*struct {
+			Body struct {
+				Products []fleet.NetReconcileState `json:"products"`
+			}
+		}, error) {
+			if _, err := require(ctx, auth.PermClusterRead); err != nil {
+				return nil, err
+			}
+			if s.d.Fleet == nil {
+				return nil, unavailable()
+			}
+			out := &struct {
+				Body struct {
+					Products []fleet.NetReconcileState `json:"products"`
+				}
+			}{}
+			out.Body.Products = s.d.Fleet.NetReconcileStates()
+			if out.Body.Products == nil {
+				out.Body.Products = []fleet.NetReconcileState{}
+			}
+			return out, nil
+		})
+
 	huma.Register(s.api, huma.Operation{OperationID: "transferDNS", Method: http.MethodPost, Path: "/cluster/own/dns/transfer",
 		Summary: "Ask the core for EasyDNS's transfer code, so EasyManager can own EasyDNS itself",
 		Description: "EasyManager owns every subsystem directly; the core owns EasyDNS until this is done. Needs the core owned. EasyManager calls the core's " +
