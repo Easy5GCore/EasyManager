@@ -51,7 +51,7 @@ type ReleaseResult struct {
 
 // OpenRequest opens a product's web UI.
 type OpenRequest struct {
-	Product  string `json:"product" enum:"core,ims,epdg,dns" doc:"The pair to open"`
+	Product  string `json:"product" enum:"core,ims,epdg,dns,agw" doc:"The pair to open"`
 	Node     string `json:"node,omitempty" required:"false" enum:",a,b" doc:"The node to open (default: the pair's active node)"`
 	ReturnTo string `json:"return_to,omitempty" required:"false" maxLength:"512" example:"/system" doc:"A path on the product to land on (default /)"`
 }
@@ -60,7 +60,7 @@ type OpenRequest struct {
 type OpenResult struct {
 	URL     string `json:"url" doc:"Open this in a new tab"`
 	SSO     bool   `json:"sso" doc:"True: a one-time sign-in URL as the signed-in EasyManager user, valid once for about a minute. False: the product's plain address (EasyManager does not own it): its own sign-in page opens"`
-	Product string `json:"product" enum:"core,ims,epdg,dns"`
+	Product string `json:"product" enum:"core,ims,epdg,dns,agw"`
 	Node    string `json:"node" doc:"The node the URL is on"`
 	Note    string `json:"note" doc:"One line for the UI"`
 }

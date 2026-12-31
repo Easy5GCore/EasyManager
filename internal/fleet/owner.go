@@ -1055,7 +1055,7 @@ type ssoReply struct {
 // an owned product, or its plain address.
 func (s *Service) Open(ctx context.Context, in OpenRequest) (*OpenResult, error) {
 	if !validKind(in.Product) {
-		return nil, &InputError{fmt.Sprintf("product %q: core, ims, epdg or dns", in.Product)}
+		return nil, &InputError{fmt.Sprintf("product %q: core, ims, epdg, dns or agw", in.Product)}
 	}
 	if in.Node != "" && in.Node != "a" && in.Node != "b" {
 		return nil, &InputError{"node is a or b"}

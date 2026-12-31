@@ -11299,7 +11299,8 @@
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },
@@ -11342,7 +11343,8 @@
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },

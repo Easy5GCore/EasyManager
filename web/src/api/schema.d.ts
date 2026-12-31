@@ -8556,7 +8556,7 @@ export interface components {
              * @description The pair to open
              * @enum {string}
              */
-            product: "core" | "ims" | "epdg" | "dns";
+            product: "core" | "ims" | "epdg" | "dns" | "agw";
             /**
              * @description A path on the product to land on (default /)
              * @example /system
@@ -8575,7 +8575,7 @@ export interface components {
             /** @description One line for the UI */
             note: string;
             /** @enum {string} */
-            product: "core" | "ims" | "epdg" | "dns";
+            product: "core" | "ims" | "epdg" | "dns" | "agw";
             /** @description True: a one-time sign-in URL as the signed-in EasyManager user, valid once for about a minute. False: the product's plain address (EasyManager does not own it): its own sign-in page opens */
             sso: boolean;
             /** @description Open this in a new tab */
