@@ -42,6 +42,8 @@ test("a pasted code is checked against its product", () => {
   assert.equal(codeProblem("core", ""), "");
   assert.equal(codeProblem("core", " eo5gs-owner1:abc\n def "), "");
   assert.match(codeProblem("core", "eims-owner1:abc"), /starts with eo5gs-owner1:/);
+  assert.equal(codeProblem("agw", "eagw-owner1:abc"), "");
+  assert.match(codeProblem("agw", "eepdg-owner1:abc"), /starts with eagw-owner1:/);
   assert.match(codeProblem("ims", "eo5gs-owner1:abc"), /starts with eims-owner1:/);
   assert.match(codeProblem("epdg", "eims-owner1:abc"), /starts with eepdg-owner1:/);
   assert.equal(codeProblem("epdg", "eepdg-owner1:abc"), "");

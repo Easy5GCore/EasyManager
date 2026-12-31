@@ -7753,6 +7753,10 @@
             "description": "Also activate the staged certificate once it is acknowledged (default: stop after staging and acknowledging, so you choose the moment)",
             "type": "boolean"
           },
+          "activate_staged": {
+            "description": "Activate the certificate the node has staged already (a roll without activate staged it): EasyManager records and acknowledges its key again, then activates it. Source, names and the PEM fields are ignored",
+            "type": "boolean"
+          },
           "certificate": {
             "description": "For upload: PEM chain",
             "type": "string"
@@ -7780,7 +7784,7 @@
             "type": "string"
           },
           "node": {
-            "description": "The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a or epdg-b",
+            "description": "The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a, epdg-b, agw-a or agw-b",
             "examples": [
               "core-a"
             ],

@@ -124,6 +124,7 @@ Full walkthrough: **[Installation guide](docs/guides/installation.md)**.
 | [OS settings](docs/guides/os-settings.md) | Host name, time, updates, power, storage, SSH access, firewall and the management NIC of every node, by API |
 | [High availability](docs/guides/high-availability.md) | EasyManager as an active/standby pair: adding the second node, switchover, upgrades, leaving |
 | [Central logging](docs/guides/central-logging.md) | Every node's log in one place, live: how each node's log arrives (API reads, ePDG syslog on TCP 5514), sources and repair, retention, shipping to your syslog servers, the API and topics |
+| [Wi-Fi gateway](docs/guides/wifi-gateway.md) | EasyAGW, the trusted Wi-Fi gateway for Hotspot 2.0: how it works with the AAA and the core, the three access modes, adding and owning it, UniFi, Cisco 9800 and hostapd steps, phone profiles, the pages and the API |
 | [The single console](docs/guides/console.md) | Each product's own pages inside EasyManager: the proxy, the one-time sign-in as yourself, the sidebar trees, the ePDG group |
 | [Built-in documentation](web/src/docs/README.md) | The manual shipped in the GUI |
 

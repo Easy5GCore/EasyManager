@@ -272,37 +272,6 @@ func parseLabels(s string, into map[string]string) {
 	}
 }
 
-// promSum adds the samples of name whose labels match want (all given labels equal).
-func promSum(ss []promSample, name string, want map[string]string) float64 {
-	t := 0.0
-	for _, s := range ss {
-		if s.Name != name {
-			continue
-		}
-		ok := true
-		for k, v := range want {
-			if s.Labels[k] != v {
-				ok = false
-			}
-		}
-		if ok {
-			t += s.Value
-		}
-	}
-	return t
-}
-
-// promBy groups the samples of name by one label.
-func promBy(ss []promSample, name, label string) map[string]float64 {
-	out := map[string]float64{}
-	for _, s := range ss {
-		if s.Name == name {
-			out[s.Labels[label]] += s.Value
-		}
-	}
-	return out
-}
-
 // Histo is a histogram's count, sum and estimated quantiles (milliseconds).
 type Histo struct {
 	Count float64 `json:"count"`

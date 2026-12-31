@@ -22,6 +22,10 @@ import { useEpdgBuckets } from "@/lib/epdgbucketslive";
 import { isDual } from "@/lib/epdgbuckets";
 import type { JobView } from "@/lib/epdgnorm";
 import { EpdgFileEditor } from "@/components/console/EpdgFiles";
+import { Link } from "@tanstack/react-router";
+import { useCluster } from "@/components/cluster/useCluster";
+import { useAgwLive, type AgwStatusLive } from "@/lib/agw";
+import type { FleetViewLike } from "@/lib/fleet";
 import { stackFile, type EpdgFileList } from "@/lib/epdgfiles";
 
 function Live({ up, error }: { up: boolean; error: string | null }) {
@@ -512,6 +516,7 @@ export function ConfigTab({ nodes, kind }: { nodes: EpdgNode[]; kind: Kind }) {
   const diffBase = primary.baseline_text;
   return (
     <div className="space-y-4">
+      {kind === "aaa" && <StaPeersCard />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span />
         <label className="flex items-center gap-2 text-xs text-fg-muted">
@@ -658,4 +663,59 @@ function RenderedStackFile({ node, kind }: { node: EpdgNode; kind: Kind }) {
   if (q.isLoading) return <Spinner className="m-3" />;
   if (!f) return null;
   return <EpdgFileEditor node={node} path={f.path} />;
+}
+
+/** StaPeersCard lists the Wi-Fi gateway nodes that use this AAA over STa (shown only when EasyManager owns a gateway). */
+function StaPeersCard() {
+  const cluster = useCluster();
+  const own = (cluster.data as FleetViewLike | undefined)?.ownership?.find((o) => o.product === "agw");
+  const owned = own?.state === "owned" || own?.state === "partly_owned";
+  const live = useAgwLive<AgwStatusLive>("status");
+  if (!owned) return null;
+  return (
+    <Card>
+      <CardHeader
+        title="STa Peers: Wi-Fi Gateway"
+        description={
+          <>
+            The AAA answers the gateway's STa (Diameter, the 3GPP STa application) requests for EAP-AKA and EAP-AKA' on trusted Wi-Fi. Each gateway node opens STa to the AAA address below.{" "}
+            <Link to="/c/agw" className="text-accent hover:underline">Open the Wi-Fi Gateway</Link>
+          </>
+        }
+      />
+      <div className="px-4 py-3 text-[13px]">
+        {live.error && <p className="text-err">{live.error}</p>}
+        <Table>
+          <thead>
+            <tr>
+              <Th>Node</Th>
+              <Th>Host Name</Th>
+              <Th>Management</Th>
+              <Th>STa</Th>
+              <Th>AAA Peer Address</Th>
+              <Th>Origin Host</Th>
+              <Th>Last Error</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {(live.data?.nodes ?? []).map((n) => {
+              const sta = n.status?.twag?.sta;
+              const open = sta?.state === "open";
+              return (
+                <tr key={n.node}>
+                  <Td>Node {n.node.toUpperCase()}</Td>
+                  <Td className="mono">{n.status?.node?.name || "—"}</Td>
+                  <Td className="mono">{n.status?.node?.management || "—"}</Td>
+                  <Td><Badge tone={open ? "ok" : "err"}>STa: {open ? "Open" : "Closed"}</Badge></Td>
+                  <Td className="mono">{sta?.peer_addr || "—"}</Td>
+                  <Td className="mono">{sta?.origin_host || "—"}</Td>
+                  <Td>{sta?.last_error || n.error || "—"}</Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </div>
+    </Card>
+  );
 }

@@ -11,6 +11,7 @@ export const OWNABLE = [
   { kind: "ims", name: "EasyIMS", short: "EasyIMS", codePrefix: "eims-owner1:", where: "EasyIMS's Administration > Owner page", covers: "the IMS pair" },
   { kind: "epdg", name: "The ePDG", short: "ePDG", codePrefix: "eepdg-owner1:", where: "the ePDG node (run easycore-epdg-api owner-code as root)", covers: "one node of the ePDG pair; claim each node with its own code" },
   { kind: "dns", name: "EasyDNS", short: "EasyDNS", codePrefix: "edns-owner1:", where: "EasyDNS's Integrations > Owner page", covers: "the EasyDNS pair" },
+  { kind: "agw", name: "The Wi-Fi Gateway", short: "Wi-Fi Gateway", codePrefix: "eagw-owner1:", where: "the gateway node (run easyagw-api owner-code as root)", covers: "one node of the Wi-Fi gateway pair; claim each node with its own code" },
 ] as const;
 
 /** ownershipOf is a pair's ownership entry (undefined: an older server, or no cluster). */

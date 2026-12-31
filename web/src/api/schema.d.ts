@@ -7184,6 +7184,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Also activate the staged certificate once it is acknowledged (default: stop after staging and acknowledging, so you choose the moment) */
             activate?: boolean;
+            /** @description Activate the certificate the node has staged already (a roll without activate staged it): EasyManager records and acknowledges its key again, then activates it. Source, names and the PEM fields are ignored */
+            activate_staged?: boolean;
             /** @description For upload: PEM chain */
             certificate?: string;
             /** @description For issue: the names (empty: the served certificate's) */
@@ -7195,7 +7197,7 @@ export interface components {
             /** @description For upload: PEM private key (sent to the node, never kept here) */
             key?: string;
             /**
-             * @description The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a or epdg-b
+             * @description The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a, epdg-b, agw-a or agw-b
              * @example core-a
              */
             node: string;

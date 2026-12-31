@@ -161,7 +161,7 @@ export function PasspointPage() {
     if (on) reveal.mutate(client);
   };
 
-  const iosContent = () => iosMobileconfig(p, ctx, { uuid1: crypto.randomUUID(), uuid2: crypto.randomUUID(), identifier: "test.example.passpoint" });
+  const iosContent = () => iosMobileconfig(p, ctx, { uuid1: crypto.randomUUID(), uuid2: crypto.randomUUID(), identifier: profileIdentifier(p.domains) });
   const androidContent = () => androidWifiConfig(androidPpsMo(p, ctx), `EasyAGW${crypto.randomUUID().replace(/-/g, "")}`);
   const mcc = (v: string) => v.replace(/\D/g, "").slice(0, 3);
 
@@ -415,4 +415,10 @@ export function PasspointPage() {
       </Card>
     </div>
   );
+}
+
+/** profileIdentifier is the iOS profile's PayloadIdentifier: the first home domain in reverse-DNS order. */
+function profileIdentifier(domains: string[]): string {
+  const rev = (domains[0] ?? "").split(".").filter(Boolean).reverse().join(".");
+  return `${rev || "net.example"}.passpoint`;
 }

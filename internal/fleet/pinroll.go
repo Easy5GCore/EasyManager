@@ -25,15 +25,15 @@ import (
 //     acknowledgement, or with force (a warning). The pin book promotes the new
 //     key when it first sees it served; the old key is refused from then on.
 
-var pinNodeRe = regexp.MustCompile(`^(core|ims|dns)-([ab])$|^(core|ims|dns)$|^epdg-([ab])$`)
+var pinNodeRe = regexp.MustCompile(`^(core|ims|dns)-([ab])$|^(core|ims|dns)$|^(epdg|agw)-([ab])$`)
 
 // PinNode is a node as the pin calls name it: core, ims, dns (the pair's
-// active node), core-a ... dns-b, epdg-a or epdg-b.
+// active node), core-a ... dns-b, epdg-a, epdg-b, agw-a or agw-b.
 func validPinNode(node string) bool { return pinNodeRe.MatchString(node) }
 
 // PinRollRequest is a deliberate key change of one node.
 type PinRollRequest struct {
-	Node string `json:"node" example:"core-a" doc:"The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a or epdg-b"`
+	Node string `json:"node" example:"core-a" doc:"The node: core, ims, dns (the pair's active node), core-a, core-b, ims-a, ims-b, dns-a, dns-b, epdg-a, epdg-b, agw-a or agw-b"`
 	// Source and Names make the next certificate; Certificate and Key upload one.
 	Source      string   `json:"source,omitempty" required:"false" enum:"issue,upload," doc:"issue (default): a new key from the node's own CA; upload: your certificate and key"`
 	DNSNames    []string `json:"dns_names,omitempty" required:"false" doc:"For issue: the names (empty: the served certificate's)"`
@@ -43,6 +43,8 @@ type PinRollRequest struct {
 	// Activate switches the node after the acknowledgement; Force does so although it failed.
 	Activate bool `json:"activate,omitempty" required:"false" doc:"Also activate the staged certificate once it is acknowledged (default: stop after staging and acknowledging, so you choose the moment)"`
 	Force    bool `json:"force,omitempty" required:"false" doc:"Activate even when the acknowledgement failed: EasyManager then stops trusting the node until it is pinned again"`
+	// ActivateStaged switches to the certificate staged earlier instead of staging a new one.
+	ActivateStaged bool `json:"activate_staged,omitempty" required:"false" doc:"Activate the certificate the node has staged already (a roll without activate staged it): EasyManager records and acknowledges its key again, then activates it. Source, names and the PEM fields are ignored"`
 }
 
 // PinRollResult is what happened.
@@ -164,7 +166,10 @@ type stagedState struct {
 // RollPin stages a new key on a node, records and acknowledges it, and, when asked, activates it.
 func (s *Service) RollPin(ctx context.Context, in PinRollRequest) (*PinRollResult, error) {
 	if !validPinNode(in.Node) {
-		return nil, &InputError{"unknown node: use core, ims, dns, core-a ... dns-b, epdg-a or epdg-b"}
+		return nil, &InputError{"unknown node: use core, ims, dns, core-a ... dns-b, epdg-a, epdg-b, agw-a or agw-b"}
+	}
+	if in.ActivateStaged {
+		return s.activateStaged(ctx, in)
 	}
 	body := map[string]any{"source": in.Source}
 	if in.Source == "" {
@@ -201,6 +206,41 @@ func (s *Service) RollPin(ctx context.Context, in PinRollRequest) (*PinRollResul
 	}
 	if !in.Activate {
 		return res, nil
+	}
+	if !res.Acknowledged && !in.Force {
+		return res, &InputError{"the node has not acknowledged the staged key: not activated (send force to switch anyway)"}
+	}
+	var act struct {
+		Warnings []string `json:"warnings"`
+	}
+	if _, err := s.nodeCall(ctx, in.Node, http.MethodPost, "/system/tls/activate", map[string]any{"spki": st.Staged.SPKI, "force": in.Force}, &act); err != nil {
+		return res, err
+	}
+	res.Activated = true
+	res.Warnings = append(res.Warnings, act.Warnings...)
+	return res, nil
+}
+
+// activateStaged activates the certificate a node has staged: its key is recorded and acknowledged again (both are
+// idempotent), then the node switches.
+func (s *Service) activateStaged(ctx context.Context, in PinRollRequest) (*PinRollResult, error) {
+	var st stagedState
+	key, err := s.nodeCall(ctx, in.Node, http.MethodGet, "/system/tls", nil, &st)
+	if err != nil {
+		return nil, err
+	}
+	if st.Staged == nil {
+		return nil, &InputError{"the node has no staged certificate: stage one first"}
+	}
+	res := &PinRollResult{Node: in.Node, NextSPKI: st.Staged.SPKI, NextFingerprint: st.Staged.Fingerprint, Warnings: []string{}}
+	if b := pinBook.Load(); b != nil && key != "" {
+		b.Learn(key, st.Staged.SPKI, st.Staged.Fingerprint)
+		res.Recorded = true
+	}
+	if _, err := s.nodeCall(ctx, in.Node, http.MethodPost, "/owner/pins/ack", map[string]string{"spki": st.Staged.SPKI}, nil); err != nil {
+		res.Warnings = append(res.Warnings, "the node did not take the acknowledgement: "+err.Error())
+	} else {
+		res.Acknowledged = true
 	}
 	if !res.Acknowledged && !in.Force {
 		return res, &InputError{"the node has not acknowledged the staged key: not activated (send force to switch anyway)"}

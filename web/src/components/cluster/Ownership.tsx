@@ -4,6 +4,7 @@
 // release ownership.
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ExternalLink, KeyRound, RefreshCw, ShieldCheck, Undo2 } from "lucide-react";
 import { api, errorMessage, unwrap } from "@/lib/api";
@@ -61,7 +62,7 @@ export function OpenButton({ v, kind, node, label = "Open", returnTo }: { v: Fle
   );
 }
 
-/** OwnershipCard lists the four pairs with their ownership chip and an Open button each. */
+/** OwnershipCard lists the pairs with their ownership chip and an Open button each (the Wi-Fi gateway once EasyManager holds one of its nodes). */
 export function OwnershipCard({ v }: { v: FleetViewLike }) {
   return (
     <Card data-node="ownership">
@@ -89,6 +90,18 @@ export function OwnershipCard({ v }: { v: FleetViewLike }) {
             </li>
           );
         })}
+        {ownershipOf(v, "agw") && ownershipOf(v, "agw")?.state !== "absent" && (
+          // The Wi-Fi gateway (EasyAGW) has no web UI: its pages are EasyManager's own
+          <li className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px]" data-pair="agw">
+            <span className="w-40 font-medium">Wi-Fi Gateway</span>
+            <OwnerChip v={v} kind="agw" />
+            {ownershipOf(v, "agw")?.token_prefix && <span className="mono text-[12px] text-fg-muted">Token: {ownershipOf(v, "agw")?.token_prefix}_...</span>}
+            <span className="flex-1" />
+            <Link to="/c/agw">
+              <Button size="sm">Open</Button>
+            </Link>
+          </li>
+        )}
       </ul>
     </Card>
   );

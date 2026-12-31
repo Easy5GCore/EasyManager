@@ -12,6 +12,7 @@ import { useMe } from "@/lib/auth";
 import { Page } from "@/components/layout/AppShell";
 import { Badge, Button, Callout, Card, CardHeader, Confirm, ErrorBox, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { clusterKey, useCluster } from "@/components/cluster/useCluster";
+import { AgwAddProduct } from "@/components/adopt/AgwAddProduct";
 import { EpdgOwnCard, OwnCard, ThroughCoreNote } from "@/components/cluster/Ownership";
 
 type Step = { at: "form" } | { at: "confirm"; url: string; cert: FleetCertificate } | { at: "done"; result: AdoptResult };
@@ -54,6 +55,7 @@ export function AdoptPage() {
           <OwnCard v={v} kind="core" canWrite={access.write} />
           <OwnCard v={v} kind="ims" canWrite={access.write} />
           <EpdgOwnCard v={v} canWrite={access.write} />
+          <AgwAddProduct v={v} canWrite={access.write} />
           <OwnCard v={v} kind="dns" canWrite={access.write} />
           <ThroughCoreNote v={v} />
         </div>
