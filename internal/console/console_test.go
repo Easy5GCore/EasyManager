@@ -146,6 +146,16 @@ func newProduct(t *testing.T, name string) *product {
 		_ = json.NewEncoder(w).Encode(map[string]string{"method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery, "prefix": r.Header.Get("X-Forwarded-Prefix"),
 			"embed": r.Header.Get("X-Easy-Embed"), "cookie": r.Header.Get("Cookie"), "auth": r.Header.Get("Authorization"), "csrf": r.Header.Get("X-CSRF-Token"), "body": string(body), "node": name})
 	})
+	// The product's Grafana at /grafana/ (the unified Dashboards page reads it through the proxy).
+	mux.HandleFunc("/grafana/", func(w http.ResponseWriter, r *http.Request) {
+		if !has(r) {
+			w.WriteHeader(401)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Frame-Options", "DENY")
+		_ = json.NewEncoder(w).Encode(map[string]any{"path": r.URL.Path, "query": r.URL.RawQuery, "prefix": r.Header.Get("X-Forwarded-Prefix"), "node": name, "cookie": r.Header.Get("Cookie")})
+	})
 	mux.HandleFunc("/redir", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("to") {
 		case "abs":
@@ -619,5 +629,49 @@ func TestOtherForbiddenAnswersAreNotRetried(t *testing.T) {
 	}
 	if r.a.forbidHits != 1 {
 		t.Errorf("the product saw %d requests, want 1", r.a.forbidHits)
+	}
+}
+
+// The Dashboards page reads each node's Grafana (search, dashboard JSON, the dashboard page itself) through /p/<product>-<node>/grafana/.
+func TestGrafanaThroughTheProxyPerNode(t *testing.T) {
+	r := newRig(t)
+	for _, seg := range []string{"core-a", "core-b", "ims-a"} {
+		resp, body := r.do(t, "GET", "/p/"+seg+"/grafana/api/search?type=dash-db&limit=5000", "", map[string]string{"Accept": "application/json"})
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s: %d %s", seg, resp.StatusCode, body)
+		}
+		m := echo(t, body)
+		if m["path"] != "/grafana/api/search" || m["query"] != "type=dash-db&limit=5000" || m["prefix"] != "/p/"+seg {
+			t.Errorf("%s: %+v", seg, m)
+		}
+		// The browser's credentials stay behind; the product's own session goes on.
+		if strings.Contains(m["cookie"], "easymanager_session") || !strings.Contains(m["cookie"], "_session=") {
+			t.Errorf("%s cookie: %q", seg, m["cookie"])
+		}
+		if resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'self'") {
+			t.Errorf("%s may be framed by others: %v", seg, resp.Header)
+		}
+	}
+	// The embedded dashboard page keeps its query (kiosk, range, theme, variables).
+	_, body := r.do(t, "GET", "/p/core-a/grafana/d/eo5gs-overview?kiosk&from=now-6h&theme=dark&var-node=A", "", nil)
+	if m := echo(t, body); m["path"] != "/grafana/d/eo5gs-overview" || m["query"] != "kiosk&from=now-6h&theme=dark&var-node=A" {
+		t.Errorf("dashboard: %+v", m)
+	}
+	// Each node has its own product session.
+	if r.a.redeemed != 1 || r.b.redeemed != 1 || r.ims.redeemed != 1 {
+		t.Errorf("sessions: a=%d b=%d ims=%d", r.a.redeemed, r.b.redeemed, r.ims.redeemed)
+	}
+	// A standby's Grafana is refused with a problem the page can show, and the standby is not signed in to.
+	r.be.standby = map[string]bool{"core-a": true}
+	resp, body := r.do(t, "GET", "/p/core-a/grafana/api/search?type=dash-db", "", map[string]string{"Accept": "application/json"})
+	var pd struct{ Code, Detail string }
+	_ = json.Unmarshal([]byte(body), &pd)
+	if resp.StatusCode != 409 || pd.Code != "console.standby" || !strings.Contains(pd.Detail, "standby") {
+		t.Errorf("standby: %d %s", resp.StatusCode, body)
+	}
+	// Without an EasyManager session nothing of Grafana is served.
+	r.login = false
+	if resp, _ := r.do(t, "GET", "/p/core-b/grafana/api/search", "", nil); resp.StatusCode != 401 {
+		t.Errorf("signed out: %d", resp.StatusCode)
 	}
 }

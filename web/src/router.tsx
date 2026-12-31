@@ -17,7 +17,7 @@ import { StandbyPage, useRole } from "@/routes/standby";
 import { SetupPage } from "@/routes/setup";
 import { SecuritySetupPage } from "@/routes/security-setup";
 import { legacyEpdgPath } from "@/lib/epdgnav";
-import { validateClusterSearch, validateEpdgSearch, validateSystemSearch } from "@/lib/routesearch";
+import { validateClusterSearch, validateDashSearch, validateEpdgSearch, validateSystemSearch } from "@/lib/routesearch";
 
 // Every signed-in page loads on demand (the app shell's Suspense shows a
 // spinner meanwhile): several pull in Monaco or other large modules, and the
@@ -28,6 +28,7 @@ const page = <M,>(load: () => Promise<M>, pick: (m: M) => React.ComponentType) =
   lazy(() => load().then((m) => ({ default: pick(m) })));
 const OverviewPage = page(() => import("@/routes/overview"), (m) => m.OverviewPage);
 const ClusterPage = page(() => import("@/routes/cluster"), (m) => m.ClusterPage);
+const ClusterDashboardsPage = page(() => import("@/routes/cluster-dashboards"), (m) => m.ClusterDashboardsPage);
 const AlertsPage = page(() => import("@/routes/alerts"), (m) => m.AlertsPage);
 const ConsolePage = page(() => import("@/components/console/ConsolePage"), (m) => m.ConsolePage);
 const EpdgPage = page(() => import("@/components/console/EpdgPage"), (m) => m.EpdgPage);
@@ -155,6 +156,12 @@ export function makeRouter(qc: QueryClient) {
         path: "/cluster",
         component: () => <ClusterPage />,
         validateSearch: validateClusterSearch,
+      }),
+      createRoute({
+        getParentRoute: () => app,
+        path: "/cluster/dashboards",
+        component: () => <ClusterDashboardsPage />,
+        validateSearch: validateDashSearch,
       }),
       route("/alerts", () => <AlertsPage />),
       route("/adopt", () => <AdoptPage />),

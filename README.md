@@ -17,6 +17,7 @@
 [Install](docs/guides/installation.md) ·
 [Adopt a cluster](docs/guides/adopt-a-cluster.md) ·
 [Ownership](docs/guides/ownership.md) ·
+[Dashboards](docs/guides/dashboards.md) ·
 [L3 network](docs/guides/network.md) ·
 [OS settings](docs/guides/os-settings.md) ·
 [Built-in docs](web/src/docs/README.md)
@@ -41,6 +42,10 @@ the one place above them, and the ninth host of the cluster (the tenth with an E
 - **One console.** Every product's own pages open inside EasyManager (the left column is the
   subsystems, the second column the product's own menu), with live status, Make Active on every pair
   and Grafana.
+- **Unified dashboards.** Cluster, Dashboards lists every Grafana dashboard of the packet core, IMS
+  and DNS, on every node, found live through each product's Grafana and shown in kiosk mode behind
+  EasyManager's own login, with a time range, a search box, a per-node switch and a side-by-side
+  Overview.
 - **One node or a pair.** A single VM is the default; a second node makes it an active/standby pair
   with the same HA module as the products. It is never in the cluster's data path: the cluster keeps
   running and failing over while EasyManager is down or being upgraded.

@@ -13,6 +13,7 @@ import { Page } from "@/components/layout/AppShell";
 import { SideNav, SideNavLabel } from "@/components/layout/SidePanel";
 import { Badge, Button, Callout, Card, CardHeader, Empty, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { ClusterDiagram } from "@/components/ha/ClusterDiagram";
+import { ClusterSections } from "@/components/cluster/ClusterSections";
 import { CoreAccessCard } from "@/components/cluster/CoreAccess";
 import { ManagerCard, NodeCard, NodeListIcon } from "@/components/cluster/NodeCards";
 import { OwnershipCard } from "@/components/cluster/Ownership";
@@ -50,6 +51,14 @@ function useActions(canControl: boolean, managerRole: (node: "a" | "b") => strin
 }
 
 export function ClusterPage() {
+  return (
+    <ClusterSections>
+      <ClusterView />
+    </ClusterSections>
+  );
+}
+
+function ClusterView() {
   const q = useCluster();
   const now = useNow();
   const can = useCan();

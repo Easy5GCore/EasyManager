@@ -30,6 +30,30 @@ export function validateSystemSearch(s: Record<string, unknown>): {
 
 /* ---------- Cluster ---------- */
 
+/** The Dashboards page's URL state (?p=core&n=a&d=<uid>&range=6h&view=overview). */
+export interface DashSearch {
+  p?: 'core' | 'ims' | 'dns'
+  n?: 'a' | 'b'
+  d?: string
+  range?: string
+  view?: 'overview'
+}
+
+/** The time ranges of the Dashboards page (lib/dashboards.ts RANGES has the same values). */
+export const DASH_RANGE_VALUES = ['15m', '1h', '6h', '24h', '7d', '30d']
+
+/** validateDashSearch keeps only what the Dashboards page understands (a Grafana uid is letters, digits, dash and underscore). */
+export function validateDashSearch(s: Record<string, unknown>): DashSearch {
+  const out: DashSearch = {}
+  if (s.p === 'core' || s.p === 'ims' || s.p === 'dns') out.p = s.p
+  if (s.n === 'a' || s.n === 'b') out.n = s.n
+  if (typeof s.d === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s.d)) out.d = s.d
+  if (typeof s.range === 'string' && DASH_RANGE_VALUES.includes(s.range)) out.range = s.range
+  if (s.view === 'overview') out.view = 'overview'
+  return out
+}
+
+
 /** validateClusterSearch keeps the node whose card is open (/cluster?node=core-b, or manager). */
 export function validateClusterSearch(s: Record<string, unknown>): { node?: string } {
   return typeof s.node === 'string' && /^((core|ims|epdg|dns)-[ab]|manager)$/.test(s.node) ? { node: s.node } : {}
