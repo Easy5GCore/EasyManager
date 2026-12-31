@@ -78,13 +78,6 @@ func (s *Store) Close() error { return s.db.Close() }
 
 func ms(t time.Time) int64 { return t.UnixMilli() }
 
-func msp(t *time.Time) any {
-	if t == nil {
-		return nil
-	}
-	return t.UnixMilli()
-}
-
 func tm(v int64) time.Time { return time.UnixMilli(v).UTC() }
 
 func tmp(v sql.NullInt64) *time.Time {
