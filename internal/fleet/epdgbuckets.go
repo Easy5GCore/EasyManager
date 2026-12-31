@@ -247,11 +247,57 @@ func (r *EpdgReader) producesBuckets(ctx context.Context) (any, error) {
 		ctl = r.Control()
 	}
 	out.Epdg = kb.EpdgState(ctl)
+	if r.Calls24 != nil {
+		n, a := r.Calls24(ctx)
+		ApplyCalls24(&out.Epdg, n, a)
+	}
 	out.Term, out.HoldDownUntil = kb.Term, kb.HoldDownUntil
 	if kb.Alerts != nil {
 		out.Alerts = kb.Alerts
 	}
 	return out, nil
+}
+
+// ApplyCalls24 puts the calls of the last 24 hours on the nodes' serving state and on the buckets (by SWu address).
+func ApplyCalls24(st *cluster.EpdgState, byNode, byAddress map[string]int) {
+	for n, sv := range st.Serving {
+		sv.Calls24h = byNode[n]
+		st.Serving[n] = sv
+	}
+	for i := range st.Buckets {
+		st.Buckets[i].Calls24h = byAddress[st.Buckets[i].Address]
+	}
+}
+
+// CallsWindow is the window of the "Calls (Last 24 h)" count.
+const CallsWindow = 24 * time.Hour
+
+const calls24TTL = 3 * time.Second
+
+// SetCalls24 sets where the calls of the last 24 hours come from (the ePDG history store); one query per few seconds
+// however many pages are subscribed.
+func (s *Service) SetCalls24(f func(ctx context.Context, since time.Time) (byNode, byAddress map[string]int, err error)) {
+	s.calls24Mu.Lock()
+	s.calls24Fn = f
+	s.calls24At = time.Time{}
+	s.calls24Mu.Unlock()
+}
+
+// Calls24 returns the cached counts (refreshed when older than calls24TTL); empty maps when no history is kept.
+func (s *Service) Calls24(ctx context.Context) (map[string]int, map[string]int) {
+	s.calls24Mu.Lock()
+	defer s.calls24Mu.Unlock()
+	if s.calls24Fn == nil {
+		return nil, nil
+	}
+	now := s.o.Now()
+	if s.calls24At.IsZero() || now.Sub(s.calls24At) >= calls24TTL {
+		n, a, err := s.calls24Fn(ctx, now.Add(-CallsWindow))
+		if err == nil {
+			s.calls24Node, s.calls24Addr, s.calls24At = n, a, now
+		}
+	}
+	return s.calls24Node, s.calls24Addr
 }
 
 // ControlActive is the node that holds the ePDG's control role, from the last cluster read ("": not known).
@@ -317,7 +363,7 @@ func (s *Service) epdgBucketReader() *EpdgReader {
 	s.epdgRdMu.Lock()
 	defer s.epdgRdMu.Unlock()
 	if s.epdgRd == nil {
-		s.epdgRd = &EpdgReader{C: s, Control: s.ControlActive}
+		s.epdgRd = &EpdgReader{C: s, Control: s.ControlActive, Calls24: s.Calls24}
 	}
 	return s.epdgRd
 }

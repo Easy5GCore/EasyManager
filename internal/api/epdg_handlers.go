@@ -129,7 +129,9 @@ func (s *Server) epdgLive(w http.ResponseWriter, r *http.Request) {
 
 // epdgReader is the one reader (it remembers which node answered last) shared by the REST view and the sockets.
 func (s *Server) epdgReader() *fleet.EpdgReader {
-	s.epdgOnce.Do(func() { s.epdgRd = &fleet.EpdgReader{C: s.d.Fleet, Control: s.d.Fleet.ControlActive} })
+	s.epdgOnce.Do(func() {
+		s.epdgRd = &fleet.EpdgReader{C: s.d.Fleet, Control: s.d.Fleet.ControlActive, Calls24: s.d.Fleet.Calls24}
+	})
 	return s.epdgRd
 }
 

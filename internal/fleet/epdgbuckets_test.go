@@ -233,3 +233,22 @@ func TestAPinnedBucketIsHeld(t *testing.T) {
 		t.Fatal("a moving bucket is not held yet")
 	}
 }
+
+func TestBucketsLiveCarriesCallsOfTheLast24Hours(t *testing.T) {
+	k := dualKit()
+	r := &EpdgReader{C: k, Calls24: func(context.Context) (map[string]int, map[string]int) {
+		return map[string]int{"a": 5, "b": 2}, map[string]int{"192.0.2.40": 2}
+	}}
+	v, err := r.Produce(context.Background(), "buckets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := v.(EpdgBucketsLive).Epdg
+	if e.Serving["a"].Calls24h != 5 || e.Serving["b"].Calls24h != 2 || e.Buckets[1].Calls24h != 2 || e.Buckets[0].Calls24h != 0 {
+		t.Fatalf("%+v", e)
+	}
+	b, _ := json.Marshal(e.Serving["a"])
+	if !strings.Contains(string(b), `"calls_24h":5`) {
+		t.Fatal(string(b))
+	}
+}

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  FORCE_WORD, answerWords, balance, forceReady, isDual, lastMoveWords, modeOffer, modeOutcome, modeSteps, modeTarget, nodeActionOffer, normBucketsLive, normEpdgState,
+  CALLS_24H_HINT, CALLS_NOW_HINT, FORCE_WORD, answerWords, balance, forceReady, isDual, lastMoveWords, modeOffer, modeOutcome, modeSteps, modeTarget, nodeActionOffer, normBucketsLive, normEpdgState,
   normModeView, pairActionOffer, rollbackText, rowMoveOffer, serveWord, stateView, type Bucket, type EpdgState,
 } from "./epdgbuckets.ts";
 
-const bk = (i: number, holder: string, over: Partial<Bucket> = {}): Bucket => ({ index: i, address: `192.0.2.${30 + i}`, preferred: i % 2 ? "b" : "a", holder, state: holder ? "held" : "free", sessions: 0, calls: 0, ...over });
+const bk = (i: number, holder: string, over: Partial<Bucket> = {}): Bucket => ({ index: i, address: `192.0.2.${30 + i}`, preferred: i % 2 ? "b" : "a", holder, state: holder ? "held" : "free", sessions: 0, calls: 0, calls_24h: 0, ...over });
 const dual = (over: Partial<EpdgState> = {}): EpdgState => ({
   mode: "dual-active", control_active: "a",
-  serving: { a: { ready: true, sessions: 4, calls: 1, held: 2, draining: false }, b: { ready: true, sessions: 3, calls: 0, held: 2, draining: false } },
+  serving: { a: { ready: true, sessions: 4, calls: 1, calls_24h: 0, held: 2, draining: false }, b: { ready: true, sessions: 3, calls: 0, calls_24h: 0, held: 2, draining: false } },
   buckets: [bk(0, "a"), bk(1, "b"), bk(2, "a"), bk(3, "b")], ...over,
 });
 
@@ -138,4 +138,14 @@ test("pair mode warning and controller words", async () => {
   assert.equal(controllerWords(mixed.nodes[1]), "Node B: v0.5.7 (Restart Needed)");
   assert.equal(controllerWords({ node: "a", controller: "", controller_stale: false }), "Node A: Not Reported");
   assert.equal(mixed.nodes[1].peer_mode, "dual-active");
+});
+
+test("the calls of the last 24 hours are read per node and per bucket, 0 when absent", () => {
+  const e = normEpdgState({ mode: "dual-active", serving: { a: { calls: 1, calls_24h: 7 }, b: { calls: 0 } }, buckets: [{ index: 0, address: "x", calls_24h: 3 }, { index: 1, address: "y" }] });
+  assert.equal(e.serving.a?.calls_24h, 7);
+  assert.equal(e.serving.a?.calls, 1);
+  assert.equal(e.serving.b?.calls_24h, 0);
+  assert.deepEqual(e.buckets.map((b) => b.calls_24h), [3, 0]);
+  assert.match(CALLS_24H_HINT, /last 24 hours/);
+  assert.match(CALLS_NOW_HINT, /in progress/);
 });

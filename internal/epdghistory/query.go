@@ -321,3 +321,32 @@ func (s *Store) movesByID(ctx context.Context, ids []int64) []HistoryMove {
 	}
 	return out
 }
+
+// CallCounts are calls counted per node and per SWu address.
+type CallCounts struct {
+	ByNode    map[string]int `json:"by_node"`
+	ByAddress map[string]int `json:"by_address"`
+}
+
+// CallsSince counts the calls that started at or after since and are real: a call found by a QCI 1 or 2 bearer (EBI not
+// 0) always counts; a call found only by its media (EBI 0, no bearer of its own) counts when an IMS call record matched
+// it or the lookup is still pending (corr 0 or 1). Media with no IMS record (corr 2) is a false positive, such as the
+// phone's periodic data bursts that look like a short call, and is left out. One indexed query (calls_start).
+func (s *Store) CallsSince(ctx context.Context, since time.Time) (CallCounts, error) {
+	out := CallCounts{ByNode: map[string]int{}, ByAddress: map[string]int{}}
+	rows, err := s.db.QueryContext(ctx, `SELECT node, address, COUNT(*) FROM calls WHERE start_ms >= ? AND (ebi != 0 OR corr != 2) GROUP BY node, address`, ms(since))
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var node, addr string
+		var n int
+		if err := rows.Scan(&node, &addr, &n); err != nil {
+			return out, err
+		}
+		out.ByNode[node] += n
+		out.ByAddress[addr] += n
+	}
+	return out, rows.Err()
+}

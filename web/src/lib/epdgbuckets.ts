@@ -15,6 +15,8 @@ export interface BucketServing {
   ready: boolean;
   sessions: number;
   calls: number;
+  /** Calls that started on the node in the last 24 hours (call history; 0 when not known). */
+  calls_24h: number;
   held: number;
   draining: boolean;
   /** Load balancing: the node's weight and its target and actual share of the sessions, in percent. */
@@ -41,6 +43,8 @@ export interface Bucket {
   state: string;
   sessions: number;
   calls: number;
+  /** Calls that started on the bucket's address in the last 24 hours. */
+  calls_24h: number;
   last_move?: BucketMove;
 }
 export interface EpdgState {
@@ -59,6 +63,10 @@ export interface BucketsLive {
   alerts: string[];
 }
 
+/** The hints of the two call counts (Title Case labels, one place for the card and the table). */
+export const CALLS_NOW_HINT = "Wi-Fi calls in progress: a voice bearer, or voice-rate media in the last 30 s.";
+export const CALLS_24H_HINT = "Wi-Fi calls that started on this node in the last 24 hours, from the call history (media bursts with no IMS call are left out).";
+
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 const num = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : 0);
 const rec = (x: unknown): Record<string, unknown> => (x !== null && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
@@ -66,7 +74,7 @@ const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 
 function normServing(x: unknown): BucketServing {
   const o = rec(x);
-  return { ready: o.ready === true, sessions: num(o.sessions), calls: num(o.calls), held: num(o.held), draining: o.draining === true, weight: num(o.weight), target_share: num(o.target_share), actual_share: num(o.actual_share) };
+  return { ready: o.ready === true, sessions: num(o.sessions), calls: num(o.calls), calls_24h: num(o.calls_24h), held: num(o.held), draining: o.draining === true, weight: num(o.weight), target_share: num(o.target_share), actual_share: num(o.actual_share) };
 }
 
 /** normEpdgState reads the model's pair.epdg (or the live view's epdg): any piece may be missing. */
@@ -78,7 +86,7 @@ export function normEpdgState(x: unknown): EpdgState {
   const buckets = arr(o.buckets).map((b) => {
     const r = rec(b);
     const m = rec(r.last_move);
-    const bk: Bucket = { index: num(r.index), address: str(r.address), preferred: str(r.preferred), holder: str(r.holder), state: str(r.state), sessions: num(r.sessions), calls: num(r.calls) };
+    const bk: Bucket = { index: num(r.index), address: str(r.address), preferred: str(r.preferred), holder: str(r.holder), state: str(r.state), sessions: num(r.sessions), calls: num(r.calls), calls_24h: num(r.calls_24h) };
     if (m.at || m.to) bk.last_move = { at: str(m.at), from: str(m.from), to: str(m.to), reason: str(m.reason) };
     return bk;
   });
