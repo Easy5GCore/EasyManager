@@ -105,7 +105,7 @@ func countItems(items []Item) Counts {
 // PreviewPart is one part of a preview.
 type PreviewPart struct {
 	Part   string `json:"part" example:"EasyOpen5GS" doc:"The product"`
-	Kind   string `json:"kind" enum:"core,ims,dns,epdg-a,epdg-b,easymanager" doc:"The part's key in the item URLs"`
+	Kind   string `json:"kind" enum:"core,ims,dns,epdg-a,epdg-b,agw-a,agw-b,easymanager" doc:"The part's key in the item URLs"`
 	Node   string `json:"node,omitempty" required:"false" doc:"The node the part is compared with"`
 	Title  string `json:"title" example:"EasyOpen5GS (Node A)"`
 	Status string `json:"status" enum:"pending,running,ok,error,unsupported"`
@@ -394,7 +394,7 @@ func (s *Service) previewPart(sc *jobs.StepContext, st *previewState, kind strin
 	if err != nil {
 		return err
 	}
-	epdg := kind == KindEpdgA || kind == KindEpdgB
+	epdg := IsNodePart(kind)
 	var stage string
 	var inspCounts map[string]any
 	if epdg {

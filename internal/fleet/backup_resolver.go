@@ -52,8 +52,11 @@ func (s *Service) BackupResolve(ctx context.Context, kind string) (clusterbackup
 	if IsEpdgKey(kind) {
 		pairKind, letter = cluster.KindEPDG, strings.TrimPrefix(kind, "epdg-")
 	}
+	if IsAgwKey(kind) {
+		pairKind, letter = cluster.KindAGW, strings.TrimPrefix(kind, "agw-")
+	}
 	tgt := clusterbackup.Target{Product: productName(pairKind)}
-	if kind == cluster.KindDNS || kind == cluster.KindCore || kind == cluster.KindIMS || IsEpdgKey(kind) {
+	if kind == cluster.KindDNS || kind == cluster.KindCore || kind == cluster.KindIMS || IsEpdgKey(kind) || IsAgwKey(kind) {
 		// valid
 	} else {
 		return nil, tgt, &InputError{"unknown backup part: " + kind}
@@ -81,6 +84,20 @@ func (s *Service) BackupResolve(ctx context.Context, kind string) (clusterbackup
 	}
 	if tgt.Hostname == "" {
 		return nil, tgt, clusterbackup.Skip("%s node %s is not in the cluster", tgt.Product, strings.ToUpper(letter))
+	}
+	if IsAgwKey(kind) {
+		st, err := s.agwNode(letter)
+		if errors.Is(err, ErrAgwNodeNotOwned) {
+			return nil, tgt, clusterbackup.Skip("EasyManager has not claimed the Wi-Fi gateway node %s: take ownership of it on Adopt and Own", strings.ToUpper(letter))
+		}
+		if err != nil {
+			return nil, tgt, err
+		}
+		cl, err := st.client(0)
+		if err != nil {
+			return nil, tgt, &ReachError{err}
+		}
+		return &clusterbackup.HTTPClient{Base: cl.Base, Token: cl.Token, HTTP: cl.HTTP}, tgt, nil
 	}
 	if IsEpdgKey(kind) {
 		st, err := s.epdgNode(letter)

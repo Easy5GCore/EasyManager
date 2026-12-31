@@ -305,11 +305,14 @@ func TestAdoptStoresTheClusterReadOnly(t *testing.T) {
 		v.Cluster.CoreFingerprint != f.fingerprint() || v.Cluster.AdoptedFrom != f.srv.URL {
 		t.Fatalf("cluster %+v", v.Cluster)
 	}
-	if len(v.Pairs) != 4 {
+	if len(v.Pairs) != len(cluster.Kinds) {
 		t.Fatalf("%d pairs", len(v.Pairs))
 	}
 	nodes := 0
 	for i, p := range v.Pairs {
+		if p.Kind == cluster.KindAGW && p.State == "absent" && len(p.Nodes) == 0 {
+			continue // the fixture's core predates the Wi-Fi gateway
+		}
 		if p.Kind != cluster.Kinds[i] || len(p.Nodes) != 2 || p.Nodes[0].Letter != "a" || p.Nodes[1].Letter != "b" {
 			t.Fatalf("pair %d: %+v", i, p)
 		}
@@ -329,7 +332,8 @@ func TestAdoptStoresTheClusterReadOnly(t *testing.T) {
 	if ims := v.Pairs[1]; ims.Nodes[1].APIURL != "https://192.0.2.21:8443" || ims.Nodes[1].CertPin != "" {
 		t.Errorf("ims b %+v", ims.Nodes[1])
 	}
-	if v.Live.Model == nil || !v.Live.OK || len(v.Live.Model.Pairs) != 4 {
+	// every kind is listed: the fixture's core predates the Wi-Fi gateway, whose absent entry EasyManager adds
+	if v.Live.Model == nil || !v.Live.OK || len(v.Live.Model.Pairs) != len(cluster.Kinds) {
 		t.Fatalf("live %+v", v.Live)
 	}
 	for _, p := range v.Live.Model.Pairs {
@@ -512,11 +516,14 @@ func TestAdoptASingleNodeCluster(t *testing.T) {
 		t.Errorf("one core node, nothing to confirm: %+v", v.Core)
 	}
 	for _, p := range v.Pairs {
+		if p.Kind == cluster.KindAGW && p.State == "absent" {
+			continue // the fixture's core predates the Wi-Fi gateway
+		}
 		if p.Paired || len(p.Nodes) != 1 || p.Nodes[0].Letter != "a" || p.Nodes[0].Role != "single" || p.Active != "a" {
 			t.Errorf("%s: %+v", p.Kind, p)
 		}
 	}
-	if v.Live.Model == nil || len(v.Live.Model.Pairs) != 4 {
+	if v.Live.Model == nil || len(v.Live.Model.Pairs) != len(cluster.Kinds) {
 		t.Errorf("live model: %+v", v.Live.Model)
 	}
 }

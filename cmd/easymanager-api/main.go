@@ -25,6 +25,7 @@ import (
 	"github.com/Easy5GCore/EasyCore-HA/diag"
 	"github.com/Easy5GCore/EasyCore-HA/hactl"
 	"github.com/Easy5GCore/EasyCore-HA/hostjob"
+	"github.com/Easy5GCore/EasyManager/internal/agwhistory"
 	"github.com/Easy5GCore/EasyManager/internal/api"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
@@ -249,8 +250,22 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 			return cc.ByNode, cc.ByAddress, err
 		})
 	}
+	agwHistory, err := agwhistory.New(agwhistory.Options{
+		Dir: filepath.Join(cfg.StateDir, "agw-history"), Caller: fleetSvc, Log: log,
+		Publish: func(topic, typ string, data any) { hub.Publish(ws.Event{Topic: topic, Type: typ, Data: data}) },
+	})
+	if err != nil {
+		// the rest of EasyManager runs without it (the gateway's History page answers 503)
+		log.Error("agw history: cannot open its store", "err", err)
+		agwHistory = nil
+	} else {
+		defer agwHistory.Close()
+		go agwHistory.Run(ctx)
+		fleetSvc.SetAgwAuthStats(agwHistory.Store().AuthStats)
+	}
 	deps := api.Deps{
 		EpdgHistory: epdgHistory,
+		AgwHistory:  agwHistory,
 		Alerts:      alertSvc,
 		CentralLogs: centralLog,
 		Releases:    relStore, SelfUpgrade: selfSvc, OS: osSvc, Diag: diagMgr,

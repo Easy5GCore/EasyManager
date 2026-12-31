@@ -26,6 +26,7 @@ import (
 
 	"github.com/Easy5GCore/EasyCore-HA/diag"
 
+	"github.com/Easy5GCore/EasyManager/internal/agwhistory"
 	"github.com/Easy5GCore/EasyManager/internal/alerts"
 	"github.com/Easy5GCore/EasyManager/internal/appconfig"
 	"github.com/Easy5GCore/EasyManager/internal/audit"
@@ -108,6 +109,8 @@ type Deps struct {
 	CentralLogs *centrallog.Service
 	// EpdgHistory is the ePDG pair's history (nil: the /epdg/history operations answer 503).
 	EpdgHistory *epdghistory.Service
+	// AgwHistory is the Wi-Fi gateway's history (nil: the /agw/history operations answer 503).
+	AgwHistory *agwhistory.Service
 	// Network is the exchange directory with the root network helper (nil: the
 	// /system/network operations answer 503); NetExec reads the live state
 	// (nil: the real ip and vtysh); Now is the clock (nil: the wall clock).
@@ -138,6 +141,8 @@ type Server struct {
 	// the ePDG live reader (epdg_handlers.go): one for the REST view and the sockets
 	epdgOnce sync.Once
 	epdgRd   *fleet.EpdgReader
+	agwOnce  sync.Once
+	agwRd    *fleet.AgwReader
 }
 
 func init() {
@@ -234,6 +239,7 @@ func NewServer(d Deps) *Server {
 	s := &Server{d: d}
 	s.wireHA()
 	s.StartEpdgLive()
+	s.StartAgwLive()
 	return s
 }
 
@@ -254,6 +260,9 @@ func (s *Server) handler() http.Handler {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 
+	// A phone fetches its Passpoint profile here without a session (a 15-minute random link, agw_handlers.go).
+	r.Get("/passpoint/{token}", s.passpointShared)
+
 	if s.d.Console != nil {
 		// The products' own pages (design section 10): a browser session is
 		// required, and the proxy applies its own CSRF rules to writes.
@@ -271,6 +280,9 @@ func (s *Server) handler() http.Handler {
 		// A standby node's own scope (fleet.StandbyPathAllowed), forwarded with the product's owner token.
 		ar.HandleFunc("/standby/{product}/{node}/*", s.standbyProxy)
 		ar.Get("/epdg-live/{what}", s.epdgLive)
+		// The Wi-Fi gateway nodes' management APIs (internal/fleet/agw.go), forwarded with the node's owner token.
+		ar.HandleFunc("/agw/{node}/*", s.agwProxy)
+		ar.Get("/agw-live/{what}", s.agwLive)
 		// huma's own docs page loads its renderer from a CDN, which an
 		// offline EasyManager can't reach; the web UI has the API reference.
 		ar.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
@@ -358,6 +370,7 @@ func (s *Server) handler() http.Handler {
 		s.registerEpdgBuckets()
 		s.registerEpdgBalance()
 		s.registerEpdgHistory()
+		s.registerAgw()
 	})
 
 	r.NotFound(s.staticHandler().ServeHTTP)

@@ -208,7 +208,7 @@ type SwitchOutcome struct {
 // standby) or could not be reached at all, so a request is never repeated.
 func (s *Service) Switchover(ctx context.Context, pair, node string) (*SwitchOutcome, error) {
 	if !validKind(pair) {
-		return nil, &InputError{"the pair is core, ims, epdg or dns"}
+		return nil, &InputError{"the pair is core, ims, epdg, dns or agw"}
 	}
 	if node != "a" && node != "b" {
 		return nil, &InputError{"the node is a or b"}
@@ -216,6 +216,12 @@ func (s *Service) Switchover(ctx context.Context, pair, node string) (*SwitchOut
 	if pair == cluster.KindEPDG {
 		// A claimed ePDG switches over through its own API; one EasyManager does not hold goes through the core.
 		if out, handled, err := s.epdgSwitchover(ctx, node); handled {
+			return out, err
+		}
+	}
+	if pair == cluster.KindAGW {
+		// EasyManager owns the Wi-Fi gateway: it switches the pair through the nodes' own API, never through the core.
+		if out, handled, err := s.agwSwitchover(ctx, node); handled {
 			return out, err
 		}
 	}

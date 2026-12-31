@@ -38,7 +38,10 @@ const (
 	// OwnerEpdgASecret and OwnerEpdgBSecret: each ePDG node is claimed with its own code and holds its own owner token.
 	OwnerEpdgASecret = "fleet.owner.epdg-a.token"
 	OwnerEpdgBSecret = "fleet.owner.epdg-b.token"
-	instanceSecret   = "fleet.instance_id"
+	// OwnerAgwASecret and OwnerAgwBSecret: each Wi-Fi gateway node is claimed with its own code, like the ePDG.
+	OwnerAgwASecret = "fleet.owner.agw-a.token"
+	OwnerAgwBSecret = "fleet.owner.agw-b.token"
+	instanceSecret  = "fleet.instance_id"
 )
 
 // The node side's paths (under its API base).
@@ -81,8 +84,8 @@ func (e *OwnerRefused) Error() string { return e.Msg }
 
 // Ownership is one product's ownership as EasyManager sees it.
 type Ownership struct {
-	Product     string     `json:"product" enum:"core,ims,epdg,dns" doc:"The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)"`
-	State       string     `json:"state" enum:"owned,partly_owned,not_owned,through_core,absent" doc:"owned: EasyManager holds the product's owner token (the ePDG: of both nodes); partly_owned: the ePDG, one node claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster"`
+	Product     string     `json:"product" enum:"core,ims,epdg,dns,agw" doc:"The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG), dns (EasyDNS) or agw (the Wi-Fi gateway, EasyAGW)"`
+	State       string     `json:"state" enum:"owned,partly_owned,not_owned,through_core,absent" doc:"owned: EasyManager holds the product's owner token (the ePDG and the Wi-Fi gateway: of each node); partly_owned: the ePDG or the Wi-Fi gateway, one node of two claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster"`
 	Label       string     `json:"label" example:"Owned Through the Core" doc:"The state in the words the UI shows: Owned, Partly Owned (the ePDG), Not Owned, Owned Through the Core (EasyDNS), Through Core (the ePDG) or Not Set Up"`
 	Since       *time.Time `json:"since,omitempty" required:"false" doc:"When EasyManager claimed the product (owned)"`
 	TokenPrefix string     `json:"token_prefix,omitempty" required:"false" doc:"The owner token's prefix as the product reports it; never the token"`
@@ -90,8 +93,8 @@ type Ownership struct {
 	RecordOK    bool       `json:"record_ok" doc:"The product accepted EasyManager's owner record (name, version, URL, nodes with pins, caller addresses) as it is now"`
 	RecordAt    *time.Time `json:"record_at,omitempty" required:"false" doc:"When the product last accepted the record"`
 	RecordError string     `json:"record_error,omitempty" required:"false" doc:"Why the last attempt to send the record failed; EasyManager retries at every poll"`
-	// Nodes: the ePDG's two nodes, each claimed on its own.
-	Nodes    []OwnedNode `json:"nodes,omitempty" required:"false" doc:"The ePDG only: each node's claim (an ePDG node is claimed with its own owner code)"`
+	// Nodes: the ePDG's (and the Wi-Fi gateway's) two nodes, each claimed on its own.
+	Nodes    []OwnedNode `json:"nodes,omitempty" required:"false" doc:"The ePDG and the Wi-Fi gateway only: each node's claim (their nodes are claimed with their own owner codes)"`
 	PeerNote string      `json:"peer_note,omitempty" required:"false" doc:"A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept"`
 }
 
@@ -123,10 +126,34 @@ func EpdgKey(letter string) string { return "epdg-" + letter }
 // IsEpdgKey reports an ePDG owner key.
 func IsEpdgKey(k string) bool { return k == "epdg-a" || k == "epdg-b" }
 
+// AgwSpec is the Wi-Fi gateway kit's owner claim (EasyAGW's easyagw-api): the ePDG's protocol with its own code
+// prefix. It must match mgmt.Spec in EasyAGW.
+var AgwSpec = ownerclaim.Spec{
+	Product:    "easyagw",
+	CodePrefix: "eagw-owner1:",
+	Name:       "EasyAGW",
+	PathHello:  "/api/v1/owner/claim/hello",
+	PathClaim:  "/api/v1/owner/claim",
+	NoCodeHint: " (run `easyagw-api owner-code` as root on the node)",
+}
+
+// AgwKey is the owner key of a Wi-Fi gateway node ("agw-a", "agw-b").
+func AgwKey(letter string) string { return "agw-" + letter }
+
+// IsAgwKey reports a Wi-Fi gateway owner key.
+func IsAgwKey(k string) bool { return k == "agw-a" || k == "agw-b" }
+
+// isNodeKey reports the owner key of a product claimed node by node (the ePDG and the Wi-Fi gateway): each node holds
+// its own owner token, and there is no pair-wide owner endpoint to follow.
+func isNodeKey(k string) bool { return IsEpdgKey(k) || IsAgwKey(k) }
+
 // pairOf is the pair a owner key belongs to.
 func pairOf(k string) string {
-	if IsEpdgKey(k) {
+	switch {
+	case IsEpdgKey(k):
 		return cluster.KindEPDG
+	case IsAgwKey(k):
+		return cluster.KindAGW
 	}
 	return k
 }
@@ -234,8 +261,12 @@ func ownerSpec(product string) (ownerclaim.Spec, string, error) {
 		return EpdgSpec, OwnerEpdgASecret, nil
 	case "epdg-b":
 		return EpdgSpec, OwnerEpdgBSecret, nil
+	case "agw-a":
+		return AgwSpec, OwnerAgwASecret, nil
+	case "agw-b":
+		return AgwSpec, OwnerAgwBSecret, nil
 	}
-	return ownerclaim.Spec{}, "", &InputError{fmt.Sprintf("product %q cannot be owned directly: pick core, ims, dns or epdg (with its node a or b)", product)}
+	return ownerclaim.Spec{}, "", &InputError{fmt.Sprintf("product %q cannot be owned directly: pick core, ims, dns, epdg or agw (the last two with their node a or b)", product)}
 }
 
 func (s *Service) identity() Identity {
@@ -329,6 +360,8 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 			}
 		case cluster.KindEPDG:
 			s.epdgOwnershipLocked(&o, epdgExpected(pairs))
+		case cluster.KindAGW:
+			s.agwOwnershipLocked(&o, agwExpected(pairs))
 		default:
 			if st := s.owners[k]; st != nil {
 				c := st.claimed
@@ -350,7 +383,7 @@ func (s *Service) ownershipsLocked(pairs []Pair) []Ownership {
 // OwnRequest takes ownership of one product with its owner code.
 type OwnRequest struct {
 	Product string
-	// Node: the ePDG's node (a or b) the code belongs to; each ePDG node is claimed with its own code.
+	// Node: the ePDG's or the Wi-Fi gateway's node (a or b) the code belongs to; each of their nodes is claimed with its own code.
 	Node string
 	// Code is the owner code. EasyDNS only: empty means the transfer the
 	// core made (TransferDNS), claimed once Fingerprint, the one the
@@ -408,6 +441,12 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 		}
 		in.Product = EpdgKey(in.Node)
 	}
+	if in.Product == cluster.KindAGW {
+		if in.Node != "a" && in.Node != "b" {
+			return nil, &InputError{"the Wi-Fi gateway is claimed one node at a time: say which node the code belongs to (a or b)"}
+		}
+		in.Product = AgwKey(in.Node)
+	}
 	spec, ref, err := ownerSpec(in.Product)
 	if err != nil {
 		return nil, err
@@ -418,7 +457,7 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a == nil && !IsEpdgKey(in.Product) && in.Via != ViaPreseed {
+	if a == nil && !isNodeKey(in.Product) && in.Via != ViaPreseed {
 		return nil, ErrNotAdopted
 	}
 	s.mu.Lock()
@@ -525,6 +564,10 @@ func (s *Service) Own(ctx context.Context, in OwnRequest) (*OwnResult, error) {
 					sc.Detail("Each ePDG node is claimed with its own owner code: nothing to learn")
 					return nil
 				}
+				if IsAgwKey(in.Product) {
+					sc.Detail("Each Wi-Fi gateway node is claimed with its own owner code: nothing to learn")
+					return nil
+				}
 				refresh := s.refreshPeers
 				if in.Product == cluster.KindDNS {
 					// EasyDNS lists no nodes: the core that claimed them does.
@@ -619,7 +662,7 @@ func (o *ownState) client(timeout time.Duration) (*Core, error) {
 // A single node, an ePDG node (claimed per node) and a pair whose active node
 // is not known (yet) use the claimed node.
 func (s *Service) ownerClient(ctx context.Context, st *ownState, timeout time.Duration) (*Core, error) {
-	if !IsEpdgKey(st.product) && s.o.DB != nil {
+	if !isNodeKey(st.product) && s.o.DB != nil {
 		if base, pin, ok := s.activeNodeOf(ctx, st); ok {
 			s.mu.Lock()
 			tok := st.token
@@ -648,7 +691,7 @@ func (s *Service) activeNodeOf(ctx context.Context, st *ownState) (base, pin str
 	if !t.Known && st.product == cluster.KindDNS {
 		_ = s.learnDNSNodes(ctx)
 		s.fillTarget(t, pair, st)
-	} else if !t.Known && st.product != cluster.KindDNS && !IsEpdgKey(st.product) {
+	} else if !t.Known && st.product != cluster.KindDNS && !isNodeKey(st.product) {
 		// After a restart nothing is learned: ask the claimed node (it may be
 		// the standby) for its pair, at most every peerRefreshEvery.
 		s.peerRefresh(ctx, st)
@@ -681,6 +724,9 @@ func productName(product string) string {
 	}
 	if IsEpdgKey(product) {
 		return "EasyCore-ePDG"
+	}
+	if IsAgwKey(product) || product == cluster.KindAGW {
+		return "EasyAGW"
 	}
 	return "EasyIMS"
 }
@@ -942,6 +988,8 @@ func (s *Service) Release(ctx context.Context, product string) (*ReleaseResult, 
 		res.Note = name + " accepted the release: it is standalone again with its configuration intact."
 	case IsEpdgKey(product):
 		res.Note = "EasyManager forgot the owner token. The ePDG node is released on the node: run easycore-epdg-api owner-release as root there (or any kit script with --release-owner)."
+	case IsAgwKey(product):
+		res.Note = "EasyManager forgot the owner token. The Wi-Fi gateway node is released on the node: run easyagw-api owner-release as root there (or deploy/install.sh --release-owner)."
 	case product == cluster.KindDNS:
 		res.Note = "EasyManager forgot the owner token, but EasyDNS did not accept the release: release it on EasyDNS's Integrations > Owner page, or run easydnsctl owner release on the node. Until then EasyDNS still names EasyManager as its owner."
 	case product == cluster.KindCore:

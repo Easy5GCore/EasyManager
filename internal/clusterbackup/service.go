@@ -309,6 +309,10 @@ func stepTitle(kind string) string {
 		return "Back up the ePDG, node A"
 	case KindEpdgB:
 		return "Back up the ePDG, node B"
+	case KindAgwA:
+		return "Back up the Wi-Fi gateway, node A"
+	case KindAgwB:
+		return "Back up the Wi-Fi gateway, node B"
 	}
 	return "Back up EasyManager's database"
 }
@@ -344,7 +348,7 @@ func (s *Service) Create(ctx context.Context, r Request) (uint64, error) {
 	b := &run{s: s, id: id, seal: seal, req: r, plan: plan, now: now, stage: stage}
 	b.man = Manifest{Cluster: plan.Name, CreatedAt: now, ManagerVersion: s.d.Version, Trigger: r.Trigger, Plan: plan}
 	var steps []jobs.Step
-	for _, kind := range AllKinds {
+	for _, kind := range PartKinds(plan) {
 		steps = append(steps, jobs.Step{Name: stepTitle(kind), Do: func(sc *jobs.StepContext) error { return b.part(sc, kind) }})
 	}
 	steps = append(steps, jobs.Step{Name: "Encrypt everything into one file", Do: b.finish})
@@ -425,7 +429,7 @@ func (b *run) part(sc *jobs.StepContext, kind string) error {
 		p.ProductVersion = tgt.Version
 		if err == nil {
 			var pb *ProductBackup
-			if kind == KindEpdgA || kind == KindEpdgB {
+			if IsNodePart(kind) {
 				pb, err = takeEpdg(sc, c, pass, path)
 			} else {
 				pb, err = takeFull(sc, c, pass, path, b.s.d.Poller)

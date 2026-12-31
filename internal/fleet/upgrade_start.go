@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/Easy5GCore/EasyManager/internal/cluster"
 	"github.com/Easy5GCore/EasyManager/internal/jobs"
@@ -115,7 +116,7 @@ type UpgradeNode struct {
 
 // UpgradeProduct is one product in the Upgrades view.
 type UpgradeProduct struct {
-	Product  string        `json:"product" enum:"core,ims,dns,epdg,manager"`
+	Product  string        `json:"product" enum:"core,ims,dns,epdg,agw,manager"`
 	Name     string        `json:"name"`
 	Owned    bool          `json:"owned" doc:"EasyManager holds the product's owner token (every node, for the ePDG): it can upgrade it"`
 	Single   bool          `json:"single"`
@@ -182,6 +183,22 @@ func (s *Service) UpgradeView(ctx context.Context, store *relstore.Store) ([]Upg
 		}
 		p.Load = loadFromOverview(kind, ov)
 		p.Warning = upgradeWarning(kind, p.Single)
+		out = append(out, p)
+	}
+	// The Wi-Fi gateway: listed with its nodes' kits; it is upgraded by ref on its own Upgrade page (no release bundle).
+	if owned := s.AgwOwnedNodes(); len(owned) > 0 {
+		p := UpgradeProduct{Product: cluster.KindAGW, Name: "Wi-Fi Gateway", Nodes: []UpgradeNode{}, Releases: []string{}, Owned: true, Single: len(owned) == 1}
+		for _, n := range owned {
+			nd := UpgradeNode{Node: n}
+			var st agwStatus
+			if err := s.AgwCall(ctx, n, http.MethodGet, "/api/v1/status", nil, &st); err != nil {
+				nd.Error = err.Error()
+			} else {
+				nd.Role, nd.Version = st.Role, firstNonEmpty(st.Kit.Describe, short(st.Kit.Commit))
+			}
+			p.Nodes = append(p.Nodes, nd)
+		}
+		p.Warning = "The Wi-Fi gateway is upgraded by kit ref on its own Upgrade page (Wi-Fi Gateway, System, Upgrade): the standby node first, then Make Active"
 		out = append(out, p)
 	}
 	return out, nil

@@ -993,6 +993,8 @@ type EpdgUpgradeView struct {
 var EpdgLatestURL = "https://api.github.com/repos/Easy5GCore/EasyCore-ePDG/commits/main"
 
 type latestCache struct {
+	// url is the GitHub commits URL to read ("" : the ePDG kit's, EpdgLatestURL).
+	url string
 	mu  sync.Mutex
 	at  time.Time
 	sha string
@@ -1009,7 +1011,11 @@ func (c *latestCache) get(ctx context.Context, now time.Time) (string, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: 10 * time.Second}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, EpdgLatestURL, nil)
+	src := c.url
+	if src == "" {
+		src = EpdgLatestURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
 	if err != nil {
 		return "", err
 	}

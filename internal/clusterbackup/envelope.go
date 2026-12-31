@@ -41,11 +41,45 @@ const (
 	KindDNS     = "dns"
 	KindEpdgA   = "epdg-a"
 	KindEpdgB   = "epdg-b"
+	KindAgwA    = "agw-a"
+	KindAgwB    = "agw-b"
 	KindManager = "easymanager"
 )
 
+// IsNodePart reports a part taken from one node of a kit-based pair (the ePDG and the Wi-Fi gateway): its node's
+// backup streams in one answer and is restored with the kit's restore call.
+func IsNodePart(kind string) bool {
+	return kind == KindEpdgA || kind == KindEpdgB || kind == KindAgwA || kind == KindAgwB
+}
+
+// IsAgwPart reports a Wi-Fi gateway node's part.
+func IsAgwPart(kind string) bool { return kind == KindAgwA || kind == KindAgwB }
+
+// planHas reports a pair of the kind with nodes in the plan.
+func planHas(plan Plan, kind string) bool {
+	for _, p := range plan.Pairs {
+		if p.Kind == kind && len(p.Nodes) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// PartKinds are the parts a backup of the plan takes: every part, the Wi-Fi gateway's only when the cluster has one
+// (a cluster without it keeps complete backups).
+func PartKinds(plan Plan) []string {
+	out := make([]string, 0, len(AllKinds))
+	for _, k := range AllKinds {
+		if IsAgwPart(k) && !planHas(plan, "agw") {
+			continue
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
 // AllKinds are the parts in the order they are made. The restore order is RestoreOrder.
-var AllKinds = []string{KindDNS, KindCore, KindIMS, KindEpdgA, KindEpdgB, KindManager}
+var AllKinds = []string{KindDNS, KindCore, KindIMS, KindEpdgA, KindEpdgB, KindAgwA, KindAgwB, KindManager}
 
 // PartFile is the tar entry name of a part.
 func PartFile(kind string) string {
@@ -64,7 +98,7 @@ const (
 
 // Part is one entry of the manifest.
 type Part struct {
-	Kind    string `json:"kind" enum:"core,ims,dns,epdg-a,epdg-b,easymanager" doc:"What the part is: a product's pair (taken from its active node), one ePDG node, or EasyManager's own database"`
+	Kind    string `json:"kind" enum:"core,ims,dns,epdg-a,epdg-b,agw-a,agw-b,easymanager" doc:"What the part is: a product's pair (taken from its active node), one ePDG or Wi-Fi gateway node, or EasyManager's own database"`
 	Product string `json:"product" example:"EasyOpen5GS" doc:"The product's name"`
 	Node    string `json:"node,omitempty" required:"false" enum:",a,b" doc:"The node the part was taken from"`
 	// Hostname is the node's host name when the part was taken (a restore onto it types it to confirm).
@@ -94,7 +128,7 @@ type PlanNode struct {
 
 // PlanPair is one pair of the plan.
 type PlanPair struct {
-	Kind    string     `json:"kind" enum:"core,ims,epdg,dns"`
+	Kind    string     `json:"kind" enum:"core,ims,epdg,dns,agw"`
 	Product string     `json:"product"`
 	Name    string     `json:"name,omitempty" required:"false"`
 	Paired  bool       `json:"paired"`

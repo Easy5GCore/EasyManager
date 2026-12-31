@@ -23,7 +23,7 @@ type Alert struct {
 	Key      string    `json:"key" doc:"A stable key: the same condition has the same key from poll to poll"`
 	Severity string    `json:"severity" enum:"critical,warning,info"`
 	Product  string    `json:"product" example:"EasyOpen5GS" doc:"The product the alert is about (EasyManager for its own)"`
-	Pair     string    `json:"pair" enum:",core,ims,epdg,dns" doc:"The pair the alert is about; empty for EasyManager's own"`
+	Pair     string    `json:"pair" enum:",core,ims,epdg,dns,agw" doc:"The pair the alert is about; empty for EasyManager's own"`
 	Node     string    `json:"node" enum:",a,b" doc:"The node the alert is about; empty when it concerns the pair or EasyManager"`
 	Text     string    `json:"text" doc:"What is wrong, in words"`
 	Source   string    `json:"source" enum:"core,cluster,manager" doc:"core: an alert a core node raised (GET /ha/status); cluster: read from the core's cluster view; manager: EasyManager's own"`
@@ -111,6 +111,10 @@ func (s *Service) buildAlertsLocked(a *adoption, now time.Time, statuses map[str
 			pairURL := func(mgmt string) string {
 				if p.Kind == cluster.KindEPDG {
 					return coreURL
+				}
+				if p.Kind == cluster.KindAGW {
+					// the gateway has no web UI of its own: its pages are EasyManager's
+					return "/c/agw/ha"
 				}
 				if mgmt == "" {
 					for _, n := range p.Nodes {

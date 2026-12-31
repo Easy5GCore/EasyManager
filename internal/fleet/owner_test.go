@@ -346,7 +346,7 @@ func stateOf(t *testing.T, s *Service, kind string) Ownership {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Ownership) != 4 {
+	if len(v.Ownership) != len(cluster.Kinds) {
 		t.Fatalf("ownership list: %+v", v.Ownership)
 	}
 	for _, o := range v.Ownership {

@@ -116,6 +116,9 @@ type Service struct {
 	// the ePDG pair bootstrap (guarded by upgradeMu too)
 	bootstrapJob uint64
 	latest       latestCache
+	// the Wi-Fi gateway's jobs (guarded by upgradeMu too): pair bootstrap, upgrade or rollback, Add Product setup
+	agwBootJob, agwUpgradeJob, agwSetupJob uint64
+	agwLatest                              latestCache
 	// the ePDG's bucket state (epdgbuckets.go): its reader, and until when a kit without buckets is not asked again
 	epdgRdMu      sync.Mutex
 	epdgRd        *EpdgReader
@@ -125,6 +128,13 @@ type Service struct {
 	calls24Node   map[string]int
 	calls24Addr   map[string]int
 	epdgNoBuckets time.Time
+	// agwLast is the Wi-Fi gateway's entry as the last poll built it (nil: no gateway node is held); agwSites caches
+	// the nodes' site values.
+	agwLast  *AgwBuilt
+	agwSites agwSiteCache
+	// agwAuth reads the gateway history's authentications (the alert rule); agwAPs watches the APs' RADIUS counter.
+	agwAuth AgwAuthStats
+	agwAPs  agwAPWatch
 	// the ePDG mode switch job (guarded by upgradeMu too)
 	modeJob uint64
 	// the IMS MMTel Server component job (guarded by upgradeMu too) and the cached tag list
@@ -423,7 +433,7 @@ func (s *Service) Forget(ctx context.Context) (*Cluster, error) {
 	}
 	s.unlearn(ctx, "", "")
 	s.mu.Lock()
-	s.owners = ownersOnly(s.owners, IsEpdgKey)
+	s.owners = ownersOnly(s.owners, isNodeKey)
 	s.learned, s.peerNotes, s.peerTry = map[string]learnedNode{}, map[string]string{}, map[string]time.Time{}
 	s.cur, s.token, s.reading, s.clients = nil, "", "", map[string]*Core{}
 	s.live = Live{IntervalSeconds: int(s.o.Interval / time.Second)}
@@ -473,6 +483,14 @@ func (s *Service) Poll(ctx context.Context) {
 	a := s.cur
 	s.mu.Unlock()
 	if a == nil {
+		// No cluster: a Wi-Fi gateway EasyManager owns is still read (it is owned without one).
+		if len(s.AgwOwnedNodes()) > 0 {
+			s.pollAgw(ctx)
+		} else {
+			s.mu.Lock()
+			s.agwLast = nil
+			s.mu.Unlock()
+		}
 		return
 	}
 	var m *cluster.Model
@@ -502,6 +520,7 @@ func (s *Service) Poll(ctx context.Context) {
 	now := s.o.Now().UTC()
 	statuses := s.readStatuses(ctx, a)
 	epdgState := s.readEpdgState(ctx)
+	agwBuilt := s.pollAgw(ctx)
 	s.mu.Lock()
 	if s.cur != a {
 		// Forgotten (or adopted again) meanwhile.
@@ -517,6 +536,7 @@ func (s *Service) Poll(ctx context.Context) {
 	} else {
 		cleanModel(m)
 		attachEpdg(m, epdgState)
+		attachAgw(m, agwBuilt)
 		recovered = s.live.Failures > 0
 		s.live.Model, s.live.OK, s.live.Error, s.live.Failures = m, true, "", 0
 	}

@@ -51,7 +51,7 @@ var ErrNoPreseed = errors.New("no owner preseed is pending for this product: mak
 
 // PreseedRequest asks for the preseed of a node about to be created.
 type PreseedRequest struct {
-	// Product is core, ims, dns or epdg (with Node).
+	// Product is core, ims, dns, epdg or agw (the last two with Node).
 	Product string
 	Node    string
 	// Address is where the node will serve its API: an IP or host name, with
@@ -62,7 +62,7 @@ type PreseedRequest struct {
 
 // Preseed is a pending claim at birth (never its secret).
 type Preseed struct {
-	Product   string     `json:"product" enum:"core,ims,dns,epdg-a,epdg-b" doc:"The node to be claimed (an ePDG node is epdg-a or epdg-b)"`
+	Product   string     `json:"product" enum:"core,ims,dns,epdg-a,epdg-b,agw-a,agw-b" doc:"The node to be claimed (an ePDG node is epdg-a or epdg-b, a Wi-Fi gateway node agw-a or agw-b)"`
 	URL       string     `json:"url" doc:"The API address EasyManager claims the node at, https://host:port"`
 	CreatedAt time.Time  `json:"created_at"`
 	NotAfter  time.Time  `json:"not_after" doc:"The preseed expires then (two hours at most); the node refuses it after, and EasyManager stops trying"`
@@ -88,7 +88,7 @@ func preseedKey(req PreseedRequest) (string, error) {
 	switch req.Product {
 	case cluster.KindCore, cluster.KindIMS, cluster.KindDNS:
 		if req.Node != "" {
-			return "", &InputError{"node is only for the ePDG"}
+			return "", &InputError{"node is only for the ePDG and the Wi-Fi gateway"}
 		}
 		return req.Product, nil
 	case cluster.KindEPDG:
@@ -96,8 +96,13 @@ func preseedKey(req PreseedRequest) (string, error) {
 			return "", &InputError{"an ePDG node is claimed on its own: say which node the preseed is for (a or b)"}
 		}
 		return EpdgKey(req.Node), nil
+	case cluster.KindAGW:
+		if req.Node != "a" && req.Node != "b" {
+			return "", &InputError{"a Wi-Fi gateway node is claimed on its own: say which node the preseed is for (a or b)"}
+		}
+		return AgwKey(req.Node), nil
 	}
-	return "", &InputError{fmt.Sprintf("product %q has no owner preseed: pick core, ims, dns or epdg", req.Product)}
+	return "", &InputError{fmt.Sprintf("product %q has no owner preseed: pick core, ims, dns, epdg or agw", req.Product)}
 }
 
 // normNodeURL turns an address into https://host:port (port 8443 when none).
@@ -353,13 +358,12 @@ func (s *Service) pollPreseeds(ctx context.Context) {
 			continue // not up yet
 		}
 		_ = c.Close()
-		node := ""
-		if IsEpdgKey(p.Product) {
-			node = strings.TrimPrefix(p.Product, "epdg-")
-		}
-		product := p.Product
-		if node != "" {
-			product = cluster.KindEPDG
+		node, product := "", p.Product
+		switch {
+		case IsEpdgKey(p.Product):
+			node, product = strings.TrimPrefix(p.Product, "epdg-"), cluster.KindEPDG
+		case IsAgwKey(p.Product):
+			node, product = strings.TrimPrefix(p.Product, "agw-"), cluster.KindAGW
 		}
 		if _, err := s.ClaimPreseeded(ctx, product, node, 0); err != nil {
 			s.o.Log.Warn("claim at birth", "product", p.Product, "err", err)

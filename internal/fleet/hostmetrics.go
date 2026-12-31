@@ -70,6 +70,19 @@ func (s *Service) feedHosts() []hostFeed {
 						return readMetricsBody(resp)
 					}
 				}
+			case cluster.KindAGW:
+				if len(s.AgwOwnedNodes()) == 0 {
+					continue
+				}
+				read = func(letter string) func(ctx context.Context) ([]byte, error) {
+					return func(ctx context.Context) ([]byte, error) {
+						resp, err := s.AgwStream(ctx, letter, http.MethodGet, NodeMetricsPath, "", "", nil)
+						if err != nil {
+							return nil, err
+						}
+						return readMetricsBody(resp)
+					}
+				}
 			case cluster.KindIMS, cluster.KindDNS:
 				// EasyIMS and EasyDNS serve the same relay on the active node and, for the owner token, on the standby
 				// (their standby scope lists getNodeMetrics, and standbyScope lists the path here). The core nodes

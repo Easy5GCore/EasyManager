@@ -100,6 +100,18 @@ func (s *Service) nodeCall(ctx context.Context, node, method, path string, in, o
 		}
 		return st.nodePin, s.EpdgCall(ctx, m[1], method, "/api/v1"+epath, in, out)
 	}
+	if m := regexp.MustCompile(`^agw-([ab])$`).FindStringSubmatch(node); m != nil {
+		// the Wi-Fi gateway kit's API has the ePDG kit's TLS calls (/api/v1/tls, stage, activate)
+		st, err := s.agwNode(m[1])
+		if err != nil {
+			return "", err
+		}
+		epath := path
+		if strings.HasPrefix(path, "/system/tls") {
+			epath = "/tls" + strings.TrimPrefix(path, "/system/tls")
+		}
+		return st.nodePin, s.AgwCall(ctx, m[1], method, "/api/v1"+epath, in, out)
+	}
 	var body io.Reader
 	var n int64 = -1
 	if in != nil {
@@ -205,7 +217,7 @@ func (s *Service) RollPin(ctx context.Context, in PinRollRequest) (*PinRollResul
 }
 
 // pinSyncNodes are the node names SyncNextPins asks.
-var pinSyncNodes = []string{"core-a", "core-b", "ims-a", "ims-b", "dns-a", "dns-b", "epdg-a", "epdg-b"}
+var pinSyncNodes = []string{"core-a", "core-b", "ims-a", "ims-b", "dns-a", "dns-b", "epdg-a", "epdg-b", "agw-a", "agw-b"}
 
 // SyncNextPins asks every node EasyManager owns whether a key is staged on it
 // (staged from the node's own UI, say), records it as the next pin and

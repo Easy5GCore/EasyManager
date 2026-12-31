@@ -42,20 +42,31 @@ var impacts = map[string][2]string{
 	KindIMS:     {"Replaces EasyIMS's database and configuration (HSS, Kamailio, MMTel, SMSC, Asterisk) on its active node; everyone is signed out of EasyIMS.", "Registered users and calls in progress are interrupted while EasyIMS restarts its services."},
 	KindEpdgA:   {"Replaces the ePDG node A's site settings, certificates, rendered configuration and HA keys, then re-applies them.", "Wi-Fi calling clients on that node reconnect; restore the standby node first."},
 	KindEpdgB:   {"Replaces the ePDG node B's site settings, certificates, rendered configuration and HA keys, then re-applies them.", "Wi-Fi calling clients on that node reconnect; restore the standby node first."},
+	KindAgwA:    {"Replaces the Wi-Fi gateway node A's site settings, daemon configuration, RadSec and API certificates, then re-applies them.", "Wi-Fi sessions on that node end and phones reconnect; restore the standby node first."},
+	KindAgwB:    {"Replaces the Wi-Fi gateway node B's site settings, daemon configuration, RadSec and API certificates, then re-applies them.", "Wi-Fi sessions on that node end and phones reconnect; restore the standby node first."},
 	KindManager: {"EasyManager's own database (users, tokens, schedules, audit). It is not restored onto the running EasyManager.", ""},
 }
 
-// RestoreOrder is the order the parts are restored in: DNS, core, IMS, the ePDG standby node then the active one.
-// EasyManager's own database is never restored onto the running EasyManager.
+// RestoreOrder is the order the parts are restored in: DNS, core, IMS, the ePDG standby node then the active one, the
+// Wi-Fi gateway's standby node then its active one. EasyManager's own database is never restored onto the running
+// EasyManager.
 func RestoreOrder(plan Plan) []string {
 	order := []string{KindDNS, KindCore, KindIMS}
 	first, second := KindEpdgA, KindEpdgB
+	gFirst, gSecond := KindAgwA, KindAgwB
 	for _, p := range plan.Pairs {
 		if p.Kind == "epdg" && p.Active == "a" {
 			first, second = KindEpdgB, KindEpdgA
 		}
+		if p.Kind == "agw" && p.Active == "a" {
+			gFirst, gSecond = KindAgwB, KindAgwA
+		}
 	}
-	return append(order, first, second)
+	order = append(order, first, second)
+	if planHas(plan, "agw") {
+		order = append(order, gFirst, gSecond)
+	}
+	return order
 }
 
 var semverRe = regexp.MustCompile(`^v?(\d+)\.(\d+)(?:\.(\d+))?`)
@@ -162,6 +173,9 @@ func pairKind(kind string) string {
 	if kind == KindEpdgA || kind == KindEpdgB {
 		return "epdg"
 	}
+	if IsAgwPart(kind) {
+		return "agw"
+	}
 	return kind
 }
 
@@ -181,9 +195,9 @@ func currentVersion(plan Plan, kind string) string {
 			continue
 		}
 		want := p.Active
-		if kind == KindEpdgA {
+		if kind == KindEpdgA || kind == KindAgwA {
 			want = "a"
-		} else if kind == KindEpdgB {
+		} else if kind == KindEpdgB || kind == KindAgwB {
 			want = "b"
 		}
 		for _, n := range p.Nodes {
@@ -329,6 +343,10 @@ func restoreTitle(kind string) string {
 		return "EasyIMS"
 	case KindEpdgA:
 		return "the ePDG, node A"
+	case KindAgwA:
+		return "the Wi-Fi gateway, node A"
+	case KindAgwB:
+		return "the Wi-Fi gateway, node B"
 	}
 	return "the ePDG, node B"
 }
@@ -345,7 +363,7 @@ func (s *Service) restorePart(sc *jobs.StepContext, kind string, p *Part, path s
 	if ok, note := CheckVersion(p.ProductVersion, tgt.Version); !ok {
 		return fail(fmt.Errorf("%s", note))
 	}
-	if kind == KindEpdgA || kind == KindEpdgB {
+	if IsNodePart(kind) {
 		err = restoreEpdg(sc, c, tgt, filepath.Clean(path), p.Passphrase, s.d.Poller, sc.Detail)
 	} else {
 		var rep *RestoreReport

@@ -277,6 +277,10 @@ func (r *fakeResolver) Resolve(_ context.Context, kind string) (Client, Target, 
 	if err, ok := r.fail[kind]; ok {
 		return nil, r.targets[kind], err
 	}
+	if r.clients[kind] == nil {
+		// a part the test does not set up (the Wi-Fi gateway in the older tests): not part of the cluster
+		return nil, Target{Product: productOf(kind)}, Skip("%s is not part of this cluster", productOf(kind))
+	}
 	return r.clients[kind], r.targets[kind], nil
 }
 

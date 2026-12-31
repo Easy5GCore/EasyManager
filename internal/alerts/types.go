@@ -237,6 +237,13 @@ const (
 	RuleMetricDiskFull    = "metric_disk_full"
 	RuleMetricMemFull     = "metric_mem_full"
 	RuleMetricDNSServfail = "metric_dns_servfail"
+
+	// The Wi-Fi gateway's own rules (EasyManager reads the gateway nodes it owns).
+	RuleAgwSTaDown      = "agw_sta_down"
+	RuleAgwS2aDown      = "agw_s2a_down"
+	RuleAgwAuthFailures = "agw_auth_failures"
+	RuleAgwNoAPTraffic  = "agw_no_ap_traffic"
+	RuleAgwRadSecExpiry = "agw_radsec_cert_expiry"
 )
 
 // Catalog is every rule, in display order, with its default settings.
@@ -244,7 +251,7 @@ var Catalog = []struct {
 	Info    RuleInfo
 	Default Rule
 }{
-	{RuleInfo{ID: RuleNodeAlert, Title: "A node reports an alert", Description: "A core, IMS, DNS or ePDG node raised an alert of its own (GET /alerts/active on the node): service down, health, HA, disk, certificate expiry, NF metrics, IKE or SWm errors. The alert keeps the severity the node gave it."},
+	{RuleInfo{ID: RuleNodeAlert, Title: "A node reports an alert", Description: "A core, IMS, DNS, ePDG or Wi-Fi gateway node raised an alert of its own (GET /alerts/active on the node): service down, health, HA, disk, certificate expiry, NF metrics, IKE or SWm errors. The alert keeps the severity the node gave it."},
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 0, RepeatMinutes: 240, NotifyResolved: true}},
 	{RuleInfo{ID: RuleNodeDown, Title: "Node does not answer", Description: "A node of a pair is in fault, or does not answer EasyManager."},
 		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 1, RepeatMinutes: 60, NotifyResolved: true}},
@@ -276,6 +283,16 @@ var Catalog = []struct {
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 90}},
 	{RuleInfo{ID: RuleMetricDNSServfail, Title: "DNS answers SERVFAIL", Description: "The core's BIND answers SERVFAIL faster than the threshold, averaged over 5 minutes (needs the BIND exporter).", ThresholdUnit: "per minute", ThresholdMin: 1, ThresholdMax: 100000},
 		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 30}},
+	{RuleInfo{ID: RuleAgwSTaDown, Title: "Wi-Fi gateway: STa to the AAA down", Description: "The serving Wi-Fi gateway node has no open Diameter STa connection to the AAA: no Wi-Fi subscriber can authenticate."},
+		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 1, RepeatMinutes: 60, NotifyResolved: true}},
+	{RuleInfo{ID: RuleAgwS2aDown, Title: "Wi-Fi gateway: S2a to the core unreachable", Description: "The serving Wi-Fi gateway node's GTP-C echo to the core's SMF/PGW fails: new Wi-Fi sessions cannot be created."},
+		Rule{Enabled: true, Severity: SevCritical, HoldMinutes: 1, RepeatMinutes: 60, NotifyResolved: true}},
+	{RuleInfo{ID: RuleAgwAuthFailures, Title: "Wi-Fi gateway: authentication failures", Description: "More than the threshold of the Wi-Fi authentications in the last 15 minutes failed (at least 5 attempts), from the gateway's history.", ThresholdUnit: "percent", ThresholdMin: 5, ThresholdMax: 100},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 5, RepeatMinutes: 240, NotifyResolved: true, Threshold: 50}},
+	{RuleInfo{ID: RuleAgwNoAPTraffic, Title: "Wi-Fi gateway: no access point traffic", Description: "The access points sent the Wi-Fi gateway no RADIUS request for longer than the threshold, although they did before.", ThresholdUnit: "minutes", ThresholdMin: 5, ThresholdMax: 1440},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 0, RepeatMinutes: 240, NotifyResolved: true, Threshold: 60}},
+	{RuleInfo{ID: RuleAgwRadSecExpiry, Title: "Wi-Fi gateway: RadSec certificate expires", Description: "A Wi-Fi gateway node's RadSec server certificate expires within the threshold (RadSec on).", ThresholdUnit: "days", ThresholdMin: 1, ThresholdMax: 365},
+		Rule{Enabled: true, Severity: SevWarning, HoldMinutes: 0, RepeatMinutes: 1440, NotifyResolved: true, Threshold: 30}},
 }
 
 // DefaultRules returns the rules with their default settings.

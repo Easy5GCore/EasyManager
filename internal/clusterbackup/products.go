@@ -90,6 +90,8 @@ func productOf(kind string) string {
 		return "EasyDNS"
 	case KindEpdgA, KindEpdgB:
 		return "EasyCore-ePDG"
+	case KindAgwA, KindAgwB:
+		return "EasyAGW"
 	}
 	return "EasyManager"
 }

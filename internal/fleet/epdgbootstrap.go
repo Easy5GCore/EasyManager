@@ -59,11 +59,32 @@ var stackKeys = []string{"EPDG_IP", "AAA_IP", "PGW_GTPC_IP", "MCC", "MNC", "XDP_
 // mustHave are the keys a single node's site file needs before it can be paired.
 var mustHave = []string{"NODE_NAME", "MGMT_IP", "TRANSIT_IF", "TRANSIT_IP", "TRANSIT_GW", "XDP_IF", "EPDG_IP", "AAA_IP", "PGW_GTPC_IP", "MCC", "MNC", "OSPF_IMPORT_NETS"}
 
+// BootProfile is what differs between the kits the bootstrap pairs (the ePDG kit and the Wi-Fi gateway kit share
+// the HA API and the pair order: EasyCore-HA's kit API).
+type BootProfile struct {
+	// Name is the product in messages ("ePDG", "Wi-Fi gateway").
+	Name string
+	// SettingsPage names the page the operator fixes a site key on.
+	SettingsPage string
+	// StackKeys must be equal on both nodes; MustHave must be set on each before pairing.
+	StackKeys, MustHave []string
+	// Unit is the single node's own stack unit, stopped before the pair starts.
+	Unit string
+	// HandKey gives the core the switchover key at the end (the ePDG: the core's diagrams switch it). The Wi-Fi
+	// gateway is switched by EasyManager itself, so the key stays with the nodes.
+	HandKey bool
+}
+
+// EpdgProfile is the ePDG kit's.
+var EpdgProfile = BootProfile{Name: "ePDG", SettingsPage: "ePDG Settings page", StackKeys: stackKeys, MustHave: mustHave, Unit: "easycore-epdg.service", HandKey: true}
+
 // EpdgBootstrap is one bootstrap.
 type EpdgBootstrap struct {
 	API   EpdgBootstrapAPI
 	Clock Clock
 	Req   EpdgBootstrapRequest
+	// Prof is the kit's profile (nil: the ePDG's).
+	Prof *BootProfile
 
 	Poll              time.Duration
 	JobTimeout        time.Duration // a short job (init, apply, a unit action)
@@ -81,6 +102,13 @@ type EpdgBootstrap struct {
 func NewEpdgBootstrap(api EpdgBootstrapAPI, req EpdgBootstrapRequest) *EpdgBootstrap {
 	return &EpdgBootstrap{API: api, Clock: realClock{}, Req: req, Poll: 3 * time.Second, JobTimeout: 15 * time.Minute, ControllerTimeout: 30 * time.Minute,
 		CheckTimeout: 2 * time.Minute, StartTimeout: 5 * time.Minute, SyncTimeout: 30 * time.Minute}
+}
+
+func (b *EpdgBootstrap) prof() *BootProfile {
+	if b.Prof == nil {
+		return &EpdgProfile
+	}
+	return b.Prof
 }
 
 func (b *EpdgBootstrap) helper() *EpdgUpgrade {
@@ -109,7 +137,7 @@ func (b *EpdgBootstrap) Steps() []jobs.Step {
 	st := func(name string, f func(context.Context, func(string)) error) jobs.Step {
 		return jobs.Step{Name: name, Do: func(sc *jobs.StepContext) error { return f(sc, sc.Detail) }}
 	}
-	return []jobs.Step{
+	steps := []jobs.Step{
 		st("Check both nodes", b.preflight),
 		st("Build the HA controller on both nodes", b.controllers),
 		st("Move the pair key to node B, encrypted", b.pairKey),
@@ -120,8 +148,11 @@ func (b *EpdgBootstrap) Steps() []jobs.Step {
 		st("Check the HA configuration of both nodes", b.checkHA),
 		st("Start the controller: node A, then node B", b.startPair),
 		st("Wait for node B to be a standby that can take over", b.waitStandby),
-		st("Give the core the switchover key", b.handKey),
 	}
+	if b.prof().HandKey {
+		steps = append(steps, st("Give the core the switchover key", b.handKey))
+	}
+	return steps
 }
 
 // ---- helpers
@@ -237,7 +268,7 @@ func (b *EpdgBootstrap) both(ctx context.Context, path string, body any, what st
 func (b *EpdgBootstrap) preflight(ctx context.Context, detail func(string)) error {
 	owned := b.API.EpdgOwnedNodes()
 	if len(owned) != 2 {
-		return errors.New("EasyManager must own both ePDG nodes: claim each single node on Adopt and Own (node A and node B) first")
+		return fmt.Errorf("EasyManager must own both %s nodes: claim each single node on Adopt and Own (node A and node B) first", b.prof().Name)
 	}
 	if err := checkBootstrapRequest(b.Req); err != nil {
 		return err
@@ -258,17 +289,17 @@ func (b *EpdgBootstrap) preflight(ctx context.Context, detail func(string)) erro
 		if v.PendingConfirm != nil {
 			return fmt.Errorf("node %s waits for a network confirm: confirm or revert it first", up(n))
 		}
-		for _, k := range mustHave {
+		for _, k := range b.prof().MustHave {
 			if v.Values[k] == "" {
-				return fmt.Errorf("node %s has no %s in its settings: set it on the ePDG Settings page first", up(n), k)
+				return fmt.Errorf("node %s has no %s in its settings: set it on the %s first", up(n), k, b.prof().SettingsPage)
 			}
 		}
 		if id := v.Values["NODE_ID"]; id != "" && id != n {
-			return fmt.Errorf("node %s has NODE_ID %q, not %q: clear it on the ePDG Settings page first", up(n), id, n)
+			return fmt.Errorf("node %s has NODE_ID %q, not %q: clear it on the %s first", up(n), id, n, b.prof().SettingsPage)
 		}
 		b.site[n] = v.Values
 	}
-	for _, k := range stackKeys {
+	for _, k := range b.prof().StackKeys {
 		if a, c := b.site["a"][k], b.site["b"][k]; a != c {
 			return fmt.Errorf("the two nodes differ in %s (A: %q, B: %q): a pair shares one stack, set it the same on both first", k, a, c)
 		}
@@ -373,7 +404,7 @@ func (b *EpdgBootstrap) writeSites(ctx context.Context, detail func(string)) err
 }
 
 func (b *EpdgBootstrap) stopSingle(ctx context.Context, detail func(string)) error {
-	const unit = "easycore-epdg.service"
+	unit := b.prof().Unit
 	stopped := []string{}
 	for _, n := range []string{"a", "b"} {
 		var sv struct {
@@ -408,7 +439,7 @@ func (b *EpdgBootstrap) stopSingle(ctx context.Context, detail func(string)) err
 		detail("No single-node stack was running")
 		return nil
 	}
-	detail("Node " + strings.Join(stopped, " and ") + ": the single-node stack is stopped and disabled. The ePDG serves nothing until the pair starts")
+	detail("Node " + strings.Join(stopped, " and ") + ": the single-node stack is stopped and disabled. The " + b.prof().Name + " serves nothing until the pair starts")
 	return nil
 }
 

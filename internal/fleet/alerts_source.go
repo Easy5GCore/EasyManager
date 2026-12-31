@@ -119,6 +119,8 @@ func (s *Service) AlertObservation(ctx context.Context, rules []alerts.Rule, in 
 		}
 	}
 	s.mu.Unlock()
+	// The Wi-Fi gateway is EasyManager's own (it is owned with or without an adopted cluster).
+	s.agwConditions(ctx, rules, &obs)
 	if a == nil {
 		// Nothing adopted: no cluster to watch; EasyManager's own checks still run.
 		obs.Known[alerts.RuleManagerAlert] = true
@@ -134,7 +136,8 @@ func (s *Service) AlertObservation(ctx context.Context, rules []alerts.Rule, in 
 		var wg sync.WaitGroup
 		var mu sync.Mutex
 		for _, p := range m.Pairs {
-			if p.State == "absent" {
+			// The Wi-Fi gateway kit has no alert list of its own (GET /alerts/active): its conditions are agwConditions.
+			if p.State == "absent" || p.Kind == cluster.KindAGW {
 				continue
 			}
 			for _, n := range p.Nodes {

@@ -246,7 +246,7 @@ func TestMetricRulesHaveThresholdsAndValidate(t *testing.T) {
 			}
 		}
 	}
-	if n != 4 {
+	if n != 7 { // 4 metric rules, 3 Wi-Fi gateway rules
 		t.Errorf("%d rules with a threshold", n)
 	}
 	disk := Rule{ID: RuleMetricDiskFull, Severity: SevWarning, Threshold: 120}

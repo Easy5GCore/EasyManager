@@ -379,6 +379,540 @@
         ],
         "type": "object"
       },
+      "AgwBootstrapBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwBootstrapBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "a": {
+            "$ref": "#/components/schemas/EpdgBootstrapNodeBody",
+            "description": "Node A: the node that becomes the first active node"
+          },
+          "b": {
+            "$ref": "#/components/schemas/EpdgBootstrapNodeBody",
+            "description": "Node B: the standby"
+          },
+          "confirm": {
+            "description": "Must be true: the single-node gateways stop on both nodes, and Wi-Fi access stops until the pair starts",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "AgwConfigApplied": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwConfigApplied.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The standby node first; the first refusal stops the apply",
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwApplyNode"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "AgwConfigApplyBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwConfigApplyBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "restart": {
+            "description": "Restart the gateway daemon on a node when its change needs it (the review's restart_required). Off: the change waits for the next restart",
+            "type": "boolean"
+          },
+          "review_id": {
+            "description": "The review_id POST /agw/config/review answered",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_id",
+          "restart"
+        ],
+        "type": "object"
+      },
+      "AgwConfirmBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwConfirmBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Must be true",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "AgwCoreHookBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwCoreHookBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge_risks": {
+            "description": "Accept the network risks the core's preview lists",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acknowledge_risks"
+        ],
+        "type": "object"
+      },
+      "AgwEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "ap": {
+            "type": "string"
+          },
+          "apn": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The event's id in the node's ring (restarts with the daemon)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "node": {
+            "description": "The node (a or b) that logged it",
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "description": "auth: an EAP exchange ended; attach and detach: a session; recovery: a session was rebuilt; admin: a release or disconnect; ha: a role change; config: a config apply",
+            "enum": [
+              "auth",
+              "attach",
+              "detach",
+              "recovery",
+              "admin",
+              "ha",
+              "config"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "id",
+          "time",
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgwHistoryList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwHistoryList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgwEvent"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "AgwHistoryStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwHistoryStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "by_type": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_read": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldest": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/AgwRetention"
+          }
+        },
+        "required": [
+          "retention",
+          "events",
+          "by_type",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "AgwJob": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwJob.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job_id": {
+            "description": "The job to follow: GET /jobs/{id}, or the websocket topic job:\u003cid\u003e",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "AgwRetention": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwRetention.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "days": {
+            "description": "Events older than this are dropped",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "size_mb": {
+            "description": "The history file's limit; the oldest events go first",
+            "format": "int64",
+            "maximum": 65536,
+            "minimum": 16,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "size_mb"
+        ],
+        "type": "object"
+      },
+      "AgwSetupBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwSetupBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "acknowledge_core_risks": {
+            "description": "Accept the network risks the core's preview lists for that change",
+            "type": "boolean"
+          },
+          "commit": {
+            "description": "The full commit the ref must resolve to; empty: the nodes keep their kit",
+            "pattern": "^([0-9a-f]{40})?$",
+            "type": "string"
+          },
+          "common": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The site keys every node gets: TWAG_IP, AAA_IP, PGW_GTPC_IP, PGW_GTPU_IP, MCC, MNC, ACCESS_MODE, RADIUS_SECRET, AP_SUBNETS...",
+            "type": "object"
+          },
+          "core": {
+            "description": "Give the packet core the nodes' S2a sources (twag.nodes) and switch its TWAG side on, through the core's plan (preview, then deploy)",
+            "type": "boolean"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AgwSetupNodeBody"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "type": "array"
+          },
+          "pair": {
+            "$ref": "#/components/schemas/AgwSetupPairBody",
+            "description": "Pair the two nodes at the end (both nodes needed)"
+          },
+          "ref": {
+            "description": "The kit ref the nodes are brought to first (a tag or a branch); empty with commit: the commit itself",
+            "type": "string"
+          }
+        },
+        "required": [
+          "common",
+          "nodes",
+          "core"
+        ],
+        "type": "object"
+      },
+      "AgwSetupNodeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "node": {
+            "description": "The node letter EasyManager holds it as",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "This node's own site keys: NODE_NAME, MGMT_IP, TRANSIT_IF, TRANSIT_IP, TRANSIT_PREFIX, TRANSIT_GW, NODE_LOOPBACK...",
+            "type": "object"
+          }
+        },
+        "required": [
+          "node",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "AgwSetupPairBody": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/EpdgBootstrapNodeBody"
+          },
+          "b": {
+            "$ref": "#/components/schemas/EpdgBootstrapNodeBody"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ],
+        "type": "object"
+      },
+      "AgwTimeline": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwTimeline.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "aps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "attaches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "auth_failures": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "auths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "detaches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgwEvent"
+            },
+            "type": "array"
+          },
+          "imsi": {
+            "type": "string"
+          },
+          "macs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "msisdn": {
+            "type": "string"
+          },
+          "ssids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subscriber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriber",
+          "macs",
+          "aps",
+          "ssids",
+          "auths",
+          "auth_failures",
+          "attaches",
+          "detaches",
+          "events"
+        ],
+        "type": "object"
+      },
+      "AgwUpgradeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/AgwUpgradeBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commit": {
+            "description": "The full commit the ref must resolve to: a node refuses to install anything else",
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          },
+          "ref": {
+            "description": "The kit ref the nodes fetch (a tag or a branch); empty: the commit itself",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit"
+        ],
+        "type": "object"
+      },
       "AlertAckInput": {
         "additionalProperties": false,
         "properties": {
@@ -1019,6 +1553,8 @@
                 "dns",
                 "epdg-a",
                 "epdg-b",
+                "agw-a",
+                "agw-b",
                 "easymanager"
               ],
               "type": "string"
@@ -1838,7 +2374,7 @@
             "type": "string"
           },
           "purpose": {
-            "description": "What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive",
+            "description": "What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive, radius (the Wi-Fi gateway's RADIUS, RadSec and tunnel address)",
             "examples": [
               "dns-auth"
             ],
@@ -1848,6 +2384,107 @@
         "required": [
           "address",
           "purpose"
+        ],
+        "type": "object"
+      },
+      "ClusterAgwPeer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The AAA's Diameter address",
+            "examples": [
+              "203.0.113.11"
+            ],
+            "type": "string"
+          },
+          "connected": {
+            "description": "The Diameter peer is open (CER/CEA done)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "connected"
+        ],
+        "type": "object"
+      },
+      "ClusterAgwS2a": {
+        "additionalProperties": false,
+        "properties": {
+          "echo": {
+            "description": "The GTP-C echo state: healthy, unhealthy or unknown (no echo yet, or no access mode needs S2a)",
+            "enum": [
+              "healthy",
+              "unhealthy",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "peer": {
+            "description": "The SMF/PGW-C GTP-C address",
+            "examples": [
+              "198.51.100.37"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "peer",
+          "echo"
+        ],
+        "type": "object"
+      },
+      "ClusterAgwState": {
+        "additionalProperties": false,
+        "properties": {
+          "aaa": {
+            "$ref": "#/components/schemas/ClusterAgwPeer",
+            "description": "The STa (Diameter) link to the AAA of the ePDG pair, as the active node sees it"
+          },
+          "by_access_mode": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "The active node's sessions by access mode: auth_only, tunnel and vlan (each present, 0 when none)",
+            "type": "object"
+          },
+          "default_mode": {
+            "description": "The access mode an SSID or access point group without its own gets (the site's ACCESS_MODE)",
+            "enum": [
+              "auth_only",
+              "tunnel",
+              "vlan"
+            ],
+            "type": "string"
+          },
+          "radsec": {
+            "description": "RADIUS over TLS (TCP 2083) is enabled",
+            "type": "boolean"
+          },
+          "s2a": {
+            "$ref": "#/components/schemas/ClusterAgwS2a",
+            "description": "The S2a (GTPv2-C) link to the core's SMF/PGW-C, as the active node sees it"
+          },
+          "sessions": {
+            "description": "Wi-Fi sessions on the active node",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tunnels": {
+            "description": "SoftGRE / EoGRE tunnels the active node holds (one per access point)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessions",
+          "by_access_mode",
+          "default_mode",
+          "tunnels",
+          "aaa",
+          "s2a",
+          "radsec"
         ],
         "type": "object"
       },
@@ -1868,7 +2505,8 @@
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           }
@@ -2334,13 +2972,15 @@
             "type": "string"
           },
           "kind": {
-            "description": "What the part is: a product's pair (taken from its active node), one ePDG node, or EasyManager's own database",
+            "description": "What the part is: a product's pair (taken from its active node), one ePDG or Wi-Fi gateway node, or EasyManager's own database",
             "enum": [
               "core",
               "ims",
               "dns",
               "epdg-a",
               "epdg-b",
+              "agw-a",
+              "agw-b",
               "easymanager"
             ],
             "type": "string"
@@ -2488,7 +3128,8 @@
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },
@@ -2548,6 +3189,8 @@
               "dns",
               "epdg-a",
               "epdg-b",
+              "agw-a",
+              "agw-b",
               "easymanager"
             ],
             "type": "string"
@@ -3184,7 +3827,7 @@
             "description": "The cluster's EasyManager, present while it owns the core (from its owner record and its last call): the diagram draws it as one node on the management and transit tubes"
           },
           "pairs": {
-            "description": "Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up)",
+            "description": "Every pair of the stack, always in this order: core, ims, epdg, dns, agw (one entry per kind, also when it is not set up; an older core leaves agw out)",
             "items": {
               "$ref": "#/components/schemas/ClusterPair"
             },
@@ -3245,7 +3888,7 @@
             "type": "string"
           },
           "loopback": {
-            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address)",
+            "description": "Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address; the Wi-Fi gateway: its S2a GTP and STa source)",
             "type": "string"
           },
           "management": {
@@ -3289,6 +3932,10 @@
             ],
             "type": "string"
           },
+          "agw": {
+            "$ref": "#/components/schemas/ClusterAgwState",
+            "description": "The Wi-Fi gateway pair only, additive: sessions by access mode, the default access mode, tunnels, the STa link to the AAA and the S2a link to the core, RadSec. Absent from older producers: readers treat it as Not Known"
+          },
           "at": {
             "description": "When the entry's data was read",
             "format": "date-time",
@@ -3314,12 +3961,13 @@
             "description": "The pair's own links as it reports them; absent when it does not"
           },
           "kind": {
-            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)",
             "enum": [
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },
@@ -4545,6 +5193,462 @@
         ],
         "type": "object"
       },
+      "FleetAgwApplyNode": {
+        "additionalProperties": false,
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "restart_job_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "applied"
+        ],
+        "type": "object"
+      },
+      "FleetAgwClient": {
+        "additionalProperties": false,
+        "properties": {
+          "access_mode": {
+            "description": "The access mode of the SSIDs seen from these access points (an SSID's own mode wins); empty: the gateway's default",
+            "enum": [
+              "",
+              "auth_only",
+              "tunnel",
+              "vlan"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "A label for the access points this entry covers",
+            "type": "string"
+          },
+          "secret": {
+            "description": "Write only. The RADIUS shared secret of these access points; empty in an edit keeps the one set",
+            "type": "string"
+          },
+          "secret_set": {
+            "description": "Read only: a secret is set",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "The access point's address, or a subnet of them (CIDR)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "secret_set",
+          "access_mode"
+        ],
+        "type": "object"
+      },
+      "FleetAgwConfigNode": {
+        "additionalProperties": false,
+        "properties": {
+          "differs": {
+            "description": "Its live keys differ from the serving node's",
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "differs"
+        ],
+        "type": "object"
+      },
+      "FleetAgwConfigView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetAgwConfigView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwClient"
+            },
+            "type": "array"
+          },
+          "default_mode": {
+            "description": "The site's ACCESS_MODE (a site setting)",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "level": {
+            "description": "The daemon's log level",
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "live_key_prefixes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "node": {
+            "description": "The node the model was read from (the serving one)",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwConfigNode"
+            },
+            "type": "array"
+          },
+          "pcscf_option_120": {
+            "description": "Send the P-CSCF in DHCP option 120 on the access side (VLAN and tunnel modes)",
+            "type": "boolean"
+          },
+          "restart_required": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "site": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The serving node's site values the pages show beside the model (no secrets)",
+            "type": "object"
+          },
+          "ssids": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwSSID"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "node",
+          "hash",
+          "default_mode",
+          "restart_required",
+          "live_key_prefixes",
+          "nodes",
+          "site",
+          "level",
+          "pcscf_option_120",
+          "clients",
+          "ssids"
+        ],
+        "type": "object"
+      },
+      "FleetAgwLive": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetAgwLive.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwClient"
+            },
+            "type": "array"
+          },
+          "level": {
+            "description": "The daemon's log level",
+            "enum": [
+              "debug",
+              "info",
+              "warn",
+              "error"
+            ],
+            "type": "string"
+          },
+          "pcscf_option_120": {
+            "description": "Send the P-CSCF in DHCP option 120 on the access side (VLAN and tunnel modes)",
+            "type": "boolean"
+          },
+          "ssids": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwSSID"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "level",
+          "pcscf_option_120",
+          "clients",
+          "ssids"
+        ],
+        "type": "object"
+      },
+      "FleetAgwNodeKit": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "describe": {
+            "type": "string"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "previous": {
+            "description": "The commit a rollback returns to",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "rollback_possible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "node",
+          "rollback_possible"
+        ],
+        "type": "object"
+      },
+      "FleetAgwReview": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetAgwReview.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "changed": {
+            "description": "Some node's file changes",
+            "type": "boolean"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwReviewNode"
+            },
+            "type": "array"
+          },
+          "review_id": {
+            "description": "Send it to POST /agw/config/apply within 30 minutes",
+            "type": "string"
+          },
+          "valid": {
+            "description": "Every node accepts the change",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "review_id",
+          "valid",
+          "changed",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "FleetAgwReviewNode": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "diff": {
+            "description": "The change as a unified diff, secrets masked",
+            "type": "string"
+          },
+          "error": {
+            "description": "The node could not review the change",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "node": {
+            "type": "string"
+          },
+          "restart_required": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "secrets_changed": {
+            "type": "boolean"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "node",
+          "valid",
+          "errors",
+          "diff",
+          "changed",
+          "secrets_changed",
+          "restart_required"
+        ],
+        "type": "object"
+      },
+      "FleetAgwSSID": {
+        "additionalProperties": false,
+        "properties": {
+          "access_mode": {
+            "description": "The access mode of this SSID; empty: the access point group's, else the gateway's default",
+            "enum": [
+              "",
+              "auth_only",
+              "tunnel",
+              "vlan"
+            ],
+            "type": "string"
+          },
+          "ambr_downlink_kbps": {
+            "description": "APN-AMBR downlink in kbps (0: the gateway's)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ambr_uplink_kbps": {
+            "description": "APN-AMBR uplink of these sessions in kbps (0: the gateway's)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "apn": {
+            "description": "The APN (data network) the sessions on this SSID get",
+            "type": "string"
+          },
+          "ssid": {
+            "description": "The SSID, matched exactly; * matches every SSID no other entry names",
+            "type": "string"
+          },
+          "vlan_id": {
+            "description": "VLAN mode: the VLAN of this SSID (0: the gateway's)",
+            "format": "int64",
+            "maximum": 4094,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wifi_mode": {
+            "description": "internet_via_epdg: internet on the Wi-Fi pool, VoWiFi through the ePDG; native_ims: the IMS APN over S2a",
+            "enum": [
+              "internet_via_epdg",
+              "native_ims"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "ssid",
+          "apn",
+          "wifi_mode",
+          "vlan_id",
+          "access_mode",
+          "ambr_uplink_kbps",
+          "ambr_downlink_kbps"
+        ],
+        "type": "object"
+      },
+      "FleetAgwUpgradeView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetAgwUpgradeView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "latest": {
+            "type": "string"
+          },
+          "latest_error": {
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgwNodeKit"
+            },
+            "type": "array"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "running_job": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sessions": {
+            "description": "Wi-Fi sessions on the serving node now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "single": {
+            "description": "One gateway node: the upgrade runs in place and Wi-Fi access stops while the daemon restarts",
+            "type": "boolean"
+          },
+          "up_to_date": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nodes",
+          "latest",
+          "repo",
+          "up_to_date",
+          "single",
+          "sessions"
+        ],
+        "type": "object"
+      },
       "FleetAlert": {
         "additionalProperties": false,
         "properties": {
@@ -4568,7 +5672,8 @@
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },
@@ -4994,6 +6099,54 @@
           "fingerprint",
           "reading",
           "role"
+        ],
+        "type": "object"
+      },
+      "FleetCoreTWAG": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetCoreTWAG.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adopted": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "missing": {
+            "description": "The gateway's S2a sources the core's twag.nodes lacks",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "wifi_dnn": {
+            "description": "The plan has a data network with purpose wifi",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "adopted",
+          "enabled",
+          "nodes",
+          "wifi_dnn",
+          "missing"
         ],
         "type": "object"
       },
@@ -5933,7 +7086,7 @@
             "type": "string"
           },
           "nodes": {
-            "description": "The ePDG only: each node's claim (an ePDG node is claimed with its own owner code)",
+            "description": "The ePDG and the Wi-Fi gateway only: each node's claim (their nodes are claimed with their own owner codes)",
             "items": {
               "$ref": "#/components/schemas/FleetOwnedNode"
             },
@@ -5944,12 +7097,13 @@
             "type": "string"
           },
           "product": {
-            "description": "The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)",
+            "description": "The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG), dns (EasyDNS) or agw (the Wi-Fi gateway, EasyAGW)",
             "enum": [
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },
@@ -5972,7 +7126,7 @@
             "type": "string"
           },
           "state": {
-            "description": "owned: EasyManager holds the product's owner token (the ePDG: of both nodes); partly_owned: the ePDG, one node claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster",
+            "description": "owned: EasyManager holds the product's owner token (the ePDG and the Wi-Fi gateway: of each node); partly_owned: the ePDG or the Wi-Fi gateway, one node of two claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster",
             "enum": [
               "owned",
               "partly_owned",
@@ -6011,12 +7165,13 @@
             "type": "boolean"
           },
           "kind": {
-            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS",
+            "description": "core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)",
             "enum": [
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           },
@@ -6067,6 +7222,381 @@
           "degraded",
           "nodes",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointClient": {
+        "additionalProperties": false,
+        "properties": {
+          "access_mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "access_mode"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointContext": {
+        "additionalProperties": false,
+        "properties": {
+          "access_vlan": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "acct_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "auth_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/FleetPasspointClient"
+            },
+            "type": "array"
+          },
+          "coa_port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "default_access_mode": {
+            "type": "string"
+          },
+          "error": {
+            "description": "The gateway could not be read: the generators use what the profile says",
+            "type": "string"
+          },
+          "mcc": {
+            "type": "string"
+          },
+          "mnc": {
+            "type": "string"
+          },
+          "radius_address": {
+            "type": "string"
+          },
+          "radsec": {
+            "$ref": "#/components/schemas/FleetPasspointRadSec"
+          },
+          "ssids": {
+            "items": {
+              "$ref": "#/components/schemas/FleetPasspointSSIDMode"
+            },
+            "type": "array"
+          },
+          "tunnel": {
+            "$ref": "#/components/schemas/FleetPasspointTunnel"
+          }
+        },
+        "required": [
+          "radius_address",
+          "auth_port",
+          "acct_port",
+          "coa_port",
+          "mcc",
+          "mnc",
+          "radsec",
+          "default_access_mode",
+          "access_vlan",
+          "tunnel",
+          "clients",
+          "ssids"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointPLMN": {
+        "additionalProperties": false,
+        "properties": {
+          "mcc": {
+            "pattern": "^[0-9]{3}$",
+            "type": "string"
+          },
+          "mnc": {
+            "pattern": "^[0-9]{2,3}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mcc",
+          "mnc"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "access_network_type": {
+            "format": "int64",
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "android_eap_type": {
+            "enum": [
+              23,
+              50
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "anqp_domain_id": {
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "domains": {
+            "description": "Home domains (ANQP domain name list); the phone treats them as home",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "eap_aka": {
+            "description": "Advertise EAP-AKA (type 23)",
+            "type": "boolean"
+          },
+          "eap_aka_prime": {
+            "description": "Advertise EAP-AKA' (type 50)",
+            "type": "boolean"
+          },
+          "extra_plmns": {
+            "description": "Other home PLMNs (ANQP 3GPP cellular network)",
+            "items": {
+              "$ref": "#/components/schemas/FleetPasspointPLMN"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "extra_realms": {
+            "description": "NAI realms besides the 3GPP realm of the PLMN",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "hessid": {
+            "maxLength": 17,
+            "type": "string"
+          },
+          "internet": {
+            "type": "boolean"
+          },
+          "ios_eap_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
+          "ios_mccmnc_padding": {
+            "enum": [
+              "mnc3",
+              "mnc2_trailing0"
+            ],
+            "type": "string"
+          },
+          "ipv4_type": {
+            "format": "int64",
+            "maximum": 7,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ipv6_type": {
+            "format": "int64",
+            "maximum": 2,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "operator_name": {
+            "description": "The operator's friendly name (ANQP)",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "roaming_ois": {
+            "description": "Roaming consortium OIs (3 or 5 bytes in hex)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "ssid": {
+            "description": "The SSID the access points broadcast for Passpoint",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "venue_group": {
+            "format": "int64",
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "venue_lang": {
+            "maxLength": 3,
+            "type": "string"
+          },
+          "venue_name": {
+            "maxLength": 252,
+            "type": "string"
+          },
+          "venue_type": {
+            "format": "int64",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wan_dl_kbps": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wan_ul_kbps": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ssid",
+          "operator_name",
+          "domains",
+          "extra_realms",
+          "eap_aka",
+          "eap_aka_prime",
+          "roaming_ois",
+          "extra_plmns",
+          "venue_group",
+          "venue_type",
+          "venue_name",
+          "venue_lang",
+          "access_network_type",
+          "internet",
+          "ipv4_type",
+          "ipv6_type",
+          "hessid",
+          "anqp_domain_id",
+          "wan_dl_kbps",
+          "wan_ul_kbps",
+          "ios_mccmnc_padding",
+          "ios_eap_types",
+          "android_eap_type"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointRadSec": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "address",
+          "port"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointSSIDMode": {
+        "additionalProperties": false,
+        "properties": {
+          "access_mode": {
+            "type": "string"
+          },
+          "ssid": {
+            "type": "string"
+          },
+          "vlan_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ssid",
+          "access_mode",
+          "vlan_id"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointTunnel": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "gre_key": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inner_vlan": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "local_ip": {
+            "type": "string"
+          },
+          "mtu": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "local_ip",
+          "gre_key",
+          "mtu",
+          "inner_vlan"
+        ],
+        "type": "object"
+      },
+      "FleetPasspointView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/FleetPasspointView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/FleetPasspointContext"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/FleetPasspointProfile"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "context"
         ],
         "type": "object"
       },
@@ -6239,13 +7769,15 @@
             "type": "string"
           },
           "product": {
-            "description": "The node to be claimed (an ePDG node is epdg-a or epdg-b)",
+            "description": "The node to be claimed (an ePDG node is epdg-a or epdg-b, a Wi-Fi gateway node agw-a or agw-b)",
             "enum": [
               "core",
               "ims",
               "dns",
               "epdg-a",
-              "epdg-b"
+              "epdg-b",
+              "agw-a",
+              "agw-b"
             ],
             "type": "string"
           },
@@ -6525,6 +8057,7 @@
               "ims",
               "dns",
               "epdg",
+              "agw",
               "manager"
             ],
             "type": "string"
@@ -10190,7 +11723,7 @@
             "type": "string"
           },
           "code": {
-            "description": "The product's owner code (eo5gs-owner1:..., eims-owner1:..., edns-owner1:... or, for an ePDG node, eepdg-owner1:... from easycore-epdg-api owner-code as root on the node), shown on its Administration \u003e Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires. Required for core, ims and epdg. EasyDNS only: leave it out to claim with the transfer code the core made (POST /cluster/own/dns/transfer), and give fingerprint",
+            "description": "The product's owner code (eo5gs-owner1:..., eims-owner1:..., edns-owner1:..., for an ePDG node eepdg-owner1:... from easycore-epdg-api owner-code, for a Wi-Fi gateway node eagw-owner1:... from easyagw-api owner-code, both as root on the node), shown on its Administration \u003e Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires. Required for core, ims and epdg. EasyDNS only: leave it out to claim with the transfer code the core made (POST /cluster/own/dns/transfer), and give fingerprint",
             "maxLength": 512,
             "type": "string",
             "writeOnly": true
@@ -10201,7 +11734,7 @@
             "type": "string"
           },
           "node": {
-            "description": "The ePDG node the code belongs to (a or b); only for product epdg",
+            "description": "The ePDG or Wi-Fi gateway node the code belongs to (a or b); only for products epdg and agw",
             "enum": [
               "",
               "a",
@@ -10210,17 +11743,18 @@
             "type": "string"
           },
           "product": {
-            "description": "The product to own: core (EasyOpen5GS, covers the core pair), ims (EasyIMS, covers the IMS pair), dns (EasyDNS, covers the EasyDNS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)",
+            "description": "The product to own: core (EasyOpen5GS, covers the core pair), ims (EasyIMS, covers the IMS pair), dns (EasyDNS, covers the EasyDNS pair), epdg (EasyCore-ePDG) or agw (EasyAGW, the Wi-Fi gateway); each node of the ePDG and of the Wi-Fi gateway is claimed with its own code, so send the node",
             "enum": [
               "core",
               "ims",
               "dns",
-              "epdg"
+              "epdg",
+              "agw"
             ],
             "type": "string"
           },
           "via": {
-            "description": "code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns and epdg (with node). Works before the cluster is adopted",
+            "description": "code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns, epdg and agw (the last two with node). Works before the cluster is adopted",
             "enum": [
               "",
               "code",
@@ -10557,6 +12091,110 @@
         ],
         "type": "object"
       },
+      "PasspointBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasspointBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/FleetPasspointProfile"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "PasspointSecretBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasspointSecretBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "client": {
+            "description": "An access point group's name or source; empty: the gateway's default secret",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PasspointShareBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasspointShareBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "content": {
+            "description": "The generated file (iOS .mobileconfig XML, or the Android x-wifi-config text)",
+            "maxLength": 262144,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ios",
+              "android"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "content"
+        ],
+        "type": "object"
+      },
+      "PasspointShareResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/PasspointShareResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "url": {
+            "description": "Open this on the phone (or scan its QR code); it works for 15 minutes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "path",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "Pending": {
         "additionalProperties": false,
         "properties": {
@@ -10840,7 +12478,7 @@
             "type": "string"
           },
           "node": {
-            "description": "The ePDG node (a or b); only for product epdg",
+            "description": "The ePDG or Wi-Fi gateway node (a or b); only for products epdg and agw",
             "enum": [
               "",
               "a",
@@ -10849,12 +12487,13 @@
             "type": "string"
           },
           "product": {
-            "description": "The product of the node to be created",
+            "description": "The product of the node to be created (agw: a Wi-Fi gateway node, EasyAGW; its kit takes the preseed with install.sh --owner-preseed FILE)",
             "enum": [
               "core",
               "ims",
               "dns",
-              "epdg"
+              "epdg",
+              "agw"
             ],
             "type": "string"
           }
@@ -11255,7 +12894,9 @@
               "ims",
               "dns",
               "epdg-a",
-              "epdg-b"
+              "epdg-b",
+              "agw-a",
+              "agw-b"
             ],
             "type": "string"
           }
@@ -11307,14 +12948,16 @@
             "type": "string"
           },
           "parts": {
-            "description": "The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, then the ePDG's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager",
+            "description": "The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, the ePDG's standby node and its active node, then the Wi-Fi gateway's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager",
             "items": {
               "enum": [
                 "core",
                 "ims",
                 "dns",
                 "epdg-a",
-                "epdg-b"
+                "epdg-b",
+                "agw-a",
+                "agw-b"
               ],
               "type": "string"
             },
@@ -11382,6 +13025,27 @@
           "status",
           "changed",
           "kept"
+        ],
+        "type": "object"
+      },
+      "RevealPasspointSecretResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RevealPasspointSecretResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
         ],
         "type": "object"
       },
@@ -12838,12 +14502,13 @@
             "type": "string"
           },
           "pair": {
-            "description": "The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)",
+            "description": "The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG), dns (EasyDNS) or agw (the Wi-Fi gateway)",
             "enum": [
               "core",
               "ims",
               "epdg",
-              "dns"
+              "dns",
+              "agw"
             ],
             "type": "string"
           }
@@ -13624,6 +15289,734 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/agw/config": {
+      "get": {
+        "description": "Read from the serving node's own config file (GET /api/v1/twag/config on the node). Secrets are never answered: secret_set says whether an access point group has one. nodes compares the other node's file (differs: its live keys are not the same).",
+        "operationId": "getAgwConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetAgwConfigView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The gateway daemon's live settings: access point groups, SSID policies, log level, DHCP option 120",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/config/apply": {
+      "post": {
+        "description": "Each node applies exactly the text it reviewed (its plan id); a node whose file changed since refuses, and the apply stops there: review again. Live keys take effect at once; restart restarts the daemon where the change needs it. Audited as agw.config.apply.",
+        "operationId": "applyAgwConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwConfigApplyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwConfigApplied"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Apply a reviewed change of the live settings: the standby node first, then the serving one",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/config/review": {
+      "post": {
+        "description": "EasyManager writes the settings into each node's own file (every other key and comment kept; an empty secret keeps the group's secret) and has the node review it: validation, a diff with the secrets masked, and what needs a restart. Answers a review_id for POST /agw/config/apply when every node accepts the change.",
+        "operationId": "reviewAgwConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FleetAgwLive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetAgwReview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Review a change of the live settings on every gateway node (nothing is applied)",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/core-twag": {
+      "get": {
+        "operationId": "getAgwCoreTwag",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetCoreTWAG"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The packet core's trusted Wi-Fi side (twag) compared with the gateway's S2a sources",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      },
+      "post": {
+        "description": "Through the core's plan path: the plan in force is read, changed, previewed and deployed with the preview's expect. Audited as agw.core.",
+        "operationId": "fixAgwCoreTwag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwCoreHookBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the packet core the gateway's S2a sources (twag.nodes) and switch its TWAG side on, as one job",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/history/events": {
+      "get": {
+        "operationId": "listAgwHistory",
+        "parameters": [
+          {
+            "description": "An IMSI, MSISDN or MAC address",
+            "explode": false,
+            "in": "query",
+            "name": "subscriber",
+            "schema": {
+              "description": "An IMSI, MSISDN or MAC address",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "node",
+            "schema": {
+              "enum": [
+                "",
+                "a",
+                "b"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "enum": [
+                "",
+                "auth",
+                "attach",
+                "detach",
+                "recovery",
+                "admin",
+                "ha",
+                "config"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "result",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "ap",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "ssid",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "RFC 3339",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "RFC 3339",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwHistoryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The gateway's stored events (authentications, sessions, recoveries, admin, HA, config), newest first",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/history/retention": {
+      "put": {
+        "description": "Audited as agw.history.retention.",
+        "operationId": "putAgwHistoryRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwRetention"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwHistoryStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Change how long and how much the gateway history keeps",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/history/status": {
+      "get": {
+        "operationId": "getAgwHistoryStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwHistoryStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The gateway history's size, retention and last read",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/history/timeline": {
+      "get": {
+        "operationId": "getAgwTimeline",
+        "parameters": [
+          {
+            "description": "An IMSI, MSISDN or MAC address",
+            "explode": false,
+            "in": "query",
+            "name": "subscriber",
+            "required": true,
+            "schema": {
+              "description": "An IMSI, MSISDN or MAC address",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwTimeline"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One subscriber's timeline: its events oldest first, with the access points, SSIDs and MAC addresses it used",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/passpoint": {
+      "get": {
+        "operationId": "getPasspoint",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetPasspointView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The Passpoint profile and the gateway facts the access point and phone files are made from (no secret)",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      },
+      "put": {
+        "description": "Audited as agw.passpoint.save.",
+        "operationId": "putPasspoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasspointBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetPasspointView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Save the Passpoint profile",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/passpoint/secret": {
+      "post": {
+        "description": "The gateway's default secret, or an access point group's. Needs cluster.control; audited as agw.secret.reveal (never the secret).",
+        "operationId": "revealPasspointSecret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasspointSecretBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealPasspointSecretResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Reveal a RADIUS shared secret for an access point's configuration",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/passpoint/share": {
+      "post": {
+        "description": "The phone fetches the file without signing in (the link is a random token): iOS gets application/x-apple-aspen-config, Android application/x-wifi-config. Audited as agw.passpoint.share.",
+        "operationId": "sharePasspoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasspointShareBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasspointShareResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a 15-minute link a phone opens to install the Passpoint profile",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/upgrade": {
+      "get": {
+        "operationId": "getAgwUpgrade",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetAgwUpgradeView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The gateway nodes' kits, the newest commit of the kit's main branch, and what a rollback returns to",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      },
+      "post": {
+        "description": "Each node fetches the ref and installs it only when it resolves to commit (POST /api/v1/upgrade on the node, ref and expected_commit). A single node is upgraded in place (Wi-Fi access stops while its daemon restarts). Audited as agw.upgrade.",
+        "operationId": "upgradeAgw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwUpgradeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Upgrade the gateway kit by ref: the standby node first, then Make Active, then the other node",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/agw/upgrade/rollback": {
+      "post": {
+        "description": "POST /api/v1/upgrade/rollback on each node in turn. Every node must have a previous kit. confirm must be true. Audited as agw.rollback.",
+        "operationId": "rollbackAgw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwConfirmBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Return every gateway node to its previous kit: the standby node first",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
     "/alerts/ack": {
       "post": {
         "operationId": "ackAlert",
@@ -15426,6 +17819,8 @@
                 "dns",
                 "epdg-a",
                 "epdg-b",
+                "agw-a",
+                "agw-b",
                 "easymanager"
               ],
               "type": "string"
@@ -16035,18 +18430,20 @@
         "operationId": "releaseProduct",
         "parameters": [
           {
-            "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+            "description": "core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token",
             "in": "path",
             "name": "product",
             "required": true,
             "schema": {
-              "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+              "description": "core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token",
               "enum": [
                 "core",
                 "ims",
                 "dns",
                 "epdg-a",
-                "epdg-b"
+                "epdg-b",
+                "agw-a",
+                "agw-b"
               ],
               "type": "string"
             }
@@ -16087,18 +18484,20 @@
         "operationId": "rotateOwnerToken",
         "parameters": [
           {
-            "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+            "description": "core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token",
             "in": "path",
             "name": "product",
             "required": true,
             "schema": {
-              "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+              "description": "core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token",
               "enum": [
                 "core",
                 "ims",
                 "dns",
                 "epdg-a",
-                "epdg-b"
+                "epdg-b",
+                "agw-a",
+                "agw-b"
               ],
               "type": "string"
             }
@@ -16131,6 +18530,119 @@
           "cluster"
         ],
         "x-permission": "cluster.write"
+      }
+    },
+    "/cluster/pairs/agw/bootstrap": {
+      "get": {
+        "operationId": "getAgwBootstrap",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetEpdgBootstrapView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether two single gateway nodes can be paired, and what they are",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      },
+      "post": {
+        "description": "The kit's HA order (the ePDG kit's): the controller on both nodes, the pair key from A to B encrypted, the pair settings, the single-node gateway stopped, the files rendered (apply, then confirm), init, the HA check, the controller started on A then B, B a standby that can take over. EasyManager switches the pair itself, so no key goes to the core. Wi-Fi access stops from the stop step until the pair starts: confirm must be true. Audited as agw.bootstrap.",
+        "operationId": "bootstrapAgwPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwBootstrapBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pair two single gateway nodes through their management APIs, as one job",
+        "tags": [
+          "wi-fi gateway"
+        ]
+      }
+    },
+    "/cluster/pairs/agw/setup": {
+      "post": {
+        "description": "The nodes must be claimed first (installed with the preseed, or claimed with their owner code). The job brings the kit to the given commit (POST /api/v1/upgrade, ref and expected_commit), writes the site settings (common, then each node's own), applies them and confirms the network, waits for the gateway daemon, pairs the two nodes when pair is given (the bootstrap's steps), and with core gives the packet core the nodes' S2a sources (twag.nodes) through the core's plan. Every step can run again. One gateway job at a time (409). Audited as agw.setup.",
+        "operationId": "setupAgw",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgwSetupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgwJob"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Add Product: set up the Wi-Fi gateway on the node(s) EasyManager holds, as one job",
+        "tags": [
+          "wi-fi gateway"
+        ]
       }
     },
     "/cluster/pairs/epdg/bootstrap": {
@@ -16363,18 +18875,20 @@
         "operationId": "dropPreseed",
         "parameters": [
           {
-            "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+            "description": "core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token",
             "in": "path",
             "name": "product",
             "required": true,
             "schema": {
-              "description": "core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token",
+              "description": "core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token",
               "enum": [
                 "core",
                 "ims",
                 "dns",
                 "epdg-a",
-                "epdg-b"
+                "epdg-b",
+                "agw-a",
+                "agw-b"
               ],
               "type": "string"
             }

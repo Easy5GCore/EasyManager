@@ -84,6 +84,10 @@ func nodesFromView(v *fleet.View) []Node {
 				if !node.Owned {
 					node.NotOwnedNote = "EasyManager has not claimed this ePDG node: claim it (Cluster > Ownership) so EasyManager can point its log shipping here."
 				}
+			case "agw":
+				// The Wi-Fi gateway kit has no log shipping endpoint (GET/PUT /api/v1/logs/destinations) and no central
+				// log API yet: the node is listed, not read. Its Logs page reads the node's journal directly.
+				node.NotOwnedNote = "The Wi-Fi gateway kit cannot ship its log yet: read it on the Wi-Fi Gateway's Logs page."
 			default:
 				node.Owned = o.State == "owned"
 				if !node.Owned {
@@ -106,6 +110,8 @@ func productLabel(p string) string {
 		return "EasyDNS"
 	case ProductEPDG:
 		return "the ePDG"
+	case "agw":
+		return "the Wi-Fi gateway"
 	}
 	return p
 }

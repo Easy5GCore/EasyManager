@@ -4,6 +4,260 @@
  */
 
 export interface paths {
+    "/agw/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The gateway daemon's live settings: access point groups, SSID policies, log level, DHCP option 120
+         * @description Read from the serving node's own config file (GET /api/v1/twag/config on the node). Secrets are never answered: secret_set says whether an access point group has one. nodes compares the other node's file (differs: its live keys are not the same).
+         */
+        get: operations["getAgwConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/config/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a reviewed change of the live settings: the standby node first, then the serving one
+         * @description Each node applies exactly the text it reviewed (its plan id); a node whose file changed since refuses, and the apply stops there: review again. Live keys take effect at once; restart restarts the daemon where the change needs it. Audited as agw.config.apply.
+         */
+        post: operations["applyAgwConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/config/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a change of the live settings on every gateway node (nothing is applied)
+         * @description EasyManager writes the settings into each node's own file (every other key and comment kept; an empty secret keeps the group's secret) and has the node review it: validation, a diff with the secrets masked, and what needs a restart. Answers a review_id for POST /agw/config/apply when every node accepts the change.
+         */
+        post: operations["reviewAgwConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/core-twag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The packet core's trusted Wi-Fi side (twag) compared with the gateway's S2a sources */
+        get: operations["getAgwCoreTwag"];
+        put?: never;
+        /**
+         * Give the packet core the gateway's S2a sources (twag.nodes) and switch its TWAG side on, as one job
+         * @description Through the core's plan path: the plan in force is read, changed, previewed and deployed with the preview's expect. Audited as agw.core.
+         */
+        post: operations["fixAgwCoreTwag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/history/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The gateway's stored events (authentications, sessions, recoveries, admin, HA, config), newest first */
+        get: operations["listAgwHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/history/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change how long and how much the gateway history keeps
+         * @description Audited as agw.history.retention.
+         */
+        put: operations["putAgwHistoryRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/history/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The gateway history's size, retention and last read */
+        get: operations["getAgwHistoryStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/history/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One subscriber's timeline: its events oldest first, with the access points, SSIDs and MAC addresses it used */
+        get: operations["getAgwTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/passpoint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Passpoint profile and the gateway facts the access point and phone files are made from (no secret) */
+        get: operations["getPasspoint"];
+        /**
+         * Save the Passpoint profile
+         * @description Audited as agw.passpoint.save.
+         */
+        put: operations["putPasspoint"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/passpoint/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal a RADIUS shared secret for an access point's configuration
+         * @description The gateway's default secret, or an access point group's. Needs cluster.control; audited as agw.secret.reveal (never the secret).
+         */
+        post: operations["revealPasspointSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/passpoint/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a 15-minute link a phone opens to install the Passpoint profile
+         * @description The phone fetches the file without signing in (the link is a random token): iOS gets application/x-apple-aspen-config, Android application/x-wifi-config. Audited as agw.passpoint.share.
+         */
+        post: operations["sharePasspoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The gateway nodes' kits, the newest commit of the kit's main branch, and what a rollback returns to */
+        get: operations["getAgwUpgrade"];
+        put?: never;
+        /**
+         * Upgrade the gateway kit by ref: the standby node first, then Make Active, then the other node
+         * @description Each node fetches the ref and installs it only when it resolves to commit (POST /api/v1/upgrade on the node, ref and expected_commit). A single node is upgraded in place (Wi-Fi access stops while its daemon restarts). Audited as agw.upgrade.
+         */
+        post: operations["upgradeAgw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agw/upgrade/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return every gateway node to its previous kit: the standby node first
+         * @description POST /api/v1/upgrade/rollback on each node in turn. Every node must have a previous kit. confirm must be true. Audited as agw.rollback.
+         */
+        post: operations["rollbackAgw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/alerts/ack": {
         parameters: {
             query?: never;
@@ -935,6 +1189,47 @@ export interface paths {
          * @description Calls the product's POST /api/v1/owner/rotate with the current owner token. The old token stops working on the product's side (the product may keep it for a short grace period). Audited as cluster.own_rotate.
          */
         post: operations["rotateOwnerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/pairs/agw/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether two single gateway nodes can be paired, and what they are */
+        get: operations["getAgwBootstrap"];
+        put?: never;
+        /**
+         * Pair two single gateway nodes through their management APIs, as one job
+         * @description The kit's HA order (the ePDG kit's): the controller on both nodes, the pair key from A to B encrypted, the pair settings, the single-node gateway stopped, the files rendered (apply, then confirm), init, the HA check, the controller started on A then B, B a standby that can take over. EasyManager switches the pair itself, so no key goes to the core. Wi-Fi access stops from the stop step until the pair starts: confirm must be true. Audited as agw.bootstrap.
+         */
+        post: operations["bootstrapAgwPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cluster/pairs/agw/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Product: set up the Wi-Fi gateway on the node(s) EasyManager holds, as one job
+         * @description The nodes must be claimed first (installed with the preseed, or claimed with their owner code). The job brings the kit to the given commit (POST /api/v1/upgrade, ref and expected_commit), writes the site settings (common, then each node's own), applies them and confirms the network, waits for the gateway daemon, pairs the two nodes when pair is given (the bootstrap's steps), and with core gives the packet core the nodes' S2a sources (twag.nodes) through the core's plan. Every step can run again. One gateway job at a time (409). Audited as agw.setup.
+         */
+        post: operations["setupAgw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3783,6 +4078,224 @@ export interface components {
              */
             status: "confirm" | "adopted";
         };
+        AgwBootstrapBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwBootstrapBody.json
+             */
+            readonly $schema?: string;
+            /** @description Node A: the node that becomes the first active node */
+            a: components["schemas"]["EpdgBootstrapNodeBody"];
+            /** @description Node B: the standby */
+            b: components["schemas"]["EpdgBootstrapNodeBody"];
+            /** @description Must be true: the single-node gateways stop on both nodes, and Wi-Fi access stops until the pair starts */
+            confirm: boolean;
+        };
+        AgwConfigApplied: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwConfigApplied.json
+             */
+            readonly $schema?: string;
+            /** @description The standby node first; the first refusal stops the apply */
+            nodes: components["schemas"]["FleetAgwApplyNode"][];
+        };
+        AgwConfigApplyBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwConfigApplyBody.json
+             */
+            readonly $schema?: string;
+            /** @description Restart the gateway daemon on a node when its change needs it (the review's restart_required). Off: the change waits for the next restart */
+            restart: boolean;
+            /** @description The review_id POST /agw/config/review answered */
+            review_id: string;
+        };
+        AgwConfirmBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwConfirmBody.json
+             */
+            readonly $schema?: string;
+            /** @description Must be true */
+            confirm: boolean;
+        };
+        AgwCoreHookBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwCoreHookBody.json
+             */
+            readonly $schema?: string;
+            /** @description Accept the network risks the core's preview lists */
+            acknowledge_risks: boolean;
+        };
+        AgwEvent: {
+            ap?: string;
+            apn?: string;
+            cause?: string;
+            detail?: string;
+            /**
+             * Format: int64
+             * @description The event's id in the node's ring (restarts with the daemon)
+             */
+            id: number;
+            imsi?: string;
+            ip?: string;
+            mac?: string;
+            msisdn?: string;
+            /** @description The node (a or b) that logged it */
+            node: string;
+            result?: string;
+            ssid?: string;
+            /** Format: date-time */
+            time: string;
+            /**
+             * @description auth: an EAP exchange ended; attach and detach: a session; recovery: a session was rebuilt; admin: a release or disconnect; ha: a role change; config: a config apply
+             * @enum {string}
+             */
+            type: "auth" | "attach" | "detach" | "recovery" | "admin" | "ha" | "config";
+        };
+        AgwHistoryList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwHistoryList.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["AgwEvent"][];
+            /** Format: int64 */
+            total: number;
+        };
+        AgwHistoryStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwHistoryStatus.json
+             */
+            readonly $schema?: string;
+            by_type: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            events: number;
+            last_error?: string;
+            /** Format: date-time */
+            last_read?: string;
+            /** Format: date-time */
+            oldest?: string;
+            retention: components["schemas"]["AgwRetention"];
+        };
+        AgwJob: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwJob.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description The job to follow: GET /jobs/{id}, or the websocket topic job:<id>
+             */
+            job_id: number;
+        };
+        AgwRetention: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwRetention.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Events older than this are dropped
+             */
+            days: number;
+            /**
+             * Format: int64
+             * @description The history file's limit; the oldest events go first
+             */
+            size_mb: number;
+        };
+        AgwSetupBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwSetupBody.json
+             */
+            readonly $schema?: string;
+            /** @description Accept the network risks the core's preview lists for that change */
+            acknowledge_core_risks?: boolean;
+            /** @description The full commit the ref must resolve to; empty: the nodes keep their kit */
+            commit?: string;
+            /** @description The site keys every node gets: TWAG_IP, AAA_IP, PGW_GTPC_IP, PGW_GTPU_IP, MCC, MNC, ACCESS_MODE, RADIUS_SECRET, AP_SUBNETS... */
+            common: {
+                [key: string]: string;
+            };
+            /** @description Give the packet core the nodes' S2a sources (twag.nodes) and switch its TWAG side on, through the core's plan (preview, then deploy) */
+            core: boolean;
+            nodes: components["schemas"]["AgwSetupNodeBody"][];
+            /** @description Pair the two nodes at the end (both nodes needed) */
+            pair?: components["schemas"]["AgwSetupPairBody"];
+            /** @description The kit ref the nodes are brought to first (a tag or a branch); empty with commit: the commit itself */
+            ref?: string;
+        };
+        AgwSetupNodeBody: {
+            /**
+             * @description The node letter EasyManager holds it as
+             * @enum {string}
+             */
+            node: "a" | "b";
+            /** @description This node's own site keys: NODE_NAME, MGMT_IP, TRANSIT_IF, TRANSIT_IP, TRANSIT_PREFIX, TRANSIT_GW, NODE_LOOPBACK... */
+            settings: {
+                [key: string]: string;
+            };
+        };
+        AgwSetupPairBody: {
+            a: components["schemas"]["EpdgBootstrapNodeBody"];
+            b: components["schemas"]["EpdgBootstrapNodeBody"];
+        };
+        AgwTimeline: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwTimeline.json
+             */
+            readonly $schema?: string;
+            aps: string[];
+            /** Format: int64 */
+            attaches: number;
+            /** Format: int64 */
+            auth_failures: number;
+            /** Format: int64 */
+            auths: number;
+            /** Format: int64 */
+            detaches: number;
+            events: components["schemas"]["AgwEvent"][];
+            imsi?: string;
+            macs: string[];
+            msisdn?: string;
+            ssids: string[];
+            subscriber: string;
+        };
+        AgwUpgradeBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/AgwUpgradeBody.json
+             */
+            readonly $schema?: string;
+            /** @description The full commit the ref must resolve to: a node refuses to install anything else */
+            commit: string;
+            /** @description The kit ref the nodes fetch (a tag or a branch); empty: the commit itself */
+            ref?: string;
+        };
         AlertAckInput: {
             /**
              * Format: uri
@@ -4068,7 +4581,7 @@ export interface components {
             /** @description A stored backup's id */
             id?: string;
             /** @description The parts to compare; none: every part in the backup */
-            parts?: ("core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager")[];
+            parts?: ("core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b" | "easymanager")[];
             /** @description The backup's passphrase, or the age private key text */
             passphrase: string;
             /** @description Or an uploaded file's id (POST /backups/upload) */
@@ -4439,10 +4952,58 @@ export interface components {
              */
             holder?: "" | "a" | "b";
             /**
-             * @description What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive
+             * @description What it serves: core-nf (a service /32 of the core), ims (EasyIMS's), epdg (the ePDG's SWu address), aaa (its AAA address), epdg-service (another ePDG floating address), dns-auth, dns-recursive, radius (the Wi-Fi gateway's RADIUS, RadSec and tunnel address)
              * @example dns-auth
              */
             purpose: string;
+        };
+        ClusterAgwPeer: {
+            /**
+             * @description The AAA's Diameter address
+             * @example 203.0.113.11
+             */
+            address: string;
+            /** @description The Diameter peer is open (CER/CEA done) */
+            connected: boolean;
+        };
+        ClusterAgwS2a: {
+            /**
+             * @description The GTP-C echo state: healthy, unhealthy or unknown (no echo yet, or no access mode needs S2a)
+             * @enum {string}
+             */
+            echo: "healthy" | "unhealthy" | "unknown";
+            /**
+             * @description The SMF/PGW-C GTP-C address
+             * @example 198.51.100.37
+             */
+            peer: string;
+        };
+        ClusterAgwState: {
+            /** @description The STa (Diameter) link to the AAA of the ePDG pair, as the active node sees it */
+            aaa: components["schemas"]["ClusterAgwPeer"];
+            /** @description The active node's sessions by access mode: auth_only, tunnel and vlan (each present, 0 when none) */
+            by_access_mode: {
+                [key: string]: number;
+            };
+            /**
+             * @description The access mode an SSID or access point group without its own gets (the site's ACCESS_MODE)
+             * @enum {string}
+             */
+            default_mode: "auth_only" | "tunnel" | "vlan";
+            /** @description RADIUS over TLS (TCP 2083) is enabled */
+            radsec: boolean;
+            /** @description The S2a (GTPv2-C) link to the core's SMF/PGW-C, as the active node sees it */
+            s2a: components["schemas"]["ClusterAgwS2a"];
+            /**
+             * Format: int64
+             * @description Wi-Fi sessions on the active node
+             */
+            sessions: number;
+            /**
+             * Format: int64
+             * @description SoftGRE / EoGRE tunnels the active node holds (one per access point)
+             */
+            tunnels: number;
         };
         ClusterBGPEnd: {
             /**
@@ -4454,7 +5015,7 @@ export interface components {
              * @description The pair's kind
              * @enum {string}
              */
-            pair: "core" | "ims" | "epdg" | "dns";
+            pair: "core" | "ims" | "epdg" | "dns" | "agw";
         };
         ClusterBGPSession: {
             /** @description The neighbor address the core node peers with (the other node's loopback) */
@@ -4646,10 +5207,10 @@ export interface components {
             file?: string;
             hostname?: string;
             /**
-             * @description What the part is: a product's pair (taken from its active node), one ePDG node, or EasyManager's own database
+             * @description What the part is: a product's pair (taken from its active node), one ePDG or Wi-Fi gateway node, or EasyManager's own database
              * @enum {string}
              */
-            kind: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager";
+            kind: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b" | "easymanager";
             /**
              * @description The node the part was taken from
              * @enum {string}
@@ -4709,7 +5270,7 @@ export interface components {
             /** @enum {string} */
             active?: "" | "a" | "b";
             /** @enum {string} */
-            kind: "core" | "ims" | "epdg" | "dns";
+            kind: "core" | "ims" | "epdg" | "dns" | "agw";
             name?: string;
             nodes: components["schemas"]["ClusterBackupPlanNode"][];
             /** @description EasyManager held the product's owner token (the ePDG: of both nodes) */
@@ -4728,7 +5289,7 @@ export interface components {
              * @description The part's key in the item URLs
              * @enum {string}
              */
-            kind: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager";
+            kind: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b" | "easymanager";
             /** @description The node the part is compared with */
             node?: string;
             notice?: string;
@@ -5030,7 +5591,7 @@ export interface components {
             bgp?: components["schemas"]["ClusterBGPSession"][];
             /** @description The cluster's EasyManager, present while it owns the core (from its owner record and its last call): the diagram draws it as one node on the management and transit tubes */
             manager?: components["schemas"]["ClusterManager"];
-            /** @description Every pair of the stack, always in this order: core, ims, epdg, dns (one entry per kind, also when it is not set up) */
+            /** @description Every pair of the stack, always in this order: core, ims, epdg, dns, agw (one entry per kind, also when it is not set up; an older core leaves agw out) */
             pairs: components["schemas"]["ClusterPair"][];
             /**
              * @description The core node that built the model: a or b; empty on a single core
@@ -5061,7 +5622,7 @@ export interface components {
             last_heard?: string;
             /** @description Its address inside the pair link (WireGuard ha0); never announced */
             link?: string;
-            /** @description Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address) */
+            /** @description Its own loopback /32 (the core and EasyIMS: the BGP loopback; EasyDNS: its name server address; the Wi-Fi gateway: its S2a GTP and STa source) */
             loopback?: string;
             /** @description Its management address (web UI and API) */
             management?: string;
@@ -5082,6 +5643,8 @@ export interface components {
              * @enum {string}
              */
             active?: "" | "a" | "b";
+            /** @description The Wi-Fi gateway pair only, additive: sessions by access mode, the default access mode, tunnels, the STa link to the AAA and the S2a link to the core, RadSec. Absent from older producers: readers treat it as Not Known */
+            agw?: components["schemas"]["ClusterAgwState"];
             /**
              * Format: date-time
              * @description When the entry's data was read
@@ -5096,10 +5659,10 @@ export interface components {
             /** @description The pair's own links as it reports them; absent when it does not */
             health?: components["schemas"]["ClusterHealth"];
             /**
-             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS
+             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)
              * @enum {string}
              */
-            kind: "core" | "ims" | "epdg" | "dns";
+            kind: "core" | "ims" | "epdg" | "dns" | "agw";
             /** @description The pair's name (its first node's host name); empty when unknown */
             name?: string;
             /** @description The nodes, a first */
@@ -5627,6 +6190,171 @@ export interface components {
             base: components["schemas"]["OsBaseRule"][];
             firewall: components["schemas"]["OsFirewall"];
         };
+        FleetAgwApplyNode: {
+            applied: boolean;
+            error?: string;
+            node: string;
+            restart_job_id?: string;
+        };
+        FleetAgwClient: {
+            /**
+             * @description The access mode of the SSIDs seen from these access points (an SSID's own mode wins); empty: the gateway's default
+             * @enum {string}
+             */
+            access_mode: "" | "auth_only" | "tunnel" | "vlan";
+            /** @description A label for the access points this entry covers */
+            name: string;
+            /** @description Write only. The RADIUS shared secret of these access points; empty in an edit keeps the one set */
+            secret?: string;
+            /** @description Read only: a secret is set */
+            secret_set: boolean;
+            /** @description The access point's address, or a subnet of them (CIDR) */
+            source: string;
+        };
+        FleetAgwConfigNode: {
+            /** @description Its live keys differ from the serving node's */
+            differs: boolean;
+            error?: string;
+            hash?: string;
+            node: string;
+        };
+        FleetAgwConfigView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetAgwConfigView.json
+             */
+            readonly $schema?: string;
+            clients: components["schemas"]["FleetAgwClient"][];
+            /** @description The site's ACCESS_MODE (a site setting) */
+            default_mode: string;
+            hash: string;
+            /**
+             * @description The daemon's log level
+             * @enum {string}
+             */
+            level: "debug" | "info" | "warn" | "error";
+            live_key_prefixes: string[];
+            /** @description The node the model was read from (the serving one) */
+            node: string;
+            nodes: components["schemas"]["FleetAgwConfigNode"][];
+            /** @description Send the P-CSCF in DHCP option 120 on the access side (VLAN and tunnel modes) */
+            pcscf_option_120: boolean;
+            restart_required: string[];
+            /** @description The serving node's site values the pages show beside the model (no secrets) */
+            site: {
+                [key: string]: string;
+            };
+            ssids: components["schemas"]["FleetAgwSSID"][];
+        };
+        FleetAgwLive: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetAgwLive.json
+             */
+            readonly $schema?: string;
+            clients: components["schemas"]["FleetAgwClient"][];
+            /**
+             * @description The daemon's log level
+             * @enum {string}
+             */
+            level: "debug" | "info" | "warn" | "error";
+            /** @description Send the P-CSCF in DHCP option 120 on the access side (VLAN and tunnel modes) */
+            pcscf_option_120: boolean;
+            ssids: components["schemas"]["FleetAgwSSID"][];
+        };
+        FleetAgwNodeKit: {
+            commit?: string;
+            describe?: string;
+            dirty?: boolean;
+            error?: string;
+            node: string;
+            /** @description The commit a rollback returns to */
+            previous?: string;
+            role?: string;
+            rollback_possible: boolean;
+        };
+        FleetAgwReview: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetAgwReview.json
+             */
+            readonly $schema?: string;
+            /** @description Some node's file changes */
+            changed: boolean;
+            nodes: components["schemas"]["FleetAgwReviewNode"][];
+            /** @description Send it to POST /agw/config/apply within 30 minutes */
+            review_id: string;
+            /** @description Every node accepts the change */
+            valid: boolean;
+        };
+        FleetAgwReviewNode: {
+            changed: boolean;
+            /** @description The change as a unified diff, secrets masked */
+            diff: string;
+            /** @description The node could not review the change */
+            error?: string;
+            errors: string[];
+            node: string;
+            restart_required: string[];
+            secrets_changed: boolean;
+            valid: boolean;
+        };
+        FleetAgwSSID: {
+            /**
+             * @description The access mode of this SSID; empty: the access point group's, else the gateway's default
+             * @enum {string}
+             */
+            access_mode: "" | "auth_only" | "tunnel" | "vlan";
+            /**
+             * Format: int64
+             * @description APN-AMBR downlink in kbps (0: the gateway's)
+             */
+            ambr_downlink_kbps: number;
+            /**
+             * Format: int64
+             * @description APN-AMBR uplink of these sessions in kbps (0: the gateway's)
+             */
+            ambr_uplink_kbps: number;
+            /** @description The APN (data network) the sessions on this SSID get */
+            apn: string;
+            /** @description The SSID, matched exactly; * matches every SSID no other entry names */
+            ssid: string;
+            /**
+             * Format: int64
+             * @description VLAN mode: the VLAN of this SSID (0: the gateway's)
+             */
+            vlan_id: number;
+            /**
+             * @description internet_via_epdg: internet on the Wi-Fi pool, VoWiFi through the ePDG; native_ims: the IMS APN over S2a
+             * @enum {string}
+             */
+            wifi_mode: "internet_via_epdg" | "native_ims";
+        };
+        FleetAgwUpgradeView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetAgwUpgradeView.json
+             */
+            readonly $schema?: string;
+            latest: string;
+            latest_error?: string;
+            nodes: components["schemas"]["FleetAgwNodeKit"][];
+            repo: string;
+            /** Format: int64 */
+            running_job?: number;
+            /**
+             * Format: int64
+             * @description Wi-Fi sessions on the serving node now
+             */
+            sessions: number;
+            /** @description One gateway node: the upgrade runs in place and Wi-Fi access stops while the daemon restarts */
+            single: boolean;
+            up_to_date: boolean;
+        };
         FleetAlert: {
             /** @description A stable key: the same condition has the same key from poll to poll */
             key: string;
@@ -5639,7 +6367,7 @@ export interface components {
              * @description The pair the alert is about; empty for EasyManager's own
              * @enum {string}
              */
-            pair: "" | "core" | "ims" | "epdg" | "dns";
+            pair: "" | "core" | "ims" | "epdg" | "dns" | "agw";
             /**
              * @description The product the alert is about (EasyManager for its own)
              * @example EasyOpen5GS
@@ -5828,6 +6556,22 @@ export interface components {
              * @example https://192.0.2.10:8443
              */
             url: string;
+        };
+        FleetCoreTWAG: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetCoreTWAG.json
+             */
+            readonly $schema?: string;
+            adopted: boolean;
+            enabled: boolean;
+            error?: string;
+            /** @description The gateway's S2a sources the core's twag.nodes lacks */
+            missing: string[];
+            nodes: string[];
+            /** @description The plan has a data network with purpose wifi */
+            wifi_dnn: boolean;
         };
         FleetDNSTransfer: {
             /**
@@ -6210,15 +6954,15 @@ export interface components {
             label: string;
             /** @description The node's API URL the owner code named (owned) */
             node?: string;
-            /** @description The ePDG only: each node's claim (an ePDG node is claimed with its own owner code) */
+            /** @description The ePDG and the Wi-Fi gateway only: each node's claim (their nodes are claimed with their own owner codes) */
             nodes?: components["schemas"]["FleetOwnedNode"][];
             /** @description A mismatch between the pin EasyManager confirmed for the pair's second node and the one the product lists; the confirmed pin is kept */
             peer_note?: string;
             /**
-             * @description The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)
+             * @description The pair: core (the packet core), ims (EasyIMS), epdg (the ePDG), dns (EasyDNS) or agw (the Wi-Fi gateway, EasyAGW)
              * @enum {string}
              */
-            product: "core" | "ims" | "epdg" | "dns";
+            product: "core" | "ims" | "epdg" | "dns" | "agw";
             /**
              * Format: date-time
              * @description When the product last accepted the record
@@ -6234,7 +6978,7 @@ export interface components {
              */
             since?: string;
             /**
-             * @description owned: EasyManager holds the product's owner token (the ePDG: of both nodes); partly_owned: the ePDG, one node claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster
+             * @description owned: EasyManager holds the product's owner token (the ePDG and the Wi-Fi gateway: of each node); partly_owned: the ePDG or the Wi-Fi gateway, one node of two claimed; not_owned: it does not (adopted read-only, or standalone); through_core: EasyDNS is owned by the core, and an ePDG EasyManager has not claimed is reached through the core; absent: the pair is not part of the cluster
              * @enum {string}
              */
             state: "owned" | "partly_owned" | "not_owned" | "through_core" | "absent";
@@ -6249,10 +6993,10 @@ export interface components {
             active: "" | "a" | "b";
             degraded: boolean;
             /**
-             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS
+             * @description core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)
              * @enum {string}
              */
-            kind: "core" | "ims" | "epdg" | "dns";
+            kind: "core" | "ims" | "epdg" | "dns" | "agw";
             /** @description The pair's name (its first node's host name); empty when unknown */
             name: string;
             /** @description The nodes, a first */
@@ -6268,6 +7012,115 @@ export interface components {
             state: "ok" | "degraded" | "down" | "unknown" | "absent";
             /** Format: date-time */
             updated_at: string;
+        };
+        FleetPasspointClient: {
+            access_mode: string;
+            name: string;
+            source: string;
+        };
+        FleetPasspointContext: {
+            /** Format: int64 */
+            access_vlan: number;
+            /** Format: int64 */
+            acct_port: number;
+            /** Format: int64 */
+            auth_port: number;
+            clients: components["schemas"]["FleetPasspointClient"][];
+            /** Format: int64 */
+            coa_port: number;
+            default_access_mode: string;
+            /** @description The gateway could not be read: the generators use what the profile says */
+            error?: string;
+            mcc: string;
+            mnc: string;
+            radius_address: string;
+            radsec: components["schemas"]["FleetPasspointRadSec"];
+            ssids: components["schemas"]["FleetPasspointSSIDMode"][];
+            tunnel: components["schemas"]["FleetPasspointTunnel"];
+        };
+        FleetPasspointPLMN: {
+            mcc: string;
+            mnc: string;
+        };
+        FleetPasspointProfile: {
+            /** Format: int64 */
+            access_network_type: number;
+            /**
+             * Format: int64
+             * @enum {integer}
+             */
+            android_eap_type: 23 | 50;
+            /** Format: int64 */
+            anqp_domain_id: number;
+            /** @description Home domains (ANQP domain name list); the phone treats them as home */
+            domains: string[];
+            /** @description Advertise EAP-AKA (type 23) */
+            eap_aka: boolean;
+            /** @description Advertise EAP-AKA' (type 50) */
+            eap_aka_prime: boolean;
+            /** @description Other home PLMNs (ANQP 3GPP cellular network) */
+            extra_plmns: components["schemas"]["FleetPasspointPLMN"][];
+            /** @description NAI realms besides the 3GPP realm of the PLMN */
+            extra_realms: string[];
+            hessid: string;
+            internet: boolean;
+            ios_eap_types: number[];
+            /** @enum {string} */
+            ios_mccmnc_padding: "mnc3" | "mnc2_trailing0";
+            /** Format: int64 */
+            ipv4_type: number;
+            /** Format: int64 */
+            ipv6_type: number;
+            /** @description The operator's friendly name (ANQP) */
+            operator_name: string;
+            /** @description Roaming consortium OIs (3 or 5 bytes in hex) */
+            roaming_ois: string[];
+            /** @description The SSID the access points broadcast for Passpoint */
+            ssid: string;
+            /** Format: int64 */
+            venue_group: number;
+            venue_lang: string;
+            venue_name: string;
+            /** Format: int64 */
+            venue_type: number;
+            /** Format: int64 */
+            wan_dl_kbps: number;
+            /** Format: int64 */
+            wan_ul_kbps: number;
+        };
+        FleetPasspointRadSec: {
+            address: string;
+            enabled: boolean;
+            /** Format: int64 */
+            port: number;
+        };
+        FleetPasspointSSIDMode: {
+            access_mode: string;
+            ssid: string;
+            /** Format: int64 */
+            vlan_id: number;
+        };
+        FleetPasspointTunnel: {
+            enabled: boolean;
+            /** Format: int64 */
+            gre_key: number;
+            /** Format: int64 */
+            inner_vlan: number;
+            local_ip: string;
+            /** Format: int64 */
+            mtu: number;
+        };
+        FleetPasspointView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/FleetPasspointView.json
+             */
+            readonly $schema?: string;
+            context: components["schemas"]["FleetPasspointContext"];
+            profile: components["schemas"]["FleetPasspointProfile"];
+            /** Format: date-time */
+            saved_at?: string;
         };
         FleetPinRollRequest: {
             /**
@@ -6344,10 +7197,10 @@ export interface components {
              */
             not_after: string;
             /**
-             * @description The node to be claimed (an ePDG node is epdg-a or epdg-b)
+             * @description The node to be claimed (an ePDG node is epdg-a or epdg-b, a Wi-Fi gateway node agw-a or agw-b)
              * @enum {string}
              */
-            product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+            product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b";
             /** @enum {string} */
             state: "pending" | "expired";
             /** @description The API address EasyManager claims the node at, https://host:port */
@@ -6458,7 +7311,7 @@ export interface components {
             /** @description EasyManager holds the product's owner token (every node, for the ePDG): it can upgrade it */
             owned: boolean;
             /** @enum {string} */
-            product: "core" | "ims" | "dns" | "epdg" | "manager";
+            product: "core" | "ims" | "dns" | "epdg" | "agw" | "manager";
             /** @description Ids of the stored releases, newest first */
             releases: string[];
             single: boolean;
@@ -7834,22 +8687,22 @@ export interface components {
              * @example /api/v1/schemas/OwnRequest.json
              */
             readonly $schema?: string;
-            /** @description The product's owner code (eo5gs-owner1:..., eims-owner1:..., edns-owner1:... or, for an ePDG node, eepdg-owner1:... from easycore-epdg-api owner-code as root on the node), shown on its Administration > Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires. Required for core, ims and epdg. EasyDNS only: leave it out to claim with the transfer code the core made (POST /cluster/own/dns/transfer), and give fingerprint */
+            /** @description The product's owner code (eo5gs-owner1:..., eims-owner1:..., edns-owner1:..., for an ePDG node eepdg-owner1:... from easycore-epdg-api owner-code, for a Wi-Fi gateway node eagw-owner1:... from easyagw-api owner-code, both as root on the node), shown on its Administration > Owner page. It names the node's address and certificate fingerprint, so EasyManager connects pinned to it; it works once and expires. Required for core, ims and epdg. EasyDNS only: leave it out to claim with the transfer code the core made (POST /cluster/own/dns/transfer), and give fingerprint */
             code?: string;
             /** @description EasyDNS without a code: the certificate fingerprint POST /cluster/own/dns/transfer showed, as the operator confirmed it (SHA-256, 64 hex digits, colons allowed). EasyManager claims only if it is the one the node presents */
             fingerprint?: string;
             /**
-             * @description The ePDG node the code belongs to (a or b); only for product epdg
+             * @description The ePDG or Wi-Fi gateway node the code belongs to (a or b); only for products epdg and agw
              * @enum {string}
              */
             node?: "" | "a" | "b";
             /**
-             * @description The product to own: core (EasyOpen5GS, covers the core pair), ims (EasyIMS, covers the IMS pair), dns (EasyDNS, covers the EasyDNS pair) or epdg (EasyCore-ePDG: each node of the pair is claimed with its own code, so send the node)
+             * @description The product to own: core (EasyOpen5GS, covers the core pair), ims (EasyIMS, covers the IMS pair), dns (EasyDNS, covers the EasyDNS pair), epdg (EasyCore-ePDG) or agw (EasyAGW, the Wi-Fi gateway); each node of the ePDG and of the Wi-Fi gateway is claimed with its own code, so send the node
              * @enum {string}
              */
-            product: "core" | "ims" | "dns" | "epdg";
+            product: "core" | "ims" | "dns" | "epdg" | "agw";
             /**
-             * @description code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns and epdg (with node). Works before the cluster is adopted
+             * @description code (the default): claim with the owner code. preseed: claim a node EasyManager prepared (POST /cluster/preseeds) with the one-time secret it kept: no code, no certificate fingerprint to confirm, the node's fingerprint comes back authenticated and becomes the pin. For core, ims, dns, epdg and agw (the last two with node). Works before the cluster is adopted
              * @enum {string}
              */
             via?: "" | "code" | "preseed";
@@ -8000,6 +8853,50 @@ export interface components {
             };
             ticket: string;
         };
+        PasspointBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasspointBody.json
+             */
+            readonly $schema?: string;
+            profile: components["schemas"]["FleetPasspointProfile"];
+        };
+        PasspointSecretBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasspointSecretBody.json
+             */
+            readonly $schema?: string;
+            /** @description An access point group's name or source; empty: the gateway's default secret */
+            client?: string;
+        };
+        PasspointShareBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasspointShareBody.json
+             */
+            readonly $schema?: string;
+            /** @description The generated file (iOS .mobileconfig XML, or the Android x-wifi-config text) */
+            content: string;
+            /** @enum {string} */
+            kind: "ios" | "android";
+        };
+        PasspointShareResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/PasspointShareResult.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            expires_at: string;
+            path: string;
+            /** @description Open this on the phone (or scan its QR code); it works for 15 minutes */
+            url: string;
+        };
         Pending: {
             /** Format: date-time */
             deadline: string;
@@ -8114,15 +9011,15 @@ export interface components {
              */
             address: string;
             /**
-             * @description The ePDG node (a or b); only for product epdg
+             * @description The ePDG or Wi-Fi gateway node (a or b); only for products epdg and agw
              * @enum {string}
              */
             node?: "" | "a" | "b";
             /**
-             * @description The product of the node to be created
+             * @description The product of the node to be created (agw: a Wi-Fi gateway node, EasyAGW; its kit takes the preseed with install.sh --owner-preseed FILE)
              * @enum {string}
              */
-            product: "core" | "ims" | "dns" | "epdg";
+            product: "core" | "ims" | "dns" | "epdg" | "agw";
         };
         ProblemDetails: {
             /**
@@ -8284,7 +9181,7 @@ export interface components {
             /** @description The product also accepted an owner-initiated release and is standalone again. False: release is a local-admin action, press Release on the product's Administration > Owner page */
             on_node: boolean;
             /** @enum {string} */
-            product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+            product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b";
         };
         RenamePasskeyInputBody: {
             /**
@@ -8304,8 +9201,8 @@ export interface components {
             readonly $schema?: string;
             /** @description Must be RESTORE */
             confirm: string;
-            /** @description The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, then the ePDG's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager */
-            parts: ("core" | "ims" | "dns" | "epdg-a" | "epdg-b")[];
+            /** @description The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, the ePDG's standby node and its active node, then the Wi-Fi gateway's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager */
+            parts: ("core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b")[];
             /** @description The backup's passphrase, or the age private key text */
             passphrase: string;
         };
@@ -8320,6 +9217,15 @@ export interface components {
             message?: string;
             ok: boolean;
             status: string;
+        };
+        RevealPasspointSecretResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example /api/v1/schemas/RevealPasspointSecretResponse.json
+             */
+            readonly $schema?: string;
+            secret: string;
         };
         Role: {
             /**
@@ -8902,10 +9808,10 @@ export interface components {
              */
             node: "a" | "b";
             /**
-             * @description The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)
+             * @description The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG), dns (EasyDNS) or agw (the Wi-Fi gateway)
              * @enum {string}
              */
-            pair: "core" | "ims" | "epdg" | "dns";
+            pair: "core" | "ims" | "epdg" | "dns" | "agw";
         };
         SwitchoverResult: {
             /**
@@ -9216,6 +10122,525 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAgwConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetAgwConfigView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    applyAgwConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwConfigApplyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwConfigApplied"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reviewAgwConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FleetAgwLive"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetAgwReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAgwCoreTwag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetCoreTWAG"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    fixAgwCoreTwag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwCoreHookBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listAgwHistory: {
+        parameters: {
+            query?: {
+                /** @description An IMSI, MSISDN or MAC address */
+                subscriber?: string;
+                node?: "" | "a" | "b";
+                type?: "" | "auth" | "attach" | "detach" | "recovery" | "admin" | "ha" | "config";
+                result?: string;
+                ap?: string;
+                ssid?: string;
+                /** @description RFC 3339 */
+                from?: string;
+                /** @description RFC 3339 */
+                to?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwHistoryList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putAgwHistoryRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwRetention"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwHistoryStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAgwHistoryStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwHistoryStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAgwTimeline: {
+        parameters: {
+            query: {
+                /** @description An IMSI, MSISDN or MAC address */
+                subscriber: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwTimeline"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPasspoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetPasspointView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    putPasspoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasspointBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetPasspointView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revealPasspointSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasspointSecretBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealPasspointSecretResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    sharePasspoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasspointShareBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasspointShareResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAgwUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetAgwUpgradeView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    upgradeAgw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwUpgradeBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    rollbackAgw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ackAlert: {
         parameters: {
             query?: never;
@@ -10549,7 +11974,7 @@ export interface operations {
             path: {
                 preview: string;
                 /** @description The part's kind */
-                part: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "easymanager";
+                part: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b" | "easymanager";
                 /** @description The item's id, URL-escaped (it may hold slashes) */
                 id: string;
             };
@@ -11020,8 +12445,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
-                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+                /** @description core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token */
+                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b";
             };
             cookie?: never;
         };
@@ -11052,8 +12477,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
-                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+                /** @description core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token */
+                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b";
             };
             cookie?: never;
         };
@@ -11066,6 +12491,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FleetOwnership"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getAgwBootstrap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetEpdgBootstrapView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bootstrapAgwPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwBootstrapBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwJob"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setupAgw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgwSetupBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgwJob"];
                 };
             };
             /** @description Error */
@@ -11270,8 +12790,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description core, ims, dns, or an ePDG node (epdg-a, epdg-b): each ePDG node holds its own owner token */
-                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b";
+                /** @description core, ims, dns, an ePDG node (epdg-a, epdg-b) or a Wi-Fi gateway node (agw-a, agw-b): each of their nodes holds its own owner token */
+                product: "core" | "ims" | "dns" | "epdg-a" | "epdg-b" | "agw-a" | "agw-b";
             };
             cookie?: never;
         };

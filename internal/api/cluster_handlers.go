@@ -39,7 +39,7 @@ type AdoptResult struct {
 
 // SwitchoverRequest asks a pair to make a node active.
 type SwitchoverRequest struct {
-	Pair string `json:"pair" enum:"core,ims,epdg,dns" doc:"The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG) or dns (EasyDNS)"`
+	Pair string `json:"pair" enum:"core,ims,epdg,dns,agw" doc:"The pair to switch over: core (the packet core), ims (EasyIMS), epdg (the ePDG), dns (EasyDNS) or agw (the Wi-Fi gateway)"`
 	Node string `json:"node" enum:"a,b" doc:"The node to make active: it must be the pair's standby, heard, eligible and caught up (the pair checks, and says why when it refuses)"`
 }
 

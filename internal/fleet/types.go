@@ -79,7 +79,7 @@ type Cluster struct {
 
 // Pair is one stored pair (or single node).
 type Pair struct {
-	Kind      string    `json:"kind" enum:"core,ims,epdg,dns" doc:"core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS"`
+	Kind      string    `json:"kind" enum:"core,ims,epdg,dns,agw" doc:"core: the packet core (EasyOpen5GS); ims: EasyIMS; epdg: the ePDG (EasyCore-ePDG); dns: EasyDNS; agw: the Wi-Fi gateway (EasyAGW)"`
 	Product   string    `json:"product" example:"EasyOpen5GS"`
 	Name      string    `json:"name" doc:"The pair's name (its first node's host name); empty when unknown"`
 	State     string    `json:"state" enum:"ok,degraded,down,unknown,absent" doc:"As the core last reported it: ok, degraded, down, unknown (the core could not read it), absent (not part of this cluster)"`

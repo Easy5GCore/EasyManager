@@ -284,7 +284,7 @@ func (s *Server) registerBackups() {
 		ID   string `path:"id" maxLength:"200" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The backup's id, as listed"`
 		Body struct {
 			Passphrase string   `json:"passphrase" minLength:"1" maxLength:"4096" writeOnly:"true" doc:"The backup's passphrase, or the age private key text"`
-			Parts      []string `json:"parts" minItems:"1" enum:"core,ims,dns,epdg-a,epdg-b" doc:"The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, then the ePDG's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager"`
+			Parts      []string `json:"parts" minItems:"1" enum:"core,ims,dns,epdg-a,epdg-b,agw-a,agw-b" doc:"The parts to restore. They run in a safe order whatever the order given: EasyDNS, the packet core, EasyIMS, the ePDG's standby node and its active node, then the Wi-Fi gateway's standby node and its active node. EasyManager's own database is never restored onto the running EasyManager"`
 			Confirm    string   `json:"confirm" doc:"Must be RESTORE"`
 		}
 	}
@@ -315,7 +315,7 @@ type BackupPreviewRequest struct {
 	ID         string   `json:"id,omitempty" required:"false" maxLength:"200" doc:"A stored backup's id"`
 	Upload     string   `json:"upload,omitempty" required:"false" maxLength:"64" doc:"Or an uploaded file's id (POST /backups/upload)"`
 	Passphrase string   `json:"passphrase" minLength:"1" maxLength:"4096" writeOnly:"true" doc:"The backup's passphrase, or the age private key text"`
-	Parts      []string `json:"parts,omitempty" required:"false" enum:"core,ims,dns,epdg-a,epdg-b,easymanager" doc:"The parts to compare; none: every part in the backup"`
+	Parts      []string `json:"parts,omitempty" required:"false" enum:"core,ims,dns,epdg-a,epdg-b,agw-a,agw-b,easymanager" doc:"The parts to compare; none: every part in the backup"`
 }
 
 type previewIDPath struct {
@@ -361,7 +361,7 @@ func (s *Server) registerBackupPreview() {
 
 	type itemIn struct {
 		Preview string `path:"preview" minLength:"8" maxLength:"64" pattern:"^[0-9a-f]+$"`
-		Part    string `path:"part" enum:"core,ims,dns,epdg-a,epdg-b,easymanager" doc:"The part's kind"`
+		Part    string `path:"part" enum:"core,ims,dns,epdg-a,epdg-b,agw-a,agw-b,easymanager" doc:"The part's kind"`
 		ID      string `path:"id" maxLength:"2048" doc:"The item's id, URL-escaped (it may hold slashes)"`
 	}
 	huma.Register(s.api, huma.Operation{OperationID: "getClusterBackupPreviewItem", Method: http.MethodGet, Path: "/backups/preview/{preview}/parts/{part}/items/{id}", Summary: "One item of a mock restore: the host's text now beside the backup's", Tags: tags,
