@@ -10,8 +10,8 @@
  * segment), each labelled at its far left. The upstream router sits on the
  * top tube, centred on it (halfway between its ends), and is drawn again,
  * faint, centred under the bottom one (the same router: one segment). Between
- * the tubes the pairs stand in columns, EasyIMS, the core, EasyDNS, then the
- * ePDG: Node A in the top row, dropping up from its middle to the top tube, Node B in the
+ * the tubes the pairs stand in columns, (the Wi-Fi gateway,) EasyIMS, the
+ * core, EasyDNS, then the ePDG: Node A in the top row, dropping up from its middle to the top tube, Node B in the
  * bottom row, dropping down to the bottom tube, and the pair's own lines
  * straight between them, evenly spaced about the column's middle (three: the
  * heartbeat on it, the ha0 link and the replication either side; two: one
@@ -30,6 +30,15 @@
  * EasyIMS is the mirror image of the gap to EasyDNS: one gap is routed and
  * mirrored into the other. The ePDG has no BGP, so it stands to the right of
  * EasyDNS, outside the mirrored block, where it touches only the two tubes.
+ * The Wi-Fi gateway (EasyAGW), when the stack has one, has no BGP either: it
+ * stands at the left end, left of EasyIMS after a gap as narrow as the
+ * ePDG's, a pair like the others (or a single node) that touches only the
+ * two tubes; its links (S2a to the core, STa to the ePDG's AAA) are written
+ * under its header, as the ePDG's are. At the left end it balances the ePDG
+ * and the EasyManager on the right: the router stays centred on the tubes
+ * with at most three lanes on either side of it (a tube has room for three
+ * tracks), and without an EasyManager the core stands right under the router.
+ * Without a Wi-Fi gateway the drawing is unchanged.
  *
  * In each gap, Node A to Node A and Node B to Node B run straight across. The
  * two diagonals (Core A to the far Node B, Core B to the far Node A) are each
@@ -43,7 +52,7 @@
  * from Core A hops.
  *
  * An EasyManager, when the cluster has one, is one more node: a single card
- * in a fifth column at the right end, level with the Node A row, with its
+ * in a column of its own at the right end (right of the ePDG), level with the Node A row, with its
  * drop up to the top tube only (it is one node, not a pair: no Node B, no
  * pair lines, no BGP, no Make Active), its own header centred over it, and
  * its own lane in the top tube. Without one the drawing is unchanged. An
@@ -63,8 +72,8 @@
 
 import type { ClusterEnd, ClusterKind, ClusterLineView, ClusterLinkView, ClusterManagerView, ClusterNodeView, ClusterNote, ClusterPairView, ClusterSessionView, ClusterTone, ClusterView } from "./cluster.ts";
 
-/** The columns, left to right: the core between the two pairs it peers with over BGP, the ePDG (no BGP) last. */
-export const DRAW_ORDER: ClusterKind[] = ["ims", "core", "dns", "epdg"];
+/** The columns, left to right: the Wi-Fi gateway (no BGP) at the left end, the core between the two pairs it peers with over BGP, the ePDG (no BGP) after them; a kind the view does not draw (no Wi-Fi gateway) has no column. */
+export const DRAW_ORDER: ClusterKind[] = ["agw", "ims", "core", "dns", "epdg"];
 
 /** The designs the reader picks between (the diagram's Design switch): how the two diagonals of each BGP gap run. */
 export const DESIGNS = [
@@ -143,6 +152,10 @@ const PAIR_GAP = 150;
 /** The gap beside the core, where its BGP sessions run (the same on both sides), and the gap before the ePDG. */
 export const GAP = 360;
 const EPDG_GAP = 120;
+/** The gap after the Wi-Fi gateway's column, before EasyIMS's: as the ePDG's (its pair line labels overhang into it, as EasyDNS's into the ePDG's). */
+const AGW_GAP = EPDG_GAP;
+/** The gap before each column, after the one left of it (the first column has none). */
+const GAP_BEFORE: Record<ClusterKind, number> = { agw: 0, ims: AGW_GAP, core: GAP, dns: GAP, epdg: EPDG_GAP };
 /** The gap before the EasyManager's column (it has no pair lines, so it needs only the ePDG's labels' overhang and clearance). */
 const MGR_GAP = 84;
 /** The transit lines run on this far past the outer cards. */
@@ -407,6 +420,15 @@ export const healthW = (word: string) => Math.ceil(textW(word.toUpperCase(), 10,
 export const HOST_W = Math.ceil(textW("This Host", 9.5, false, true)) + 14;
 /** A card's host name's baseline, under its title row. */
 export const SUB_Y = 46;
+/** A card row's key starts ROW_KEY_X in from the card's left, its value ROW_VALUE_X in (further when a key is wider: the Wi-Fi gateway's Access Modes). */
+export const ROW_KEY_X = 14;
+export const ROW_VALUE_X = 92;
+
+/** rowValueX is where a card's row values start, in from its left: ROW_VALUE_X, or past its widest key with room (keys and values never meet). */
+export function rowValueX(rows: { k: string }[]): number {
+  const widest = Math.max(0, ...rows.map((r) => textW(r.k, 12)));
+  return Math.max(ROW_VALUE_X, Math.ceil(ROW_KEY_X + widest + 8));
+}
 
 /**
  * cardHead lays out a node card's header: the title right of the server
@@ -699,27 +721,30 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
   const { rowsN, ch } = cardHeight(v.pairs);
   const nodeOf = (kind: ClusterKind, id: "a" | "b") => by[kind].nodes[id === "a" ? 0 : 1];
 
-  // Across: the columns, the gaps beside the core alike, the ePDG after a narrower one; the transit lines past the outer cards.
+  // The columns drawn: every kind the view has (no Wi-Fi gateway column when the stack has none).
+  const order = DRAW_ORDER.filter((k) => !!by[k]);
+  const last = order[order.length - 1];
+  // Across: the columns, the gaps beside the core alike, narrower ones after the Wi-Fi gateway and before the ePDG; the transit lines past the outer cards.
   const colX = {} as Record<ClusterKind, number>;
-  const gaps = [GAP, GAP, EPDG_GAP];
   let x = M + BUS_PAD;
-  DRAW_ORDER.forEach((k, i) => {
+  order.forEach((k, i) => {
+    if (i > 0) x += GAP_BEFORE[k];
     colX[k] = x;
-    x += CW + (gaps[i] ?? 0);
+    x += CW;
   });
   const x1 = M;
-  // The EasyManager's column, when there is one, after the ePDG's.
-  const mgrX = colX[DRAW_ORDER[DRAW_ORDER.length - 1]] + CW + MGR_GAP;
-  const lastRight = v.manager ? mgrX + CW : colX[DRAW_ORDER[DRAW_ORDER.length - 1]] + CW;
+  // The EasyManager's column, when there is one, after the last pair's.
+  const mgrX = colX[last] + CW + MGR_GAP;
+  const lastRight = v.manager ? mgrX + CW : colX[last] + CW;
   const x2 = lastRight + BUS_PAD;
   const axis = colX.core + CW / 2;
   // The router's place: the middle of the tubes, halfway between their ends.
   const hub = (x1 + x2) / 2;
 
   // Down: the headers, the router, the top tube, Node A's row, the pair's lines, Node B's row, the bottom tube, the router again.
-  const hr = Object.fromEntries(DRAW_ORDER.map((k) => [k, headRows(by[k], CW)])) as Record<ClusterKind, ReturnType<typeof headRows>>;
+  const hr = Object.fromEntries(order.map((k) => [k, headRows(by[k], CW)])) as Record<ClusterKind, ReturnType<typeof headRows>>;
   const mrows = v.manager ? managerHeadRows(v.manager, CW) : null;
-  const maxHeadH = Math.max(...DRAW_ORDER.map((k) => hr[k].h), mrows ? mrows.h : 0);
+  const maxHeadH = Math.max(...order.map((k) => hr[k].h), mrows ? mrows.h : 0);
   const RY = M + maxHeadH + HEAD_GAP;
   const TOP = RY + ROUTER.h + RISER_H;
   const ya = TOP + DROP_H;
@@ -737,7 +762,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
   ];
 
   // The cards, each (but a single node's empty slot) with its drop from its middle: Node A up to the top tube, Node B down to the bottom one.
-  const cards: LCard[] = DRAW_ORDER.flatMap((kind) =>
+  const cards: LCard[] = order.flatMap((kind) =>
     (["a", "b"] as const).map((id): LCard => {
       const box: LBox = { id: cardId(kind, id), kind: "card", x: colX[kind], y: id === "a" ? ya : yb, w: CW, h: ch };
       const n = nodeOf(kind, id);
@@ -823,7 +848,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
       return { l, path: { id, kind: "pair", pts, ends: [cardId(kind, "a"), cardId(kind, "b")] }, label: lb, titleSize: ts, detailSize: ds, details, ends: [end(0), end(1)], endSize: es };
     });
   };
-  const pairLines = DRAW_ORDER.map((kind) => ({ kind, lines: pairLinesOf(kind, by[kind].lines, colX[kind] + CW / 2) }));
+  const pairLines = order.map((kind) => ({ kind, lines: pairLinesOf(kind, by[kind].lines, colX[kind] + CW / 2) }));
   // The EasyManager's pair, when it is one: its heartbeat on its column's middle, as every pair's lines are.
   if (manager?.pair) manager.pair.lines = pairLinesOf("manager", v.manager!.pair!.lines, mgrX + CW / 2);
 
@@ -856,7 +881,7 @@ export function layoutCluster(v: ClusterView, design: DesignId = DEFAULT_DESIGN)
     );
 
   // The headers, across the top, each centred over its column (in line with its drops).
-  const heads = DRAW_ORDER.map((kind) => placeHead(by[kind], hr[kind].rows, colX[kind] + CW / 2 - hr[kind].w / 2, M, hr[kind].w, hr[kind].h));
+  const heads = order.map((kind) => placeHead(by[kind], hr[kind].rows, colX[kind] + CW / 2 - hr[kind].w / 2, M, hr[kind].w, hr[kind].h));
 
   const paths: LPath[] = [...transitPaths, riser, stub, ...cards.flatMap((c) => (c.drop ? [c.drop] : [])), ...pairLines.flatMap((p) => p.lines.map((l) => l.path)), ...(manager?.pair?.lines ?? []).map((l) => l.path), ...bgp.map((b) => b.path)];
   const jumps = jumpsOf(paths, axis);

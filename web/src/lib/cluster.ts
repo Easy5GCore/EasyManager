@@ -1,8 +1,13 @@
 /*
  * The EasyCore cluster diagram's model: the cluster view (schema
  * easycore.cluster/v1, as the packet core publishes it in GET /ha/cluster
- * and in its link manifests) turned into what the diagram draws, for every
- * product's HA page alike.
+ * and in its link manifests, and EasyManager in its cluster API) turned into
+ * what the diagram draws, for every product's HA page alike.
+ *
+ * The pairs: the packet core, EasyIMS, the ePDG and EasyDNS are always drawn
+ * (Not Set Up, or Unknown, when the model says so or lacks them); the Wi-Fi
+ * gateway (EasyAGW, kind agw) only when the model carries it and it is part
+ * of the stack, so a cluster without one is drawn exactly as before.
  *
  * SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager
  * (web/src/lib/cluster.ts), with clusterlayout.ts, ClusterDiagram.tsx and the
@@ -15,14 +20,17 @@
  * POST /ha/cluster/switchover, which switches any pair).
  */
 
-export type ClusterKind = "core" | "ims" | "epdg" | "dns";
+export type ClusterKind = "core" | "ims" | "epdg" | "dns" | "agw";
 export type ClusterTone = "ok" | "warn" | "err" | "info" | "neutral";
 
 /** The model's version. */
 export const CLUSTER_SCHEMA = "easycore.cluster/v1";
 
 /** Every pair kind, in the model's order (the diagram's columns, left to right, are clusterlayout.ts's DRAW_ORDER). */
-export const CLUSTER_KINDS: ClusterKind[] = ["core", "ims", "epdg", "dns"];
+export const CLUSTER_KINDS: ClusterKind[] = ["core", "ims", "epdg", "dns", "agw"];
+
+/** The pairs every drawing has, whether set up or not; any other kind (the Wi-Fi gateway) is drawn only when the model carries it and it is part of the stack. */
+export const ALWAYS_DRAWN: ClusterKind[] = ["core", "ims", "epdg", "dns"];
 
 export interface ClusterAddress {
   address: string;
@@ -71,6 +79,27 @@ export interface ClusterPair {
   switch?: ClusterSwitchPath | null;
   /** The ePDG pair only (additive; EasyManager adds it): its mode and, in dual-active mode, who holds the control role and every SWu address bucket. Absent: a plain active/standby pair, drawn exactly as before. */
   epdg?: ClusterEpdgState | null;
+  /** The Wi-Fi gateway pair only (additive): what its active node serves now (sessions by access mode, STa to the AAA, S2a to the core). Absent (an older producer, or none read): Not Known. */
+  agw?: ClusterAgwState | null;
+}
+
+/**
+ * ClusterAgwState is the Wi-Fi gateway's service as its active node reports
+ * it: its sessions, by access mode (auth_only: authentication only, the
+ * default; tunnel: GRE from the access points; vlan), its tunnels, its STa
+ * (Diameter) to the AAA and its S2a (GTP) path to the core's SMF and UPF.
+ * Every field may be missing: not known.
+ */
+export interface ClusterAgwState {
+  sessions?: number | null;
+  by_access_mode?: { auth_only?: number | null; tunnel?: number | null; vlan?: number | null } | null;
+  default_mode?: string | null;
+  tunnels?: number | null;
+  /** STa: the AAA it talks to and whether the Diameter connection is up. */
+  aaa?: { address?: string | null; connected?: boolean | null } | null;
+  /** S2a: the core's GTP-C peer and its echo: healthy, down (or another word: down), unknown. */
+  s2a?: { peer?: string | null; echo?: string | null } | null;
+  radsec?: boolean | null;
 }
 
 /** ClusterEpdgState is the ePDG pair's mode and buckets (dual-active mode: both nodes serve, each holding some SWu addresses). */
@@ -167,22 +196,22 @@ export interface ClusterHere {
 }
 
 /** The pair titles, as the diagram heads each column. */
-export const CLUSTER_TITLES: Record<ClusterKind, string> = { core: "Packet Core", ims: "EasyIMS", epdg: "ePDG", dns: "EasyDNS" };
+export const CLUSTER_TITLES: Record<ClusterKind, string> = { core: "Packet Core", ims: "EasyIMS", epdg: "ePDG", dns: "EasyDNS", agw: "Wi-Fi Gateway" };
 
 /** The pairs that take the UE pools from the core over eBGP: a line per session, each core node with each of their nodes, "Not Configured" until sessions exist. */
 export const BGP_KINDS: ClusterKind[] = ["ims", "dns"];
 
 /** Why a pair has no BGP, on its header (shown while it has no sessions). */
-export const BGP_NONE_NOTE: Partial<Record<ClusterKind, string>> = { epdg: "BGP: None Needed, User Plane in GTP to the UPF" };
+export const BGP_NONE_NOTE: Partial<Record<ClusterKind, string>> = { epdg: "BGP: None Needed, User Plane in GTP to the UPF", agw: "BGP: None Needed, User Plane in GTP to the UPF" };
 
 /** The pairs' short names on a BGP session's label ("Core A → IMS B"). */
-export const CHIP_NAMES: Record<ClusterKind, string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "DNS" };
+export const CHIP_NAMES: Record<ClusterKind, string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "DNS", agw: "AGW" };
 
 /** The products' names when the model gives none. */
-export const CLUSTER_PRODUCTS: Record<ClusterKind, string> = { core: "EasyOpen5GS", ims: "EasyIMS", epdg: "EasyCore-ePDG", dns: "EasyDNS" };
+export const CLUSTER_PRODUCTS: Record<ClusterKind, string> = { core: "EasyOpen5GS", ims: "EasyIMS", epdg: "EasyCore-ePDG", dns: "EasyDNS", agw: "EasyAGW" };
 
-/** The node's own /32 row label: the core and EasyIMS peer over BGP from it; EasyDNS serves its name server on it. */
-const LOOPBACK_LABEL: Record<ClusterKind, string> = { core: "BGP /32", ims: "BGP /32", epdg: "Loopback", dns: "NS /32" };
+/** The node's own /32 row label: the core and EasyIMS peer over BGP from it; EasyDNS serves its name server on it; the Wi-Fi gateway sends S2a and STa from it. */
+const LOOPBACK_LABEL: Record<ClusterKind, string> = { core: "BGP /32", ims: "BGP /32", epdg: "Loopback", dns: "NS /32", agw: "Loopback" };
 
 /** Purpose words of the floating addresses. */
 export const PURPOSE_WORDS: Record<string, string> = {
@@ -193,6 +222,9 @@ export const PURPOSE_WORDS: Record<string, string> = {
   "epdg-service": "ePDG",
   "dns-auth": "Authoritative",
   "dns-recursive": "Recursive",
+  agw: "RADIUS",
+  "agw-tunnel": "Tunnel",
+  "agw-service": "AGW",
 };
 
 /** Where an entry was read from, in words. */
@@ -361,6 +393,8 @@ export interface ClusterPairView {
   lines: ClusterLineView[];
   /** Why this host cannot switch the pair over now (the model's switch; Not Known when it lacks one); null: it can. */
   switchNo: ClusterNo | null;
+  /** The Wi-Fi gateway pair only: the model's agw block (null: not reported). */
+  agw?: ClusterAgwState | null;
 }
 
 /** ClusterNote is one line under a pair's header, in its tone ("BGP: 4 of 4 Established", green). */
@@ -408,7 +442,7 @@ export interface ClusterEnd {
 }
 
 export interface ClusterLinkView {
-  /** "bgp:ims", "bgp:dns" (a BGP bundle) or the pair's service link: "epdg", "dns". */
+  /** "bgp:ims", "bgp:dns" (a BGP bundle) or the pair's service link: "epdg", "dns", "agw:s2a" (the Wi-Fi gateway's to the core), "agw:sta" (its to the ePDG's AAA). */
   key: string;
   bgp: boolean;
   from: ClusterKind;
@@ -572,12 +606,21 @@ function unknownPair(kind: ClusterKind, reason: string): ClusterPair {
   return { kind, product: CLUSTER_PRODUCTS[kind], state: "unknown", paired: false, degraded: false, reason, floating: [], nodes: [], source: "none" };
 }
 
-/** pairsOf is the model's four pairs, in order, one per kind: a kind it lacks is unknown. */
+/**
+ * pairsOf is the model's pairs, in order, one per kind: the four drawn
+ * always (ALWAYS_DRAWN; a kind the model lacks is unknown), then the Wi-Fi
+ * gateway only when the model carries it and it is part of the stack (not
+ * absent).
+ */
 export function pairsOf(m: ClusterModel | null | undefined): ClusterPair[] {
   const got = new Map<string, ClusterPair>();
   for (const p of m?.pairs ?? []) if (p && isKind(p.kind) && !got.has(p.kind)) got.set(p.kind, p);
   const why = !m ? "the cluster view is not available" : m.schema && m.schema !== CLUSTER_SCHEMA ? `the cluster view is in an unknown schema (${m.schema})` : "the cluster view does not carry this pair";
-  return CLUSTER_KINDS.map((k) => got.get(k) ?? unknownPair(k, why));
+  return CLUSTER_KINDS.flatMap((k) => {
+    const p = got.get(k);
+    if (ALWAYS_DRAWN.includes(k)) return [p ?? unknownPair(k, why)];
+    return p && p.state !== "absent" ? [p] : [];
+  });
 }
 
 /** NO_END is what a line's end says when there is nothing known to say, as a card's empty row. */
@@ -678,6 +721,7 @@ function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: b
       { k: "ha0 Link", v: x?.link || "—", mono: !!x?.link },
     ];
     if (kind === "dns") r.push({ k: "NS Name", v: x?.ns_name || "—", mono: !!x?.ns_name });
+    if (kind === "agw") r.push(...agwRows(p, x, pairKnown));
     if (dualActive(kind, p) && x) {
       const sv = p.epdg?.serving?.[id];
       const w = !sv ? { w: "Not Serving", t: "err" as ClusterTone } : !sv.ready ? { w: "Not Ready", t: "err" as ClusterTone } : sv.draining ? { w: "Draining", t: "warn" as ClusterTone } : { w: "Serving", t: "ok" as ClusterTone };
@@ -728,6 +772,57 @@ function nodeView(kind: ClusterKind, p: ClusterPair, id: "a" | "b", pairKnown: b
   };
 }
 
+/** AGW_MODES are the Wi-Fi gateway's access modes, in its words, in the order its card lists them. */
+export const AGW_MODES: [key: "auth_only" | "tunnel" | "vlan", word: string][] = [
+  ["auth_only", "Auth Only"],
+  ["tunnel", "Tunnel"],
+  ["vlan", "VLAN"],
+];
+
+/** agwModesWords is the Access Modes row: each mode in use with its sessions ("Auth Only: 10, Tunnel: 2"); none in use, the default mode ("Default: Auth Only", or "None"). */
+export function agwModesWords(a: ClusterAgwState): string {
+  const by = a.by_access_mode ?? {};
+  const used = AGW_MODES.filter(([k]) => (by[k] ?? 0) > 0).map(([k, w]) => `${w}: ${by[k]}`);
+  if (used.length) return used.join(", ");
+  const d = AGW_MODES.find(([k]) => k === a.default_mode);
+  return d ? `Default: ${d[1]}` : a.default_mode ? `Default: ${capFirst(a.default_mode)}` : "None";
+}
+
+/** agwStaView is the Wi-Fi gateway's STa to the AAA: Connected (green), Down (red) or Not Known (grey). */
+export function agwStaView(a: ClusterAgwState | null | undefined): { word: "Connected" | "Down" | "Not Known"; tone: ClusterTone } {
+  const c = a?.aaa?.connected;
+  return c === true ? { word: "Connected", tone: "ok" } : c === false ? { word: "Down", tone: "err" } : { word: "Not Known", tone: "neutral" };
+}
+
+/** agwS2aView is the Wi-Fi gateway's S2a path to the core (its GTP echo): Healthy (green), Down (red: any other word but unknown) or Not Known (grey). */
+export function agwS2aView(a: ClusterAgwState | null | undefined): { word: "Healthy" | "Down" | "Not Known"; tone: ClusterTone } {
+  const e = (a?.s2a?.echo ?? "").trim().toLowerCase();
+  return e === "healthy" ? { word: "Healthy", tone: "ok" } : e && e !== "unknown" ? { word: "Down", tone: "err" } : { word: "Not Known", tone: "neutral" };
+}
+
+/**
+ * agwRows are a Wi-Fi gateway node's own rows (after its addresses, before
+ * its Version): Sessions, Access Modes, STa and S2a, from the pair's agw
+ * block, on the node that serves (active, or a single node); a standby runs
+ * no gateway, so its rows are empty; Not Known while the block is not
+ * reported or the node does not answer.
+ */
+function agwRows(p: ClusterPair, x: ClusterNode | undefined, pairKnown: boolean): ClusterRow[] {
+  const keys = ["Sessions", "Access Modes", "STa", "S2a"];
+  const serves = !!x && pairKnown && (x.role === "active" || x.role === "single");
+  if (!serves) return keys.map((k) => ({ k, v: "—", mono: false }));
+  const a = x?.answering === false ? null : (p.agw ?? null);
+  if (!a) return keys.map((k) => ({ k, v: "Not Known", mono: false, tone: "neutral" as ClusterTone }));
+  const sta = agwStaView(a);
+  const s2a = agwS2aView(a);
+  return [
+    typeof a.sessions === "number" ? { k: "Sessions", v: String(a.sessions), mono: false } : { k: "Sessions", v: "Not Known", mono: false, tone: "neutral" },
+    { k: "Access Modes", v: agwModesWords(a), mono: false },
+    { k: "STa", v: sta.word, mono: false, tone: sta.tone },
+    { k: "S2a", v: s2a.word, mono: false, tone: s2a.tone },
+  ];
+}
+
 /** pairView is one pair as the diagram draws it: always both nodes, A and B. */
 export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null): ClusterPairView {
   const kind = isKind(p.kind) ? p.kind : "core";
@@ -761,6 +856,7 @@ export function pairView(p: ClusterPair, nowMs: number, here: ClusterHere | null
     nodes: [nodeView(kind, p, "a", known, holder, twoCol, here), nodeView(kind, p, "b", known, holder, twoCol, here)],
     lines: pairLines(p, kind, known, nowMs),
     switchNo: switchNo(p.switch),
+    ...(kind === "agw" ? { agw: p.agw ?? null } : {}),
   };
 }
 
@@ -839,12 +935,15 @@ function bgpLink(core: ClusterPairView, other: ClusterPairView, sessions: Cluste
 }
 
 /**
- * links are the pairs' links to each other, all from the packet core (each
- * pair's BGP, then its service link): the BGP sessions with every pair that
- * takes the UE pools (BGP_KINDS, or any pair the model has sessions for), the
- * ePDG's S2b and SWx, and the core's ownership of EasyDNS (its API) with the
- * zone feed EasyDNS reads (GET /link/dns). A service link is working when
- * both of its pairs serve; the diagram writes it under the pair's header.
+ * links are the pairs' links to each other (each pair's BGP, then its
+ * service links): the BGP sessions with every pair that takes the UE pools
+ * (BGP_KINDS, or any pair the model has sessions for), the ePDG's S2b and
+ * SWx, the core's ownership of EasyDNS (its API) with the zone feed EasyDNS
+ * reads (GET /link/dns), and the Wi-Fi gateway's S2a to the core and STa to
+ * the AAA (the ePDG's). A service link is working when both of its pairs
+ * serve; the Wi-Fi gateway's say what its active node reports instead, when
+ * it reports it (the agw block). The diagram writes each under the pair's
+ * header.
  */
 export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSession[] | null, nowMs = Date.now(), atMs = 0): ClusterLinkView[] {
   const by = Object.fromEntries(pairs.map((p) => [p.kind, p])) as Record<ClusterKind, ClusterPairView>;
@@ -872,6 +971,8 @@ export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSess
   for (const kind of CLUSTER_KINDS) {
     if (kind === "core") continue;
     const other = by[kind];
+    // A kind that is not drawn (the Wi-Fi gateway when the stack has none) has no links.
+    if (!other) continue;
     if (BGP_KINDS.includes(kind) || (ss ?? []).some((x) => x.from.pair === "core" && x.to.pair === kind)) out.push(bgpLink(core, other, ss, nowMs, atMs));
     const t = tone(other);
     const state = t.up ? "Up" : t.tone === "err" ? "Down" : "Not Known";
@@ -888,11 +989,46 @@ export function clusterLinks(pairs: ClusterPairView[], sessions?: ClusterBGPSess
           ? service("dns", "dns", "EasyDNS: Not Set Up", ["The Core Serves Its Own Names"], "The Core Serves Its Own Names", t)
           : service("dns", "dns", "EasyDNS: Owned and Fed by the Core", ["Owner: The Core Drives Its API", `Feed: Zones From GET /link/dns${t.up ? "" : ` (${state})`}`], `Owned and Fed by the Core: ${state}`, t),
       );
+    if (kind === "agw" && !absent) out.push(...agwLinks(other, by.epdg, t));
   }
   return out;
 }
 
-/** clusterView is the whole diagram's model: the four pairs, their links and the words around them. */
+/** lookOf is a link's look from its word's tone: solid and working when good, dashed otherwise. */
+const lookOf = (tone: ClusterTone): { tone: ClusterTone; dashed: boolean; up: boolean } => (tone === "ok" ? { tone, dashed: false, up: true } : { tone: tone === "err" ? "err" : "neutral", dashed: true, up: false });
+
+/**
+ * agwLinks are the Wi-Fi gateway's two links: S2a (GTP) to the core's SMF and
+ * UPF, and STa (Diameter) to the AAA, the ePDG's when the stack has one. Each
+ * says what the gateway's active node reports (S2a: Healthy or Down; STa:
+ * Connected or Down); while it reports nothing (no agw block), S2a is Up when
+ * the gateway and the core both serve and STa when the gateway and the ePDG
+ * do, Down when either is down, else Not Known.
+ */
+function agwLinks(agw: ClusterPairView, epdg: ClusterPairView | undefined, coreLook: { tone: ClusterTone; dashed: boolean; up: boolean }): ClusterLinkView[] {
+  const a = agw.agw ?? null;
+  const base = { bgp: false, to: "agw" as ClusterKind, live: false, sessions: [] as ClusterSessionView[], pulseKey: "" };
+  const pairWord = (t: { tone: ClusterTone; up: boolean }) => (t.up ? "Up" : t.tone === "err" ? "Down" : "Not Known");
+  const down = agw.state === "down";
+  // S2a: the gateway's own echo, else both pairs serving.
+  const s2 = agwS2aView(a);
+  const s2Look = down ? lookOf("err") : s2.word !== "Not Known" ? lookOf(s2.tone) : coreLook;
+  const s2Word = down ? "Down" : s2.word !== "Not Known" ? s2.word : pairWord(coreLook);
+  // STa: the gateway's own connection, else the gateway and the ePDG serving (Not Known without an ePDG).
+  const hasEpdg = !!epdg && epdg.state !== "absent";
+  const aaa = hasEpdg ? "the ePDG's AAA" : "the AAA";
+  const st = agwStaView(a);
+  const epLook = !hasEpdg ? lookOf("neutral") : agw.state === "down" || epdg!.state === "down" ? lookOf("err") : serving(agw) && serving(epdg!) ? lookOf("ok") : lookOf("neutral");
+  const stLook = down ? lookOf("err") : st.word !== "Not Known" ? lookOf(st.tone) : epLook;
+  const stWord = down ? "Down" : st.word !== "Not Known" ? st.word : pairWord(epLook);
+  const addr = a?.aaa?.address ? `: ${a.aaa.address}` : "";
+  return [
+    { ...base, key: "agw:s2a", from: "core", title: "Wi-Fi Gateway: S2a To the Core", lines: ["S2a: GTP To the SMF and UPF", `State: ${s2Word}`], ...s2Look, note: { text: `S2a To the Core: ${s2Word}`, tone: s2Look.tone } },
+    { ...base, key: "agw:sta", from: "epdg", title: `Wi-Fi Gateway: STa To ${aaa}`, lines: [`STa: Diameter To ${aaa}${addr}`, `State: ${stWord}`], ...stLook, note: { text: `STa To ${aaa}: ${stWord}`, tone: stLook.tone } },
+  ];
+}
+
+/** clusterView is the whole diagram's model: the pairs (the four always, the Wi-Fi gateway when the stack has one), their links and the words around them. */
 export function clusterView(m: ClusterModel | null | undefined, nowMs: number, here?: ClusterHere | null, manager?: ClusterManager | null): ClusterView {
   const h = here ?? null;
   const raw = pairsOf(m);
@@ -992,7 +1128,7 @@ export interface ClusterSwitchBody {
 }
 
 /** The pairs' names in a Make Active question ("Make Core Node B Active?"). */
-export const SWITCH_NAMES: Record<ClusterKind | "manager", string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "EasyDNS", manager: "EasyManager" };
+export const SWITCH_NAMES: Record<ClusterKind | "manager", string> = { core: "Core", ims: "IMS", epdg: "ePDG", dns: "EasyDNS", agw: "Wi-Fi Gateway", manager: "EasyManager" };
 
 /** What a switchover does to each pair's users, in plain words (the confirm says it before anything happens). */
 export const SWITCH_EFFECT: Record<ClusterKind | "manager", string> = {
@@ -1000,6 +1136,7 @@ export const SWITCH_EFFECT: Record<ClusterKind | "manager", string> = {
   ims: "Calls in progress may drop; phones re-register with the new active node.",
   epdg: "Wi-Fi calling tunnels drop and are set up again on the new active node.",
   dns: "DNS queries move to the other node: the floating DNS addresses pause for some seconds; ns1 and ns2 keep answering.",
+  agw: "Trusted Wi-Fi sessions drop: the access points reach RADIUS on the new active node at the same floating address, and phones authenticate again and get a new S2a session.",
   manager: "The web UI and the API move to the other node: the service address pauses for some seconds, sessions may need a new sign-in, and the cluster keeps running meanwhile.",
 };
 

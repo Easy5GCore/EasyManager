@@ -1,5 +1,5 @@
-// Run: npm --prefix web test. The cluster diagram's model: four pairs, both
-// nodes of each always drawn, the floating addresses on their holder, This
+// Run: npm --prefix web test. The cluster diagram's model: four pairs always
+// (and the Wi-Fi gateway when the stack has one), both nodes of each drawn, the floating addresses on their holder, This
 // Host, each node's own health, the pair's state when not simply OK, the
 // pairs' own lines and their links to the core; each card's Make Active
 // button, the question it asks first and the words that follow it.
@@ -8,7 +8,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ageWords,
+  agwModesWords,
+  ALWAYS_DRAWN,
+  BGP_NONE_NOTE,
+  CHIP_NAMES,
   CLUSTER_KINDS,
+  CLUSTER_PRODUCTS,
+  CLUSTER_TITLES,
   clusterView,
   makeActiveConfirm,
   makeActiveProgress,
@@ -117,9 +123,10 @@ function fixture(): ClusterModel {
 
 test("every pair is drawn, in order, each with both nodes", () => {
   const v = clusterView(fixture(), NOW, { kind: "dns", node: "b" });
+  // The four always (the model carries no Wi-Fi gateway here: none is drawn).
   assert.deepEqual(
     v.pairs.map((p) => p.kind),
-    CLUSTER_KINDS,
+    ALWAYS_DRAWN,
   );
   for (const p of v.pairs) assert.deepEqual(
     p.nodes.map((n) => n.title),
@@ -599,7 +606,7 @@ test("every pair switches from every host: the same call (POST /ha/cluster/switc
     return r.enabled ? "enabled" : r.show ? `${r.label}${r.word ? `: ${r.word}` : ""}` : "none";
   };
   assert.deepEqual(
-    CLUSTER_KINDS.map((k) => [k, at(k, "a"), at(k, "b")]),
+    ALWAYS_DRAWN.map((k) => [k, at(k, "a"), at(k, "b")]),
     [
       ["core", "enabled", "Active Now"],
       ["ims", "Active Now", "enabled"],
@@ -685,4 +692,147 @@ test("dual-active ePDG: Make Active still switches the control role", () => {
   assert.equal(makeActiveState(epdg, standby, OPEN).enabled, true);
   assert.equal(makeActiveState(epdg, standby, OPEN).label, "Make Active");
   assert.equal(makeActiveState(epdg, active, OPEN).label, "Active Now");
+});
+
+// ---- the Wi-Fi gateway (EasyAGW, kind agw): additive, drawn only when the stack has one
+
+const AGW = { sessions: 12, by_access_mode: { auth_only: 10, tunnel: 2, vlan: 0 }, default_mode: "auth_only", tunnels: 3, aaa: { address: "203.0.113.11", connected: true }, s2a: { peer: "198.51.100.37", echo: "healthy" }, radsec: false };
+
+function agwPair(extra: Partial<ClusterPair> = {}): ClusterPair {
+  return {
+    kind: "agw",
+    product: "EasyAGW",
+    name: "EASYAGW-00101",
+    state: "ok",
+    paired: true,
+    active: "a",
+    degraded: false,
+    floating: [{ address: "192.0.2.50", purpose: "agw", holder: "a" }],
+    nodes: [
+      { id: "a", hostname: "EASYAGW-00101", management: "198.51.100.50", transit: "203.0.113.50", loopback: "192.0.2.150", link: "192.0.2.250", role: "active", answering: true, version: "v0.2.0" },
+      { id: "b", hostname: "EASYAGW-00101-B", management: "198.51.100.51", transit: "203.0.113.51", loopback: "192.0.2.151", link: "192.0.2.251", role: "standby", answering: true, version: "v0.2.0" },
+    ],
+    health: { link_up: true, heartbeat_up: true, last_pulse: AT },
+    source: "poll",
+    at: AT,
+    switch: { available: true, reason: "" },
+    agw: AGW,
+    ...extra,
+  };
+}
+
+/** withAgw is the whole cluster (the ePDG working) with the Wi-Fi gateway pair p added. */
+function withAgw(p: ClusterPair = agwPair(), epdg: "ok" | "absent" = "ok"): ClusterModel {
+  const m = withEpdg(undefined);
+  if (epdg === "absent") m.pairs = m.pairs!.map((x) => (x.kind === "epdg" ? { kind: "epdg", product: "EasyCore-ePDG", state: "absent", paired: false, degraded: false, floating: [], nodes: [], source: "none" } : x));
+  m.pairs = [...m.pairs!, p];
+  return m;
+}
+const agwOf = (m: ClusterModel) => clusterView(m, NOW).pairs.find((p) => p.kind === "agw")!;
+const rowsOf = (n: { rows: { k: string; v: string; tone?: string }[] }) => n.rows.map((r) => `${r.k}: ${r.v}${r.tone ? ` (${r.tone})` : ""}`);
+
+test("the Wi-Fi gateway: its names, drawn after the four only when the stack has one (absent or not carried: not drawn; not known: drawn greyed)", () => {
+  assert.deepEqual(CLUSTER_KINDS, ["core", "ims", "epdg", "dns", "agw"]);
+  assert.deepEqual([CLUSTER_TITLES.agw, CHIP_NAMES.agw, CLUSTER_PRODUCTS.agw, SWITCH_NAMES.agw], ["Wi-Fi Gateway", "AGW", "EasyAGW", "Wi-Fi Gateway"]);
+  assert.equal(BGP_NONE_NOTE.agw, "BGP: None Needed, User Plane in GTP to the UPF");
+  assert.deepEqual(clusterView(withAgw(), NOW).pairs.map((p) => p.kind), CLUSTER_KINDS);
+  assert.deepEqual(pairsOf(withAgw()).map((p) => p.kind), CLUSTER_KINDS);
+  const absent = withAgw({ kind: "agw", product: "EasyAGW", state: "absent", paired: false, degraded: false, floating: [], nodes: [], source: "none" });
+  assert.deepEqual(clusterView(absent, NOW).pairs.map((p) => p.kind), ALWAYS_DRAWN);
+  assert.deepEqual(clusterView(absent, NOW), clusterView(withEpdg(undefined), NOW), "an absent Wi-Fi gateway is the drawing without one");
+  assert.deepEqual(pairsOf(null).map((p) => p.kind), ALWAYS_DRAWN, "no model: the four, unknown");
+  const unk = agwOf(withAgw({ kind: "agw", product: "EasyAGW", state: "unknown", paired: false, degraded: false, reason: "the Wi-Fi gateway nodes' management addresses are not set", floating: [], nodes: [], source: "none" }));
+  assert.deepEqual([unk.title, unk.stateWord, unk.greyed, unk.reason], ["Wi-Fi Gateway", "Unknown", true, "The Wi-Fi gateway nodes' management addresses are not set"]);
+  for (const n of unk.nodes) assert.deepEqual([n.greyed, n.roleWord, n.empty], [true, "Unknown", false]);
+  assert.match(clusterView(withAgw(), NOW).summary, /Wi-Fi Gateway OK: Node A Active holding the floating addresses, Node B Standby/);
+});
+
+test("the Wi-Fi gateway's cards: MGMT, Transit, Loopback, ha0 Link, then Sessions, Access Modes, STa and S2a on the active node (empty on the standby: it runs no gateway), Version; RADIUS on the floating address; active green, standby blue", () => {
+  const g = agwOf(withAgw());
+  const [a, b] = g.nodes;
+  assert.deepEqual(rowsOf(a), [
+    "MGMT: 198.51.100.50",
+    "Transit: 203.0.113.50",
+    "Loopback: 192.0.2.150",
+    "ha0 Link: 192.0.2.250",
+    "Sessions: 12",
+    "Access Modes: Auth Only: 10, Tunnel: 2",
+    "STa: Connected (ok)",
+    "S2a: Healthy (ok)",
+    "Version: v0.2.0",
+  ]);
+  assert.deepEqual(rowsOf(b).slice(4, 8), ["Sessions: —", "Access Modes: —", "STa: —", "S2a: —"]);
+  assert.deepEqual([a.roleWord, a.roleTone, b.roleWord, b.roleTone], ["Active", "ok", "Standby", "standby"]);
+  assert.deepEqual(a.pills, [{ address: "192.0.2.50", purpose: "RADIUS" }]);
+  assert.deepEqual([b.pills, b.pillNote], [[], "None: Node A Holds Them"]);
+  assert.deepEqual(g.lines.map((l) => [l.key, l.detail]), [["link", "Up"], ["heartbeat", "Up"]], "no replication: it copies no databases");
+  // Down, red: the AAA connection and the S2a echo; any other echo word but unknown is down too.
+  const bad = agwOf(withAgw(agwPair({ agw: { ...AGW, aaa: { connected: false }, s2a: { echo: "timeout" } } }))).nodes[0];
+  assert.deepEqual(rowsOf(bad).slice(6, 8), ["STa: Down (err)", "S2a: Down (err)"]);
+  const unk = agwOf(withAgw(agwPair({ agw: { ...AGW, aaa: {}, s2a: { echo: "unknown" }, sessions: null } }))).nodes[0];
+  assert.deepEqual(rowsOf(unk).slice(4, 8), ["Sessions: Not Known (neutral)", "Access Modes: Auth Only: 10, Tunnel: 2", "STa: Not Known (neutral)", "S2a: Not Known (neutral)"]);
+  // Not reported (an older producer), or the active node not answering: Not Known.
+  for (const m of [withAgw(agwPair({ agw: undefined })), withAgw(agwPair({ agw: null })), withAgw(agwPair({ nodes: agwPair().nodes!.map((n) => (n.id === "a" ? { ...n, answering: false } : n)) }))])
+    assert.deepEqual(rowsOf(agwOf(m).nodes[0]).slice(4, 8), ["Sessions: Not Known (neutral)", "Access Modes: Not Known (neutral)", "STa: Not Known (neutral)", "S2a: Not Known (neutral)"]);
+  // The standby active now: its card carries the figures and the address.
+  const sw = agwOf(withAgw(agwPair({ active: "b", floating: [{ address: "192.0.2.50", purpose: "agw", holder: "b" }], nodes: agwPair().nodes!.map((n) => ({ ...n, role: n.id === "a" ? "standby" : "active" })) })));
+  assert.deepEqual([rowsOf(sw.nodes[0])[4], rowsOf(sw.nodes[1])[4], sw.nodes[1].pills.length], ["Sessions: —", "Sessions: 12", 1]);
+  // A single node: its figures, an empty Node B slot, State: Single Node.
+  const one = agwOf(withAgw(agwPair({ paired: false, health: null, nodes: [{ ...agwPair().nodes![0], role: "single" }] })));
+  assert.deepEqual([rowsOf(one.nodes[0])[4], one.nodes[1].empty, one.stateLine?.text], ["Sessions: 12", true, "State: Single Node"]);
+});
+
+test("the Wi-Fi gateway's Access Modes: each mode in use with its sessions, else the default mode", () => {
+  assert.equal(agwModesWords({ by_access_mode: { auth_only: 10, tunnel: 2, vlan: 0 } }), "Auth Only: 10, Tunnel: 2");
+  assert.equal(agwModesWords({ by_access_mode: { auth_only: 1, tunnel: 2, vlan: 3 } }), "Auth Only: 1, Tunnel: 2, VLAN: 3");
+  assert.equal(agwModesWords({ by_access_mode: { vlan: 3 } }), "VLAN: 3");
+  assert.equal(agwModesWords({ sessions: 0, by_access_mode: { auth_only: 0 }, default_mode: "auth_only" }), "Default: Auth Only");
+  assert.equal(agwModesWords({ default_mode: "tunnel" }), "Default: Tunnel");
+  assert.equal(agwModesWords({ default_mode: "gre" }), "Default: Gre");
+  assert.equal(agwModesWords({}), "None");
+});
+
+test("the Wi-Fi gateway's links, under its header: no BGP, S2a to the core and STa to the ePDG's AAA as its active node reports them, else from the pairs' states", () => {
+  const notes = (m: ClusterModel) => agwOf(m).notes.map((n) => `${n.text} (${n.tone})`);
+  assert.deepEqual(notes(withAgw()), ["BGP: None Needed, User Plane in GTP to the UPF (neutral)", "S2a To the Core: Healthy (ok)", "STa To the ePDG's AAA: Connected (ok)"]);
+  const v = clusterView(withAgw(), NOW);
+  assert.deepEqual(v.links.filter((l) => l.to === "agw").map((l) => [l.key, l.from, l.bgp, l.up, l.tone]), [["agw:s2a", "core", false, true, "ok"], ["agw:sta", "epdg", false, true, "ok"]]);
+  assert.match(v.summary, /Wi-Fi Gateway: S2a To the Core: working; Wi-Fi Gateway: STa To the ePDG's AAA: working/);
+  assert.deepEqual(notes(withAgw(agwPair({ agw: { ...AGW, aaa: { connected: false }, s2a: { echo: "down" } } }))).slice(1), ["S2a To the Core: Down (err)", "STa To the ePDG's AAA: Down (err)"]);
+  // Not reported: as the ePDG's S2b, from the pairs' states.
+  assert.deepEqual(notes(withAgw(agwPair({ agw: null }))).slice(1), ["S2a To the Core: Up (ok)", "STa To the ePDG's AAA: Up (ok)"]);
+  // No ePDG in the stack: the AAA is another one; not known unless the gateway says.
+  assert.deepEqual(notes(withAgw(agwPair({ agw: null }), "absent")).slice(1), ["S2a To the Core: Up (ok)", "STa To the AAA: Not Known (neutral)"]);
+  assert.deepEqual(notes(withAgw(agwPair(), "absent")).slice(1), ["S2a To the Core: Healthy (ok)", "STa To the AAA: Connected (ok)"]);
+  // The gateway down: both down, whatever it last said.
+  const down = agwPair({ state: "down", reason: "no Wi-Fi gateway node answers its role", nodes: agwPair().nodes!.map((n) => ({ ...n, answering: false })) });
+  assert.deepEqual(notes(withAgw(down)).slice(1), ["S2a To the Core: Down (err)", "STa To the ePDG's AAA: Down (err)"]);
+  // Not known: neither link known.
+  const unk = agwPair({ state: "unknown", agw: null });
+  assert.deepEqual(notes(withAgw(unk)).slice(1), ["S2a To the Core: Not Known (neutral)", "STa To the ePDG's AAA: Not Known (neutral)"]);
+  // Never a BGP link, even with stray sessions in the model.
+  const stray = withAgw();
+  stray.bgp = [{ from: { pair: "core", node: "a" }, to: { pair: "agw", node: "a" }, state: "Idle" }];
+  assert.equal(clusterView(stray, NOW).links.filter((l) => l.to === "agw" && !l.bgp).length, 2);
+});
+
+test("Make Active on the Wi-Fi gateway: from every host, through the same call, enabled on its standby, Active Now on its active node, off with the reason when the host cannot switch it or the node is down", async () => {
+  const g = agwOf(withAgw());
+  const caps = clusterSwitchCaps("ims", null, true);
+  assert.deepEqual(caps.agw, { denied: null, block: null });
+  const [a, b] = g.nodes;
+  assert.deepEqual([makeActiveState(g, a, caps.agw).label, makeActiveState(g, a, caps.agw).enabled], ["Active Now", false]);
+  assert.deepEqual([makeActiveState(g, b, caps.agw).label, makeActiveState(g, b, caps.agw).enabled], ["Make Active", true]);
+  assert.match(makeActiveState(g, b, caps.agw).why, /^Make Wi-Fi Gateway Node B the active node/);
+  const no = agwOf(withAgw(agwPair({ switch: { available: false, reason: "Wi-Fi Gateway Switchover Key Not Set" } })));
+  assert.deepEqual([makeActiveState(no, no.nodes[1], caps.agw).enabled, makeActiveState(no, no.nodes[1], caps.agw).word], [false, "Wi-Fi Gateway Switchover Key Not Set"]);
+  const gone = agwOf(withAgw(agwPair({ nodes: agwPair().nodes!.map((n) => (n.id === "b" ? { ...n, answering: false } : n)) })));
+  assert.equal(makeActiveState(gone, gone.nodes[1], caps.agw).word, "Node Not Answering");
+  const sent: unknown[] = [];
+  await clusterSwitchCall(async (path, body) => (sent.push([path, body]), { accepted: true }))("agw", "b");
+  assert.deepEqual(sent, [["/ha/cluster/switchover", { pair: "agw", node: "b" }]]);
+  const q = makeActiveConfirm(g, b);
+  assert.deepEqual([q.title, q.effect], ["Make Wi-Fi Gateway Node B Active?", SWITCH_EFFECT.agw]);
+  assert.match(q.what, /^Wi-Fi Gateway Node A steps down/);
+  assert.equal(makeActiveProgress("done", g, b).text, "Wi-Fi Gateway Node B Is Active");
 });

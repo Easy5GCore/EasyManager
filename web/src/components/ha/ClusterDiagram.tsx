@@ -27,11 +27,12 @@ import {
 } from "@/lib/cluster";
 import { Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button, ErrorBox } from "@/components/ui";
-import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_Y, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCard, type LCardHead, type LHead, type LJump, type LLane, type LManager, type LPairLine, type LPath, type Pt, wrap } from "@/lib/clusterlayout";
+import { ACT_NOTE_W, cardParts, CW, DEFAULT_DESIGN, DESIGNS, HOST_W, JUMP_R, LANE_W, layoutCluster, readDesign, ROUTER_PORT, ROW, ROW_KEY_X, ROW_Y, rowValueX, SUB_Y, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type HeadRow, type LBgp, type LBox, type LCard, type LCardHead, type LHead, type LJump, type LLane, type LManager, type LPairLine, type LPath, type Pt, wrap } from "@/lib/clusterlayout";
 
 /*
  * The EasyCore cluster as one living picture, the same on every product's
- * HA page (the packet core, EasyIMS and EasyDNS). Where everything goes is
+ * HA page (the packet core, EasyIMS, EasyDNS and EasyManager), the Wi-Fi
+ * gateway (EasyAGW) among the pairs when the stack has one. Where everything goes is
  * clusterlayout.ts's (its checks prove the drawing clean); this draws it: the
  * transit as a tube across the top and one across the bottom (one segment),
  * the upstream router on the top one (and drawn again, dashed, under the
@@ -435,6 +436,8 @@ function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView
   const framed = n.roleTone !== "neutral";
   const { floatY: y0, sep } = cardParts(b, rowsN);
   const pw = (CW - 24 - 8) / 2;
+  // The rows' values start past the widest key (the Wi-Fi gateway's Access Modes), at least where every card's do.
+  const vx = rowValueX(n.rows);
   return (
     <g role="group" aria-label={label} opacity={n.greyed ? 0.6 : 1}>
       <title>{label}</title>
@@ -449,16 +452,20 @@ function NodeCard({ n, p, b, head, rowsN, act, ma, onAct }: { n: ClusterNodeView
       {head.role && <StatePill b={head.role} word={n.roleWord} color={color} />}
       {head.health && <HealthChip b={head.health} n={n} />}
       {head.host && <HostPill b={head.host} />}
-      {n.rows.map((r, i) => (
-        <g key={r.k}>
-          <T x={x + 14} y={y + ROW_Y + i * ROW} fill={MUTE} size={12}>
-            {r.k}
-          </T>
-          <T x={x + 92} y={y + ROW_Y + i * ROW} size={12} mono={r.mono} fill={r.tone ? tok[r.tone].c : r.v === "—" ? MUTE : undefined}>
-            {clip(r.v, Math.floor((CW - 92 - 10) / (12 * (r.mono ? 0.61 : 0.55))))}
-          </T>
-        </g>
-      ))}
+      {n.rows.map((r, i) => {
+        const shown = clip(r.v, Math.floor((CW - vx - 10) / (12 * (r.mono ? 0.61 : 0.55))));
+        return (
+          <g key={r.k}>
+            {shown !== r.v && <title>{`${r.k}: ${r.v}`}</title>}
+            <T x={x + ROW_KEY_X} y={y + ROW_Y + i * ROW} fill={MUTE} size={12}>
+              {r.k}
+            </T>
+            <T x={x + vx} y={y + ROW_Y + i * ROW} size={12} mono={r.mono} fill={r.tone ? tok[r.tone].c : r.v === "—" ? MUTE : undefined}>
+              {shown}
+            </T>
+          </g>
+        );
+      })}
       {act && ma?.show && <MakeActiveButton b={act} ma={ma} name={`${SWITCH_NAMES[p.kind]} ${n.title}`} onAct={onAct} />}
       <line x1={x + 12} y1={sep} x2={x + CW - 12} y2={sep} stroke={LINE} />
       <T x={x + 14} y={y0 + 8} fill={MUTE} size={12} weight={600}>

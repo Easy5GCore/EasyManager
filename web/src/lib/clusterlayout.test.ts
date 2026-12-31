@@ -20,13 +20,17 @@
 // label, a card, a line or a line jump, or strays from its line; every pair
 // line and BGP line is labelled at both ends; nothing leaves the canvas; and
 // every BGP session is its own line from its own core node to its own node of
-// the other pair. The check itself is shown to catch each kind of fault.
+// the other pair. The check itself is shown to catch each kind of fault. A
+// Wi-Fi gateway (EasyAGW) is one more pair at the left end, a single node
+// or a pair with a node down alike, with or without an EasyManager (ten pair
+// hosts and the EasyManager), clean the same way; without one the drawing is
+// the same as before.
 // SHARED FILE: byte-identical in EasyOpen5GS, EasyIMS, EasyDNS and EasyManager (see cluster.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clusterView, makeActiveConfirm, managerMakeActive, SWITCH_EFFECT, type ClusterBGPSession, type ClusterModel, type ClusterPair } from "./cluster.ts";
+import { clusterView, makeActiveConfirm, managerMakeActive, SWITCH_EFFECT, type ClusterBGPSession, type ClusterHere, type ClusterModel, type ClusterPair } from "./cluster.ts";
 import { readFileSync } from "node:fs";
-import { ACT, ACT_NOTE_W, CW, cardHead, cardId, cardParts, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, LANE_SEP, LANE_W, layoutCluster, lineOffset, PAIR_DX, readDesign, ROUTE_KEYS, ROUTER_PORT, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
+import { ACT, ACT_NOTE_W, CW, cardHead, cardId, cardParts, checkLayout, CORNER_R, DEFAULT_DESIGN, DESIGNS, JUMP_R, LANE_SEP, LANE_W, layoutCluster, lineOffset, PAIR_DX, readDesign, ROUTE_KEYS, ROUTER_PORT, ROW_KEY_X, ROW_VALUE_X, rowValueX, textW, TUBE_W, TUBE_WALL, type ClusterLayout, type DesignId, type LJump, type LPath, type Pt } from "./clusterlayout.ts";
 
 const AT = "2026-01-01T10:00:00Z";
 const NOW = Date.parse(AT) + 3000;
@@ -998,4 +1002,124 @@ test("Make Active on the EasyManager pair: hidden without a call (the products),
   const q = makeActiveConfirm(p, p.nodes[1]);
   assert.equal(q.title, "Make EasyManager Node B Active?");
   assert.equal(q.effect, SWITCH_EFFECT.manager);
+});
+
+// ---------------------------------------------------------------- the Wi-Fi gateway (EasyAGW)
+
+const AGW_STATE = { sessions: 12, by_access_mode: { auth_only: 10, tunnel: 2, vlan: 0 }, default_mode: "auth_only", tunnels: 3, aaa: { address: "203.0.113.11", connected: true }, s2a: { peer: "198.51.100.37", echo: "healthy" }, radsec: false };
+
+function agwPair(extra: Partial<ClusterPair> = {}): ClusterPair {
+  return pair("agw", "EASYAGW-00101", 50, { product: "EasyAGW", source: "poll", floating: [{ address: "192.0.2.50", purpose: "agw", holder: "a" }], agw: AGW_STATE, ...extra });
+}
+
+/** withAgw is a model with the Wi-Fi gateway pair added (no model stays none). */
+const withAgw = (m: ClusterModel | null, p: ClusterPair = agwPair()): ClusterModel | null => (m ? { ...m, pairs: [...(m.pairs ?? []), p] } : m);
+
+/** Every shape of the Wi-Fi gateway the check runs over (each in every shape of the cluster). */
+function agwShapes(): [string, ClusterPair][] {
+  const p = agwPair();
+  const [a, b] = p.nodes!;
+  return [
+    ["a Wi-Fi gateway pair", p],
+    ["a single-node Wi-Fi gateway", single(p)],
+    ["a Wi-Fi gateway pair with Node B down", { ...p, state: "degraded", degraded: true, reason: "the Wi-Fi gateway nodes do not hear each other", nodes: [a, { ...b, answering: false, detail: "no answer" }], health: { link_up: false, heartbeat_up: false } }],
+    [
+      "a Wi-Fi gateway pair with Node A down and Node B active, STa and S2a down",
+      { ...p, state: "degraded", degraded: true, active: "b", floating: [{ address: "192.0.2.50", purpose: "agw", holder: "b" }], nodes: [{ ...a, role: "fault", answering: false, detail: "no answer" }, { ...b, role: "active" }], agw: { ...AGW_STATE, aaa: { connected: false }, s2a: { echo: "down" } } },
+    ],
+    ["a Wi-Fi gateway not known", { kind: "agw", product: "EasyAGW", state: "unknown", paired: false, degraded: false, reason: "the Wi-Fi gateway nodes' management addresses are not set", floating: [], nodes: [], source: "none" }],
+    ["a Wi-Fi gateway that reports nothing of its service", { ...p, agw: null }],
+  ];
+}
+
+const AGW_HERES: (ClusterHere | null)[] = [...HERES, { kind: "agw", node: "a" }, { kind: "agw", node: "b" }];
+const hereWord = (h: ClusterHere | null) => (h ? `${h.kind} ${h.node}` : "none");
+/** The EasyManager: none, one node, a pair. */
+const MANAGERS: [string, typeof MANAGER | typeof PAIR | null][] = [
+  ["no EasyManager", null],
+  ["one EasyManager node", MANAGER],
+  ["an EasyManager pair", PAIR],
+];
+
+test("a Wi-Fi gateway (a pair, a single node, a node down, not known, reporting nothing) is drawn clean in every design, every shape of the cluster, with or without an EasyManager and from every host: no new crossings, both ends of every line labelled, no overlaps", () => {
+  let n = 0;
+  for (const d of IDS)
+    for (const [name, m] of shapes())
+      for (const [aname, a] of agwShapes())
+        for (const [mname, mg] of MANAGERS)
+          for (const here of aname === "a Wi-Fi gateway pair" ? AGW_HERES : [null]) {
+            const what = `${d}: ${name}, ${aname}, ${mname} (here: ${hereWord(here)})`;
+            const L = layoutCluster(clusterView(withAgw(m, a), NOW, here, mg), d);
+            const r = checkLayout(L);
+            assert.deepEqual(r.faults, [], what);
+            assert.equal(r.crossings, gapsCrossed(L), what);
+            assert.ok(r.crossings <= MIN_CROSSINGS, `${what}: ${r.crossings} crossings`);
+            assert.equal(L.jumps.length, r.crossings, what);
+            // Both of its nodes' cards (no cluster view: no Wi-Fi gateway to draw).
+            assert.equal(L.cards.filter((c) => c.kind === "agw").length, m ? 2 : 0, what);
+            n++;
+          }
+  assert.equal(n, 3 * 10 * (5 * 3 + 5 * 3));
+});
+
+test("without a Wi-Fi gateway the drawing is exactly as before: none in the model, or one not part of the stack (absent)", () => {
+  const absent: ClusterPair = { kind: "agw", product: "EasyAGW", state: "absent", paired: false, degraded: false, floating: [], nodes: [], source: "none" };
+  for (const d of IDS)
+    for (const [name, m] of shapes())
+      for (const [mname, mg] of MANAGERS) {
+        const base = layoutCluster(clusterView(m, NOW, null, mg), d);
+        const L = layoutCluster(clusterView(withAgw(m, absent), NOW, null, mg), d);
+        assert.deepEqual(L, base, `${d}: ${name}, ${mname}`);
+        assert.equal(L.cards.some((c) => c.kind === "agw"), false);
+        assert.equal(L.heads.some((h) => h.p.kind === "agw"), false);
+      }
+});
+
+test("the Wi-Fi gateway's column: at the left end, left of EasyIMS and clear of it, Node A in the Node A row and Node B in the Node B row, drops up and down from their middles, its two pair lines centred on it, its header centred over it; the router stays centred on the tubes with at most three lanes either side; without an EasyManager the core stands right under the router", () => {
+  for (const d of IDS)
+    for (const [mname, mg] of MANAGERS)
+      for (const [aname, a] of agwShapes()) {
+        const what = `${d}: ${aname}, ${mname}`;
+        const L = layoutCluster(clusterView(withAgw(everySession(), a), NOW, null, mg), d);
+        const card = (k: string, id: "a" | "b") => L.cards.find((c) => c.kind === k && c.id === id)!;
+        const [ga, gb, ia] = [card("agw", "a"), card("agw", "b"), card("ims", "a")];
+        assert.ok(ga.box.x + ga.box.w + 40 <= ia.box.x, `${what}: left of EasyIMS, clear of it`);
+        assert.equal(Math.min(...L.cards.map((c) => c.box.x)), ga.box.x, `${what}: the left end`);
+        assert.deepEqual([ga.box.x, ga.box.y, ga.box.h], [gb.box.x, ia.box.y, ia.box.h], `${what}: one column, Node A in the Node A row, the products' card height`);
+        assert.equal(gb.box.y, card("ims", "b").box.y, `${what}: Node B in the Node B row`);
+        const mid = ga.box.x + CW / 2;
+        assert.deepEqual(ga.drop!.pts, [[mid, ga.box.y], [mid, L.transit.top]], what);
+        if (gb.drop) assert.deepEqual(gb.drop.pts, [[mid, gb.box.y + gb.box.h], [mid, L.transit.bottom]], what);
+        else assert.equal(aname, "a single-node Wi-Fi gateway", `${what}: only a single node has no Node B drop`);
+        const head = L.heads.find((h) => h.p.kind === "agw")!;
+        assert.ok(Math.abs(head.box.x + head.box.w / 2 - mid) < 0.5, `${what}: header centred`);
+        const pl = L.pairLines.find((p) => p.kind === "agw")!;
+        if (pl.lines.length > 1) assert.ok(Math.abs(pl.lines.reduce((s, l) => s + l.path.pts[0][0], 0) / pl.lines.length - mid) < 0.5, `${what}: pair lines centred`);
+        // The router on the tubes' middle; at most three lanes either side of it in each tube (a tube has room for three tracks).
+        const t = L.transit.paths[0];
+        assert.equal(L.hub, (t.pts[0][0] + t.pts[1][0]) / 2, what);
+        for (const tube of ["transit", "transit:bottom"])
+          for (const side of [-1, 1]) {
+            const k = L.lanes.filter((l) => l.tube === tube && Math.sign(l.pts[0][0] - L.hub) === side).length;
+            assert.ok(k <= 3, `${what}: ${k} lanes on one side of the router in ${tube}`);
+          }
+        if (!mg) assert.equal(L.hub, card("core", "a").box.x + CW / 2, `${what}: the core right under the router`);
+        // Ten pair hosts (with the EasyManager pair, twelve cards).
+        assert.equal(L.cards.length, 10 + (mg ? (mg === PAIR ? 2 : 1) : 0), what);
+      }
+});
+
+test("the Wi-Fi gateway's cards: the rows' values start past the Access Modes key, clear of it, and Auth Only: 10, Tunnel: 2 fits; every other card's rows are where they always were", () => {
+  const v = clusterView(withAgw(everySession()), NOW, null, PAIR);
+  const g = v.pairs.find((p) => p.kind === "agw")!;
+  for (const n of g.nodes) {
+    const vx = rowValueX(n.rows);
+    assert.ok(vx > ROW_VALUE_X, "past the default");
+    for (const r of n.rows) assert.ok(ROW_KEY_X + textW(r.k, 12) + 8 <= vx, `${r.k} clear of its value`);
+  }
+  const row = g.nodes[0].rows.find((r) => r.k === "Access Modes")!;
+  assert.equal(row.v, "Auth Only: 10, Tunnel: 2");
+  assert.ok(textW(row.v, 12) <= CW - rowValueX(g.nodes[0].rows) - 10, "it fits its card");
+  for (const p of v.pairs) if (p.kind !== "agw") for (const n of p.nodes) assert.equal(rowValueX(n.rows), ROW_VALUE_X, `${p.kind} ${n.id}`);
+  for (const n of v.manager!.pair!.nodes) assert.equal(rowValueX(n.rows), ROW_VALUE_X, "the EasyManager's");
 });

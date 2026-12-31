@@ -1,11 +1,11 @@
 {
   "note": "The EasyCore cluster diagram, shared by EasyOpen5GS (source), EasyIMS, EasyDNS and EasyManager: SHA-256 of each file under web/. See src/lib/clustershared.test.ts.",
   "files": {
-    "src/components/ha/ClusterDiagram.tsx": "99539a60f17e1a5e3db919907cfd558479102bde26dec738298326cbf1d945b0",
-    "src/lib/cluster.test.ts": "11344509441b0a69d9cbc84edac8bfde10ac146d1bc9c11cdfebea7347f43ead",
-    "src/lib/cluster.ts": "1b692e6f88e587b2a5c875ecee22a26f10e2b55a1a5bc554a684ff5f45684575",
-    "src/lib/clusterlayout.test.ts": "22ed1527adcf8998b8c40be8d0088744869142176c08d569fe1d1793ac9d03a0",
-    "src/lib/clusterlayout.ts": "46437d4f1deb8882856be4e747b5b4778446c59350cf7cc6bc80c58ca060faef",
+    "src/components/ha/ClusterDiagram.tsx": "3e140e1292699efd8ec08f0c64f6f97b7b1ca8b03f579adfb7c08291a3973b82",
+    "src/lib/cluster.test.ts": "24bff0466d2b84e18dd97d78b184d83b4d17d40322142c33409275c438df3f7b",
+    "src/lib/cluster.ts": "30d5c4844a4e67d5da0fad3865238971ee65d599500a2336daa33c55e874739c",
+    "src/lib/clusterlayout.test.ts": "1bd46decca977fa729a02c4ccdd458f5bade51b3b0ed27692287c5a324edb365",
+    "src/lib/clusterlayout.ts": "8e787cb75786cf7a9d03ad78c8db29b5960f921931b595d671ccdc07f29b6a49",
     "src/lib/clustershared.test.ts": "48456d9d0439c3f0b37f21fc2d87b4f3fce7ec82cd9ac7db796d121765c00787"
   }
 }
