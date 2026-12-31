@@ -244,6 +244,10 @@ func runActive(parent context.Context, cfg appconfig.Config, log *slog.Logger, c
 	} else {
 		defer epdgHistory.Close()
 		go epdgHistory.Run(ctx)
+		fleetSvc.SetCalls24(func(c context.Context, since time.Time) (map[string]int, map[string]int, error) {
+			cc, err := epdgHistory.Store().CallsSince(c, since)
+			return cc.ByNode, cc.ByAddress, err
+		})
 	}
 	deps := api.Deps{
 		EpdgHistory: epdgHistory,

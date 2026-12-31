@@ -2852,6 +2852,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "calls_24h": {
+            "description": "Calls that started on the bucket's address in the last 24 hours, from the call history (media bursts with no IMS call are left out). Set on the live buckets view only",
+            "format": "int64",
+            "type": "integer"
+          },
           "holder": {
             "description": "The node that holds it now; empty when none does",
             "enum": [
@@ -2923,6 +2928,11 @@
           },
           "calls": {
             "description": "Sessions in a call: a voice or video bearer (QCI 1 or 2), or voice media on the default bearer",
+            "format": "int64",
+            "type": "integer"
+          },
+          "calls_24h": {
+            "description": "Calls that started on the node in the last 24 hours, from the call history (media bursts with no IMS call are left out). Set on the live buckets view only",
             "format": "int64",
             "type": "integer"
           },

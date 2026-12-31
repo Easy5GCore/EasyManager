@@ -119,6 +119,11 @@ type Service struct {
 	// the ePDG's bucket state (epdgbuckets.go): its reader, and until when a kit without buckets is not asked again
 	epdgRdMu      sync.Mutex
 	epdgRd        *EpdgReader
+	calls24Mu     sync.Mutex
+	calls24Fn     func(ctx context.Context, since time.Time) (map[string]int, map[string]int, error)
+	calls24At     time.Time
+	calls24Node   map[string]int
+	calls24Addr   map[string]int
 	epdgNoBuckets time.Time
 	// the ePDG mode switch job (guarded by upgradeMu too)
 	modeJob uint64

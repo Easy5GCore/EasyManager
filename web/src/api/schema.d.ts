@@ -4864,6 +4864,11 @@ export interface components {
             /** Format: int64 */
             calls: number;
             /**
+             * Format: int64
+             * @description Calls that started on the bucket's address in the last 24 hours, from the call history (media bursts with no IMS call are left out). Set on the live buckets view only
+             */
+            calls_24h?: number;
+            /**
              * @description The node that holds it now; empty when none does
              * @enum {string}
              */
@@ -4898,6 +4903,11 @@ export interface components {
              * @description Sessions in a call: a voice or video bearer (QCI 1 or 2), or voice media on the default bearer
              */
             calls: number;
+            /**
+             * Format: int64
+             * @description Calls that started on the node in the last 24 hours, from the call history (media bursts with no IMS call are left out). Set on the live buckets view only
+             */
+            calls_24h?: number;
             /** @description The node is drained: it holds none and takes none */
             draining: boolean;
             /**

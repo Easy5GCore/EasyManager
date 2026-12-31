@@ -444,3 +444,34 @@ func TestOldKitIsUnsupportedNotFailed(t *testing.T) {
 		t.Fatalf("%+v %v", st, err)
 	}
 }
+
+func TestCallsSinceCountsRealCallsPerNodeAndAddress(t *testing.T) {
+	s, _ := newSvc(t, newFake())
+	ctx := context.Background()
+	now := t0.Add(time.Hour)
+	add := func(node, addr string, ebi int, age time.Duration, corr int) {
+		t.Helper()
+		_, err := s.store.db.ExecContext(ctx, `INSERT INTO calls (node, imsi, address, ebi, qci, start_ms, end_ms, corr) VALUES (?, '001010000000001', ?, ?, 1, ?, ?, ?)`,
+			node, addr, ebi, ms(now.Add(-age)), ms(now.Add(-age+5*time.Second)), corr)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("a", "192.0.2.30", 6, time.Hour, 1)                   // bearer, matched: counts
+	add("a", "192.0.2.30", 6, 2*time.Hour, 2)                 // bearer, no IMS record: counts (found by a QCI bearer)
+	add("a", "192.0.2.30", 0, 3*time.Hour, 1)                 // media, matched: counts
+	add("b", "192.0.2.40", 0, 4*time.Hour, 0)                 // media, pending: counts
+	add("b", "192.0.2.40", 0, 5*time.Hour, 2)                 // media, no IMS call (data burst): left out
+	add("b", "192.0.2.40", 6, 25*time.Hour, 1)                // outside 24 h: left out
+	add("b", "192.0.2.40", 0, 23*time.Hour+50*time.Minute, 1) // inside the window: counts
+	got, err := s.store.CallsSince(ctx, now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ByNode["a"] != 3 || got.ByNode["b"] != 2 {
+		t.Fatalf("by node %v", got.ByNode)
+	}
+	if got.ByAddress["192.0.2.30"] != 3 || got.ByAddress["192.0.2.40"] != 2 {
+		t.Fatalf("by address %v", got.ByAddress)
+	}
+}

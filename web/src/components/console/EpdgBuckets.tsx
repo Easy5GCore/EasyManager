@@ -14,6 +14,7 @@ import { ageWords } from "@/lib/cluster";
 import {
   FORCE_WORD, answerWords, balance, forceReady, isDual, lastMoveWords, modeOffer, modeOutcome, controllerWords, modeSteps, modeWord, pairModeWarning, nodeActionOffer, nodeWord, normModeView, otherNode,
   pairActionOffer, rollbackText, rowMoveOffer, serveWord, stateView, type Bucket, type BucketsLive, type Letter, type ModeView,
+  CALLS_24H_HINT, CALLS_NOW_HINT,
 } from "@/lib/epdgbuckets";
 import { deviationView, shareWords } from "@/lib/epdgbalance";
 import { useEpdgBuckets } from "@/lib/epdgbucketslive";
@@ -203,7 +204,8 @@ function NodeCard({ l, d }: { l: Letter; d: BucketsLive }) {
         <Stat k="Target Share" v={`${Math.round(sv?.target_share ?? 0)}%`} />
         <Stat k="Actual Share" v={`${Math.round(sv?.actual_share ?? 0)}%`} tone={Math.abs((sv?.target_share ?? 0) - (sv?.actual_share ?? 0)) >= 25 ? "warn" : undefined} />
         <Stat k="Sessions" v={String(sv?.sessions ?? 0)} />
-        <Stat k="Calls" v={String(sv?.calls ?? 0)} />
+        <Stat k="Calls Now" v={String(sv?.calls ?? 0)} hint={CALLS_NOW_HINT} />
+        <Stat k="Calls (Last 24 h)" v={String(sv?.calls_24h ?? 0)} hint={CALLS_24H_HINT} />
         <Stat k="Held" v={`${sv?.held ?? 0} ${sv?.held === 1 ? "Bucket" : "Buckets"}`} />
         <Stat k="Draining" v={sv?.draining ? "Yes" : "No"} tone={sv?.draining ? "warn" : undefined} />
         {hd && <Stat k="Hold-Down Until" v={ageWords(hd, Date.now()) || hd} />}
@@ -235,10 +237,10 @@ function PairBalance({ s }: { s: NonNullable<BucketsLive["epdg"]> }) {
   );
 }
 
-function Stat({ k, v, tone }: { k: string; v: string; tone?: "ok" | "warn" | "err" }) {
+function Stat({ k, v, tone, hint }: { k: string; v: string; tone?: "ok" | "warn" | "err"; hint?: string }) {
   const c = tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "err" ? "text-err" : "";
   return (
-    <div className="flex items-baseline justify-between gap-2">
+    <div className="flex items-baseline justify-between gap-2" title={hint}>
       <dt className="text-fg-muted">{k}</dt>
       <dd className={`mono ${c}`}>{v}</dd>
     </div>
@@ -273,7 +275,8 @@ function BucketsTable({ s, now, can, busy, onMove }: { s: NonNullable<BucketsLiv
           <Th>Holder</Th>
           <Th>State</Th>
           <Th>Sessions</Th>
-          <Th>Calls</Th>
+          <Th title={CALLS_NOW_HINT}>Calls Now</Th>
+          <Th title={CALLS_24H_HINT}>Calls (Last 24 h)</Th>
           <Th>Last Move</Th>
           <Th>Actions</Th>
         </tr>
@@ -293,6 +296,7 @@ function BucketsTable({ s, now, can, busy, onMove }: { s: NonNullable<BucketsLiv
               <Td><Badge tone={st.tone}>{st.word}</Badge></Td>
               <Td className="mono">{b.sessions}</Td>
               <Td className="mono">{b.calls}</Td>
+              <Td className="mono">{b.calls_24h}</Td>
               <Td className="text-fg-muted">{lastMoveWords(b.last_move, now, ageWords)}</Td>
               <Td>
                 <ActionButton label={b.holder ? `Move To ${nodeWord(otherNode(b.holder))}` : "Move"} offer={offer} onClick={() => onMove(b)} />

@@ -129,6 +129,7 @@ type EpdgServing struct {
 	Ready       bool    `json:"ready" doc:"The node's ePDG daemon is up and bound on every bucket address"`
 	Sessions    int     `json:"sessions" doc:"IKE sessions on the node"`
 	Calls       int     `json:"calls" doc:"Sessions in a call: a voice or video bearer (QCI 1 or 2), or voice media on the default bearer"`
+	Calls24h    int     `json:"calls_24h,omitempty" required:"false" doc:"Calls that started on the node in the last 24 hours, from the call history (media bursts with no IMS call are left out). Set on the live buckets view only"`
 	Held        int     `json:"held" doc:"Buckets the node holds"`
 	Draining    bool    `json:"draining" doc:"The node is drained: it holds none and takes none"`
 	Weight      int     `json:"weight" doc:"The node's load-balancing weight (0-100)"`
@@ -152,6 +153,7 @@ type EpdgBucket struct {
 	State     string          `json:"state" doc:"held, adopting, releasing, moving, free, conflict or pinned"`
 	Sessions  int             `json:"sessions"`
 	Calls     int             `json:"calls"`
+	Calls24h  int             `json:"calls_24h,omitempty" required:"false" doc:"Calls that started on the bucket's address in the last 24 hours, from the call history (media bursts with no IMS call are left out). Set on the live buckets view only"`
 	LastMove  *EpdgBucketMove `json:"last_move,omitempty" required:"false"`
 }
 

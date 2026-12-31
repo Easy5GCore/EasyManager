@@ -70,6 +70,8 @@ type EpdgReader struct {
 	Now  func() time.Time
 	// Control says which node holds the ePDG's control role (the buckets view carries it); nil: not known.
 	Control func() string
+	// Calls24 gives the calls of the last 24 hours per node and per SWu address, from the call history; nil: not known.
+	Calls24 func(ctx context.Context) (byNode, byAddress map[string]int)
 }
 
 // order is the nodes to try: the last good one first.
