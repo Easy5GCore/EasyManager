@@ -272,7 +272,12 @@ func buildAgwPair(reads []agwNodeRead, now time.Time) *AgwBuilt {
 		}
 		t := at
 		n.LastHeard = &t
-		if r.status.TwagError != "" {
+		// A TWAG-daemon error is a node-level fault only on the node that
+		// serves (active, or a single unpaired node): a standby deliberately
+		// runs no data plane, so "the gateway daemon does not answer on this
+		// node" is expected there, not a fault that should paint it failing.
+		// The serving node's daemon is still reported at the pair level below.
+		if r.status.TwagError != "" && (n.Role == "active" || n.Role == "single") {
 			n.Detail = r.status.TwagError
 		}
 		if n.Role == "active" || (n.Role == "single" && !twoSingles) {
