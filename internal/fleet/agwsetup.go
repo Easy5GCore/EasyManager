@@ -113,6 +113,10 @@ type AgwSetup struct {
 	// Source gives the gateway the core as its cluster-diagram source (the
 	// Service's provisionClusterSource; a fake in tests). Run only with Core.
 	Source func(ctx context.Context, letters []string, detail func(string)) error
+	// ClusterAGW gives the packet core the gateway pair's management addresses
+	// so the core reads it for its own cluster diagram (the Service's
+	// coreSetClusterAGW; a fake in tests). Run only with Core.
+	ClusterAGW func(ctx context.Context, detail func(string), mgmt []string) error
 	// Boot is the pairing when Req.Pair is set.
 	Boot *AgwPair
 	// Forget drops cached site values after a write.
@@ -148,6 +152,9 @@ func (a *AgwSetup) Steps() []jobs.Step {
 	}
 	if a.Req.Core && a.Core != nil {
 		out = append(out, st("Give the packet core the gateway's S2a sources", a.core))
+		if a.ClusterAGW != nil {
+			out = append(out, st("Give the packet core the gateway pair for its cluster diagram", a.clusterAGW))
+		}
 		if a.Source != nil {
 			out = append(out, st("Give the gateway the core as its cluster-diagram source", a.source))
 		}
@@ -325,6 +332,29 @@ func (a *AgwSetup) source(ctx context.Context, detail func(string)) error {
 	return a.Source(ctx, a.letters(), detail)
 }
 
+// agwMgmtAddrs reads each node's management address (MGMT_IP) from its site.
+func (a *AgwSetup) agwMgmtAddrs(ctx context.Context) ([]string, error) {
+	var mgmt []string
+	for _, l := range a.letters() {
+		var v settingsView
+		if err := a.API.AgwCall(ctx, l, http.MethodGet, "/api/v1/settings", nil, &v); err != nil {
+			return nil, fmt.Errorf("node %s: %w", up(l), err)
+		}
+		if ip := v.Values["MGMT_IP"]; ip != "" && !slices.Contains(mgmt, ip) {
+			mgmt = append(mgmt, ip)
+		}
+	}
+	return mgmt, nil
+}
+
+func (a *AgwSetup) clusterAGW(ctx context.Context, detail func(string)) error {
+	mgmt, err := a.agwMgmtAddrs(ctx)
+	if err != nil {
+		return err
+	}
+	return a.ClusterAGW(ctx, detail, mgmt)
+}
+
 // StartAgwSetup starts the Add Product job.
 func (s *Service) StartAgwSetup(ctx context.Context, in AgwSetupRequest) (uint64, error) {
 	if err := checkAgwSetup(in, s.AgwOwnedNodes()); err != nil {
@@ -344,6 +374,7 @@ func (s *Service) StartAgwSetup(ctx context.Context, in AgwSetupRequest) (uint64
 		return s.coreSetTWAG(ctx, u, detail, sources, ack)
 	}
 	a.Source = s.provisionClusterSource
+	a.ClusterAGW = s.coreSetClusterAGW
 	if in.Pair != nil {
 		a.Boot = NewAgwPair(s, *in.Pair)
 		a.Boot.Log = s.o.Log
@@ -442,6 +473,50 @@ func (s *Service) coreSetTWAG(ctx context.Context, u *EpdgUpgrade, detail func(s
 	}
 	detail("Core plan deployed: trusted Wi-Fi on, TWAG nodes " + strings.Join(nodes, ", "))
 	return nil
+}
+
+// coreSetClusterAGW gives the packet core the gateway pair's management
+// addresses (PUT /api/v1/ha/cluster/agw), so the core reads the pair for its
+// own cluster diagram by polling each node's public role on :7846. The core
+// plan never names the gateway (unlike the ePDG), so without this the core
+// shows the gateway pair as unknown. Idempotent: it reads the core's current
+// nodes first and writes only on a change; a core that is not adopted is not
+// an error (the gateway is set up before its core).
+func (s *Service) coreSetClusterAGW(ctx context.Context, detail func(string), mgmt []string) error {
+	if len(mgmt) == 0 {
+		return errors.New("no node has a management address (MGMT_IP)")
+	}
+	var cur struct {
+		Nodes []string `json:"nodes"`
+	}
+	if err := s.CoreCall(ctx, http.MethodGet, "/api/v1/ha/cluster/agw", nil, &cur); err != nil {
+		if errors.Is(err, ErrNotAdopted) {
+			detail("No packet core is adopted: give it the gateway pair (PUT /ha/cluster/agw, " + strings.Join(mgmt, ", ") + ") once it is")
+			return nil
+		}
+		return fmt.Errorf("the core's gateway cluster view cannot be read: %w", err)
+	}
+	if sameAddrSet(cur.Nodes, mgmt) {
+		detail("The core reads the gateway pair at " + strings.Join(mgmt, ", ") + " already")
+		return nil
+	}
+	if err := s.CoreCall(ctx, http.MethodPut, "/api/v1/ha/cluster/agw", map[string]any{"nodes": mgmt}, nil); err != nil {
+		return fmt.Errorf("the core refused the gateway pair (PUT /ha/cluster/agw): %w", err)
+	}
+	detail("The core now reads the gateway pair for its cluster diagram at " + strings.Join(mgmt, ", "))
+	return nil
+}
+
+// sameAddrSet reports whether a and b hold the same addresses, order aside.
+func sameAddrSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	as := append([]string(nil), a...)
+	bs := append([]string(nil), b...)
+	sort.Strings(as)
+	sort.Strings(bs)
+	return slices.Equal(as, bs)
 }
 
 // mergeTWAG switches twag on in a core plan and adds the sources to twag.nodes (kept in order, deduplicated).
@@ -546,14 +621,21 @@ func (s *Service) StartAgwCoreHook(ctx context.Context, ack bool, by uint64) (ui
 		return 0, ErrAgwJobRunning
 	}
 	u := NewEpdgUpgrade(agwKit{s}, "", "")
-	step := func(sc *jobs.StepContext) error {
+	readSites := func(sc *jobs.StepContext) (map[string]map[string]string, error) {
 		sites := map[string]map[string]string{}
 		for _, l := range owned {
 			var v settingsView
 			if err := s.AgwCall(sc, l, http.MethodGet, "/api/v1/settings", nil, &v); err != nil {
-				return fmt.Errorf("node %s: %w", up(l), err)
+				return nil, fmt.Errorf("node %s: %w", up(l), err)
 			}
 			sites[l] = v.Values
+		}
+		return sites, nil
+	}
+	s2aStep := func(sc *jobs.StepContext) error {
+		sites, err := readSites(sc)
+		if err != nil {
+			return err
 		}
 		src := S2aSources(sites)
 		if len(src) == 0 {
@@ -561,9 +643,25 @@ func (s *Service) StartAgwCoreHook(ctx context.Context, ack bool, by uint64) (ui
 		}
 		return s.coreSetTWAG(sc, u, sc.Detail, src, ack)
 	}
+	diagramStep := func(sc *jobs.StepContext) error {
+		sites, err := readSites(sc)
+		if err != nil {
+			return err
+		}
+		var mgmt []string
+		for _, l := range owned {
+			if ip := sites[l]["MGMT_IP"]; ip != "" && !slices.Contains(mgmt, ip) {
+				mgmt = append(mgmt, ip)
+			}
+		}
+		return s.coreSetClusterAGW(sc, sc.Detail, mgmt)
+	}
 	id, err := s.o.Jobs.Start(ctx, jobs.Spec{
 		Kind: "agw.core", Title: "Give the packet core the Wi-Fi gateway's S2a sources", CreatedBy: by, Trigger: "Wi-Fi Gateway Overview",
-		Steps: []jobs.Step{{Name: "Add the gateway nodes to the core's TWAG nodes", Do: step}},
+		Steps: []jobs.Step{
+			{Name: "Add the gateway nodes to the core's TWAG nodes", Do: s2aStep},
+			{Name: "Give the packet core the gateway pair for its cluster diagram", Do: diagramStep},
+		},
 	})
 	if err != nil {
 		return 0, err
