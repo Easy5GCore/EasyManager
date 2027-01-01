@@ -264,7 +264,7 @@ type PasspointShareResult struct {
 // AgwHistoryList is a page of events.
 type AgwHistoryList struct {
 	Items []agwhistory.AgwEvent `json:"items"`
-	Total int                `json:"total"`
+	Total int                   `json:"total"`
 }
 
 // AgwJob is a started job.
@@ -416,6 +416,34 @@ func (s *Server) registerAgw() {
 				return nil, s.agwErr(err)
 			}
 			return &struct{ Body AgwJob }{Body: AgwJob{JobID: id}}, nil
+		})
+
+	huma.Register(s.api, huma.Operation{OperationID: "refreshAgwClusterSource", Method: http.MethodPost, Path: "/cluster/pairs/agw/source", Tags: tags,
+		Summary: "Give the gateway the packet core as its cluster-diagram source",
+		Description: "Makes (or reuses) a read-only service account on the core, issues a fresh ha.read token, and gives every owned gateway node the " +
+			"core's node addresses, certificate pins and that token (PUT /api/v1/cluster/source on each), so the gateway's own web UI draws the whole " +
+			"stack. EasyManager does this during Add Product with the core; call this to set it afterwards or after the core's token or certificates " +
+			"change. Audited as agw.cluster_source."},
+		func(ctx context.Context, _ *struct{}) (*struct {
+			Body struct {
+				OK bool `json:"ok"`
+			}
+		}, error) {
+			if _, err := control(ctx); err != nil {
+				return nil, err
+			}
+			err := s.d.Fleet.RefreshAgwClusterSource(ctx)
+			aud(ctx, "agw.cluster_source", err, nil)
+			if err != nil {
+				return nil, s.agwErr(err)
+			}
+			return &struct {
+				Body struct {
+					OK bool `json:"ok"`
+				}
+			}{Body: struct {
+				OK bool `json:"ok"`
+			}{OK: true}}, nil
 		})
 
 	huma.Register(s.api, huma.Operation{OperationID: "getAgwUpgrade", Method: http.MethodGet, Path: "/agw/upgrade", Tags: tags,

@@ -110,6 +110,9 @@ type AgwSetup struct {
 	Req AgwSetupRequest
 	// Core changes the core plan (the Service's coreSetTWAG; a fake in tests).
 	Core func(ctx context.Context, detail func(string), sources []string, ack bool) error
+	// Source gives the gateway the core as its cluster-diagram source (the
+	// Service's provisionClusterSource; a fake in tests). Run only with Core.
+	Source func(ctx context.Context, letters []string, detail func(string)) error
 	// Boot is the pairing when Req.Pair is set.
 	Boot *AgwPair
 	// Forget drops cached site values after a write.
@@ -145,6 +148,9 @@ func (a *AgwSetup) Steps() []jobs.Step {
 	}
 	if a.Req.Core && a.Core != nil {
 		out = append(out, st("Give the packet core the gateway's S2a sources", a.core))
+		if a.Source != nil {
+			out = append(out, st("Give the gateway the core as its cluster-diagram source", a.source))
+		}
 	}
 	return out
 }
@@ -315,6 +321,10 @@ func (a *AgwSetup) core(ctx context.Context, detail func(string)) error {
 	return a.Core(ctx, detail, src, a.Req.AcknowledgeCoreRisks)
 }
 
+func (a *AgwSetup) source(ctx context.Context, detail func(string)) error {
+	return a.Source(ctx, a.letters(), detail)
+}
+
 // StartAgwSetup starts the Add Product job.
 func (s *Service) StartAgwSetup(ctx context.Context, in AgwSetupRequest) (uint64, error) {
 	if err := checkAgwSetup(in, s.AgwOwnedNodes()); err != nil {
@@ -333,6 +343,7 @@ func (s *Service) StartAgwSetup(ctx context.Context, in AgwSetupRequest) (uint64
 	a.Core = func(ctx context.Context, detail func(string), sources []string, ack bool) error {
 		return s.coreSetTWAG(ctx, u, detail, sources, ack)
 	}
+	a.Source = s.provisionClusterSource
 	if in.Pair != nil {
 		a.Boot = NewAgwPair(s, *in.Pair)
 		a.Boot.Log = s.o.Log
