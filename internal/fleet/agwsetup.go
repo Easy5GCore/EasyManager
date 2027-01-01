@@ -5,7 +5,7 @@ package fleet
 //
 //	check the nodes; bring the kit to the chosen commit (POST /api/v1/upgrade, ref and expected_commit); write the
 //	site settings (PUT /api/v1/settings); apply them (POST /api/v1/settings/apply, then confirm the network); wait for
-//	the gateway daemon; pair the two nodes (the bootstrap's steps, through the kit's HA API); and give the packet core
+//	the gateway daemon; pair the two nodes (the canonical join-code pairing, AgwPair); and give the packet core
 //	the gateway's S2a sources (twag.nodes in the core plan, through the core's own plan path).
 //
 // Every step is idempotent: the job can run again after a failure and picks up where the nodes are.
@@ -89,7 +89,7 @@ func checkAgwSetup(in AgwSetupRequest, owned []string) error {
 		if len(in.Nodes) != 2 {
 			return errors.New("pairing needs both nodes, a and b")
 		}
-		if err := checkBootstrapRequest(*in.Pair); err != nil {
+		if err := checkAgwPairRequest(*in.Pair); err != nil {
 			return err
 		}
 	}
@@ -110,8 +110,8 @@ type AgwSetup struct {
 	Req AgwSetupRequest
 	// Core changes the core plan (the Service's coreSetTWAG; a fake in tests).
 	Core func(ctx context.Context, detail func(string), sources []string, ack bool) error
-	// Boot is the pair bootstrap when Req.Pair is set.
-	Boot *EpdgBootstrap
+	// Boot is the pairing when Req.Pair is set.
+	Boot *AgwPair
 	// Forget drops cached site values after a write.
 	Forget func()
 
@@ -334,10 +334,8 @@ func (s *Service) StartAgwSetup(ctx context.Context, in AgwSetupRequest) (uint64
 		return s.coreSetTWAG(ctx, u, detail, sources, ack)
 	}
 	if in.Pair != nil {
-		p := *in.Pair
-		p.NoCore = true
-		a.Boot = NewEpdgBootstrap(agwKit{s}, p)
-		a.Boot.Prof = &AgwProfile
+		a.Boot = NewAgwPair(s, *in.Pair)
+		a.Boot.Log = s.o.Log
 	}
 	nodes := a.letters()
 	title := "Set up the Wi-Fi gateway (node " + strings.ToUpper(strings.Join(nodes, " and ")) + ")"

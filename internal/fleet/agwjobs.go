@@ -1,8 +1,8 @@
 package fleet
 
-// The Wi-Fi gateway's jobs: the pair bootstrap, the kit upgrade by ref (and its rollback). The gateway kit's
-// management API has the ePDG kit's HA and upgrade calls (EasyCore-HA's kit API, the same jobs list), so the jobs reuse
-// the ePDG's code through agwKit, which speaks to the gateway nodes in the ePDG caller's terms.
+// The Wi-Fi gateway's jobs: the pairing (AgwPair, agwpair.go), the kit upgrade by ref (and its rollback). The gateway
+// kit's management API has the ePDG kit's upgrade calls (the same jobs list), so the upgrade reuses the ePDG's code
+// through agwKit, which speaks to the gateway nodes in the ePDG caller's terms.
 
 import (
 	"context"
@@ -24,7 +24,7 @@ var AgwLatestURL = "https://api.github.com/repos/Easy5GCore/EasyAGW/commits/main
 // ErrAgwJobRunning: one gateway job (pair, upgrade, rollback, setup) runs at a time.
 var ErrAgwJobRunning = errors.New("a Wi-Fi gateway job is running already: wait for it to finish")
 
-// agwKit drives the gateway nodes through the ePDG job code (EpdgCaller, EpdgBootstrapAPI).
+// agwKit drives the gateway nodes through the ePDG job code (EpdgCaller).
 type agwKit struct{ s agwCalls }
 
 // agwCalls is what agwKit needs (the Service; a fake in tests).
@@ -44,10 +44,7 @@ func (k agwKit) EpdgCall(ctx context.Context, letter, method, path string, in, o
 
 func (k agwKit) EpdgOwnedNodes() []string { return k.s.AgwOwnedNodes() }
 
-// PutEpdgSwitchoverKey is never called for the gateway (AgwProfile.HandKey is false: EasyManager switches it itself).
-func (k agwKit) PutEpdgSwitchoverKey(context.Context, string) error { return nil }
-
-// AgwProfile is the gateway kit's bootstrap profile.
+// AgwProfile is what the gateway pairing asks of the site files (StackKeys, MustHave).
 var AgwProfile = BootProfile{
 	Name: "Wi-Fi gateway", SettingsPage: "Wi-Fi Gateway Site Settings page",
 	StackKeys: []string{"TWAG_IP", "AAA_IP", "PGW_GTPC_IP", "PGW_GTPU_IP", "MCC", "MNC", "DEFAULT_APN", "ACCESS_MODE", "RADIUS_SECRET", "AP_SUBNETS"},
@@ -80,17 +77,21 @@ func (s *Service) agwJobRunning(ctx context.Context) uint64 {
 func (s *Service) AgwBootstrapView(ctx context.Context) *EpdgBootstrapView {
 	v := &EpdgBootstrapView{Nodes: []EpdgBootstrapNodeView{}}
 	owned := s.AgwOwnedNodes()
-	b := &EpdgBootstrap{API: agwKit{s}, Prof: &AgwProfile}
+	p := NewAgwPair(s, EpdgBootstrapRequest{})
 	for _, n := range owned {
 		nv := EpdgBootstrapNodeView{Node: n}
-		if h, err := b.haView(ctx, n); err != nil {
+		if h, err := p.state(ctx, n); err != nil {
 			nv.Error = err.Error()
 		} else {
-			nv.Paired, nv.Role = h.Paired, h.Status.Role
+			nv.Paired = h.Paired
+			if h.Paired {
+				nv.Role = h.role()
+			}
 		}
-		if sv, err := b.settings(ctx, n); err == nil {
+		// A standby does not serve its settings: that is no fault of a node that is paired.
+		if sv, err := p.settings(ctx, n); err == nil {
 			nv.Name, nv.Management, nv.Transit, nv.Loopback = sv.Values["NODE_NAME"], sv.Values["MGMT_IP"], sv.Values["TRANSIT_IP"], sv.Values["NODE_LOOPBACK"]
-		} else if nv.Error == "" {
+		} else if nv.Error == "" && !nv.Paired {
 			nv.Error = err.Error()
 		}
 		v.Nodes = append(v.Nodes, nv)
@@ -115,9 +116,9 @@ func (s *Service) AgwBootstrapView(ctx context.Context) *EpdgBootstrapView {
 	return v
 }
 
-// StartAgwBootstrap starts the gateway pair bootstrap job.
+// StartAgwBootstrap starts the gateway pairing job. NoCore and WGPort are ePDG fields: accepted and not used.
 func (s *Service) StartAgwBootstrap(ctx context.Context, in EpdgBootstrapRequest) (uint64, error) {
-	if err := checkBootstrapRequest(in); err != nil {
+	if err := checkAgwPairRequest(in); err != nil {
 		return 0, &InputError{err.Error()}
 	}
 	if len(s.AgwOwnedNodes()) != 2 {
@@ -128,9 +129,8 @@ func (s *Service) StartAgwBootstrap(ctx context.Context, in EpdgBootstrapRequest
 	if s.agwJobRunning(ctx) != 0 {
 		return 0, ErrAgwJobRunning
 	}
-	in.NoCore = true
-	b := NewEpdgBootstrap(agwKit{s}, in)
-	b.Prof = &AgwProfile
+	b := NewAgwPair(s, in)
+	b.Log = s.o.Log
 	id, err := s.o.Jobs.Start(ctx, jobs.Spec{
 		Kind: "agw.bootstrap", Title: "Pair the two Wi-Fi gateway nodes", CreatedBy: in.By, Trigger: "Wi-Fi Gateway High Availability page",
 		Input: map[string]any{"a": in.A, "b": in.B}, Steps: b.Steps(),

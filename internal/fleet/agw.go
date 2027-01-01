@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Easy5GCore/EasyManager/internal/cluster"
 )
@@ -117,15 +118,20 @@ func AgwPathAllowed(method, path string) bool {
 
 // AgwCall calls a gateway node's API with its owner token and decodes a JSON answer.
 func (s *Service) AgwCall(ctx context.Context, letter, method, path string, in, out any) error {
+	return s.AgwCallTimeout(ctx, letter, method, path, in, out, coreCallTimeout)
+}
+
+// AgwCallTimeout is AgwCall for a call the node answers only when its work is done (the pairing's checks and dry run).
+func (s *Service) AgwCallTimeout(ctx context.Context, letter, method, path string, in, out any, timeout time.Duration) error {
 	st, err := s.agwNode(letter)
 	if err != nil {
 		return err
 	}
-	cl, err := st.client(coreCallTimeout)
+	cl, err := st.client(timeout)
 	if err != nil {
 		return &ReachError{err}
 	}
-	cctx, cancel := context.WithTimeout(ctx, coreCallTimeout)
+	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := cl.do(cctx, method, path, in, out, 16<<20, "the owner token"); err != nil {
 		return agwError(err)
