@@ -12983,6 +12983,27 @@
         ],
         "type": "object"
       },
+      "RefreshAgwClusterSourceResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "/api/v1/schemas/RefreshAgwClusterSourceResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
       "Release": {
         "additionalProperties": false,
         "properties": {
@@ -18567,7 +18588,8 @@
         "summary": "How EasyManager is tracking the core's UE pools into the pool-routing products",
         "tags": [
           "cluster"
-        ]
+        ],
+        "x-permission": "cluster.read"
       }
     },
     "/cluster/open": {
@@ -18907,6 +18929,39 @@
           }
         },
         "summary": "Add Product: set up the Wi-Fi gateway on the node(s) EasyManager holds, as one job",
+        "tags": [
+          "wi-fi gateway"
+        ],
+        "x-permission": "cluster.control"
+      }
+    },
+    "/cluster/pairs/agw/source": {
+      "post": {
+        "description": "Makes (or reuses) a read-only service account on the core, issues a fresh ha.read token, and gives every owned gateway node the core's node addresses, certificate pins and that token (PUT /api/v1/cluster/source on each), so the gateway's own web UI draws the whole stack. EasyManager does this during Add Product with the core; call this to set it afterwards or after the core's token or certificates change. Audited as agw.cluster_source.",
+        "operationId": "refreshAgwClusterSource",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshAgwClusterSourceResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the gateway the packet core as its cluster-diagram source",
         "tags": [
           "wi-fi gateway"
         ],
